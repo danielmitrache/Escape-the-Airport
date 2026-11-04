@@ -1,6 +1,7 @@
 --!strict
 -- Generates, numbers and deletes rooms. Server-authoritative: the client only triggers door prompts.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
@@ -20,6 +21,15 @@ local currentDoor = 1 -- the only door that can be opened
 local lastTurn = 0 -- -1 left, 1 right, 0 no turn yet
 local recentModels: { string } = {} -- newest first, at most Config.RepeatWindow names
 local lastRoomType: string? = nil
+
+local seed = 0
+local doorsLocked = false
+local doorOpen: { [number]: boolean } = {}
+local roomBounds: { [number]: { center: CFrame, half: Vector3 } } = {}
+local lastKnownRoom: { [Player]: number } = {}
+
+local doorOpenedCallbacks: { (index: number, player: Player) -> () } = {}
+local roomGeneratedCallbacks: { (room: Model, index: number) -> () } = {}
 
 local propsRoot: Folder
 local exteriorFolder: Folder
@@ -193,10 +203,15 @@ local function generateNext(): boolean
 					onDoorTriggered(index, player)
 				end)
 				spawnProps(room)
+				for _, callback in roomGeneratedCallbacks do
+					callback(room, index)
+				end
 				room.Parent = roomsFolder
 				ensureTarmac(target.Position)
 
 				rooms[index] = room
+				local center, size = room:GetBoundingBox()
+				roomBounds[index] = { center = center, half = size / 2 }
 				lastGenerated = index
 				local turn = getTurn(template)
 				if turn ~= 0 then
@@ -227,7 +242,84 @@ local function deleteBefore(index: number)
 		if roomIndex < index then
 			room:Destroy()
 			rooms[roomIndex] = nil
+			roomBounds[roomIndex] = nil
+			doorOpen[roomIndex] = nil
 		end
+	end
+end
+
+-- Bounding boxes of neighbours overlap slightly; the older room wins, so nobody counts as past a door too early.
+local function findRoomAt(position: Vector3): number?
+	local found: number? = nil
+	for index, bounds in roomBounds do
+		local localPosition = bounds.center:PointToObjectSpace(position)
+		local inside = math.abs(localPosition.X) <= bounds.half.X
+			and math.abs(localPosition.Y) <= bounds.half.Y
+			and math.abs(localPosition.Z) <= bounds.half.Z
+		if inside and (not found or index < found) then
+			found = index
+		end
+	end
+	return found
+end
+
+-- The room furthest back that holds a player. Between rooms a player keeps the last known one,
+-- and a player who has not been seen in a room yet counts as being at the start.
+local function getLowestOccupiedRoom(): number
+	local lowest = currentDoor
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local index = if root then findRoomAt(root.Position) else nil
+		if index then
+			lastKnownRoom[player] = index
+		elseif not lastKnownRoom[player] and rooms[1] then
+			lastKnownRoom[player] = 1
+		end
+		local known = lastKnownRoom[player]
+		if known and rooms[known] and known < lowest then
+			lowest = known
+		end
+	end
+	return lowest
+end
+
+-- The previous room is gone, so this doorway would open onto nothing.
+local function sealEntrance(room: Model)
+	if room:FindFirstChild("EntrancePlug") then
+		return
+	end
+	local entrance = room.PrimaryPart :: BasePart
+	local panel = getPanel(room)
+	local plug = Instance.new("Part")
+	plug.Name = "EntrancePlug"
+	plug.Anchored = true
+	plug.Material = panel.Material
+	plug.Color = panel.Color
+	plug.Size = Vector3.new(entrance.Size.X, entrance.Size.Y, 1)
+	plug.CFrame = entrance.CFrame * CFrame.new(0, 0, -0.5)
+	plug.Parent = room
+end
+
+-- Doors behind the group close only once nobody is left behind them, and occupied rooms are never deleted.
+local function syncRooms()
+	local lastOpened = currentDoor - 1
+	local lowest = getLowestOccupiedRoom()
+	deleteBefore(math.min(lastOpened - Config.KeepBehind, lowest))
+
+	local oldest = math.huge
+	for index, room in rooms do
+		oldest = math.min(oldest, index)
+		if index < currentDoor then
+			local open = index == lastOpened or index >= lowest
+			if doorOpen[index] ~= open then
+				doorOpen[index] = open
+				setDoorOpen(room, open)
+			end
+		end
+	end
+	if oldest > 1 and rooms[oldest] then
+		sealEntrance(rooms[oldest])
 	end
 end
 
@@ -246,7 +338,7 @@ end
 
 onDoorTriggered = function(index: number, player: Player)
 	local room = rooms[index]
-	if index ~= currentDoor or not room or not isPlayerNearDoor(player, room) then
+	if doorsLocked or index ~= currentDoor or not room or not isPlayerNearDoor(player, room) then
 		return
 	end
 
@@ -257,16 +349,52 @@ onDoorTriggered = function(index: number, player: Player)
 	end
 
 	currentDoor = index + 1
-	setDoorOpen(room, true)
 	getPrompt(rooms[currentDoor]).Enabled = true
-
-	local behind = rooms[index - 1]
-	if behind then
-		setDoorOpen(behind, false)
-	end
-	deleteBefore(index - Config.KeepBehind)
+	syncRooms()
 
 	print(`[RoomService] {player.Name} opened door {index}; generated up to {lastGenerated}`)
+
+	for _, callback in doorOpenedCallbacks do
+		callback(index, player)
+	end
+end
+
+function RoomService.GetSeed(): number
+	return seed
+end
+
+function RoomService.GetCurrentDoor(): number
+	return currentDoor
+end
+
+function RoomService.GetOldestRoom(): Model
+	local oldest = math.huge
+	for index in rooms do
+		oldest = math.min(oldest, index)
+	end
+	return rooms[oldest]
+end
+
+function RoomService.OnDoorOpened(callback: (index: number, player: Player) -> ())
+	table.insert(doorOpenedCallbacks, callback)
+end
+
+-- Runs before the room is parented to Workspace.
+function RoomService.OnRoomGenerated(callback: (room: Model, index: number) -> ())
+	table.insert(roomGeneratedCallbacks, callback)
+end
+
+function RoomService.Sync()
+	syncRooms()
+end
+
+-- The run is over: the current door can no longer be opened.
+function RoomService.LockDoors()
+	doorsLocked = true
+	local room = rooms[currentDoor]
+	if room then
+		getPrompt(room).Enabled = false
+	end
 end
 
 function RoomService.Init()
@@ -294,7 +422,7 @@ function RoomService.Init()
 	overlapParams.FilterType = Enum.RaycastFilterType.Include
 	overlapParams.FilterDescendantsInstances = { roomsFolder }
 
-	local seed: number = Config.Seed or Random.new():NextInteger(1, 2 ^ 31 - 1)
+	seed = Config.Seed or Random.new():NextInteger(1, 2 ^ 31 - 1)
 	rng = Random.new(seed)
 	print(`[RoomService] seed {seed}`)
 end
@@ -303,6 +431,16 @@ function RoomService.Start()
 	generateUpTo(Config.InitialCount)
 	assert(rooms[1], "RoomService could not place room 1")
 	print(`[RoomService] generated rooms 1..{lastGenerated}`)
+
+	Players.PlayerRemoving:Connect(function(player: Player)
+		lastKnownRoom[player] = nil
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(Config.SyncInterval)
+			syncRooms()
+		end
+	end)
 end
 
 return RoomService

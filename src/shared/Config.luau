@@ -22,6 +22,31 @@ local Config = {
 		OverlapMargin = 0.5,
 		-- Server-side limit, above the prompt's own range to tolerate latency.
 		DoorMaxDistance = 14,
+		-- Seconds between checks of where players are (closing doors, deleting rooms).
+		SyncInterval = 1,
+	},
+	Board = {
+		YourNumberMin = 40,
+		YourNumberMax = 50,
+		-- NOW SERVING starts this far below YOUR NUMBER.
+		StartOffset = 35,
+		MinNowServing = 1,
+	},
+	ExitDoor = {
+		-- Chance that a room with HasExitDoor actually gets its door.
+		Chance = 0.35,
+		-- Earlier rooms would send the player back almost nowhere.
+		MinRoomIndex = 4,
+		PenaltyMin = 1,
+		PenaltyMax = 3,
+		-- Server-side limit, above the prompt's own range to tolerate latency.
+		MaxDistance = 14,
+		FadeSeconds = 0.3,
+		BlackSeconds = 1.5,
+		-- Arrival point relative to the Entrance of the oldest room.
+		ArrivalDepth = 6,
+		ArrivalHeight = -2,
+		ArrivalSpread = 2,
 	},
 }
 
