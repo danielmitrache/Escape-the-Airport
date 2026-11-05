@@ -33,6 +33,7 @@ local roomGeneratedCallbacks: { (room: Model, index: number) -> () } = {}
 
 local propsRoot: Folder
 local exteriorFolder: Folder
+local startCFrame: CFrame
 local tarmacCells: { [string]: boolean } = {}
 
 local function getExit(room: Model): BasePart
@@ -179,7 +180,7 @@ local onDoorTriggered: (index: number, player: Player) -> ()
 local function generateNext(): boolean
 	local index = lastGenerated + 1
 	local previous = rooms[lastGenerated]
-	local target: CFrame = if previous then getExit(previous).CFrame else Config.StartCFrame
+	local target: CFrame = if previous then getExit(previous).CFrame else startCFrame
 
 	for _, variety in { true, false } do
 		local candidates = getCandidates(index, variety)
@@ -367,6 +368,10 @@ function RoomService.GetCurrentDoor(): number
 	return currentDoor
 end
 
+function RoomService.GetRoom(index: number): Model?
+	return rooms[index]
+end
+
 function RoomService.GetOldestRoom(): Model
 	local oldest = math.huge
 	for index in rooms do
@@ -397,9 +402,29 @@ function RoomService.LockDoors()
 	end
 end
 
+-- TEMPORARY, see Config.Rooms.Scale. Skipped at 1: ScaleTo is relative to a model's original size.
+local function applyTestScale(folder: Instance)
+	local scale: number = Config.Scale
+	if scale == 1 then
+		return
+	end
+	for _, child in folder:GetChildren() do
+		if child:IsA("Model") then
+			child:ScaleTo(scale)
+		end
+	end
+	for _, category in propsRoot:GetChildren() do
+		for _, prop in category:GetChildren() do
+			(prop :: Model):ScaleTo(scale)
+		end
+	end
+	(ServerStorage:WaitForChild("ExitDoor") :: Model):ScaleTo(scale)
+end
+
 function RoomService.Init()
 	propsRoot = ServerStorage:WaitForChild("Props") :: Folder
 	local folder = ServerStorage:WaitForChild("Rooms")
+	applyTestScale(folder)
 	for _, child in folder:GetChildren() do
 		if child:IsA("Model") then
 			validateTemplate(child)
@@ -409,6 +434,8 @@ function RoomService.Init()
 	assert(#templates > 0, "ServerStorage/Rooms has no room models")
 	-- GetChildren order is not guaranteed, and the seed must reproduce the same run.
 	table.sort(templates, byName)
+	-- The Entrance sits at mid-door height, so its size puts the first floor at the configured level.
+	startCFrame = Config.StartCFrame * CFrame.new(0, (templates[1].PrimaryPart :: BasePart).Size.Y / 2, 0)
 
 	roomsFolder = Instance.new("Folder")
 	roomsFolder.Name = "Rooms"

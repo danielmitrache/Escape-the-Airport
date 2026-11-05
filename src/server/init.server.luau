@@ -5,6 +5,9 @@ local services = {
 	require(Services:WaitForChild("RoomService") :: ModuleScript) :: any,
 	require(Services:WaitForChild("BoardService") :: ModuleScript) :: any,
 	require(Services:WaitForChild("ExitService") :: ModuleScript) :: any,
+	require(Services:WaitForChild("PowerService") :: ModuleScript) :: any,
+	require(Services:WaitForChild("FlashlightService") :: ModuleScript) :: any,
+	require(Services:WaitForChild("ItemService") :: ModuleScript) :: any,
 }
 
 for _, service in services do

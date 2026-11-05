@@ -5,6 +5,7 @@ local controllers = {
 	require(Controllers:WaitForChild("BoardUIController") :: ModuleScript) :: any,
 	require(Controllers:WaitForChild("ExitFadeController") :: ModuleScript) :: any,
 	require(Controllers:WaitForChild("AtmosphereController") :: ModuleScript) :: any,
+	require(Controllers:WaitForChild("FlashlightController") :: ModuleScript) :: any,
 }
 
 for _, controller in controllers do

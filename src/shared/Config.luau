@@ -1,6 +1,9 @@
 --!strict
 local Config = {
 	Rooms = {
+		-- TEMPORARY, for choosing a size: scales the models in ServerStorage at server start.
+		-- Once chosen, the factor gets baked into the models and this goes away.
+		Scale = 1.2,
 		InitialCount = 5,
 		-- Opening door N ensures rooms exist up to N + Lookahead.
 		Lookahead = 5,
@@ -16,8 +19,8 @@ local Config = {
 		TarmacTopY = -1,
 		-- nil picks a random seed per run; the seed is printed to Output.
 		Seed = nil :: number?,
-		-- Entrance of room 1. Floor top ends up just above the baseplate (y = 0.1).
-		StartCFrame = CFrame.new(0, 5.1, -20),
+		-- Entrance of room 1, at floor level: the floor top ends up just above the baseplate.
+		StartCFrame = CFrame.new(0, 0.1, -20),
 		-- Rooms touch on a shared plane, so the overlap box is shrunk by this on each side.
 		OverlapMargin = 0.5,
 		-- Server-side limit, above the prompt's own range to tolerate latency.
@@ -43,10 +46,43 @@ local Config = {
 		MaxDistance = 14,
 		FadeSeconds = 0.3,
 		BlackSeconds = 1.5,
-		-- Arrival point relative to the Entrance of the oldest room.
+		-- Arrival point in the oldest room: into the room from its Entrance, and above its floor.
 		ArrivalDepth = 6,
-		ArrivalHeight = -2,
+		ArrivalHeight = 3,
 		ArrivalSpread = 2,
+	},
+	Power = {
+		-- Each room from MinRoomIndex draws a ball from a bag; a red one means its lights go out
+		-- a moment after the door into it opens. The bag refills when empty. 1 red to 4 black is 20%.
+		BagRedBalls = 1,
+		BagBlackPerRed = 4,
+		MinRoomIndex = 6,
+		DelayMin = 1.5,
+		DelayMax = 6,
+	},
+	Flashlight = {
+		MaxBattery = 100,
+		-- A full battery lasts 20 seconds of use.
+		DrainPerSecond = 100 / 20,
+		DrainTick = 0.25,
+		LowBattery = 15,
+		ToggleCooldown = 0.2,
+		Range = 48,
+		Angle = 55,
+		Brightness = 3,
+		Color = Color3.fromRGB(255, 244, 214),
+		-- Below LowBattery the light dips between these shares of Brightness.
+		LowFlickerMin = 0.35,
+		LowFlickerStep = 0.09,
+	},
+	BatteryPickup = {
+		Amount = 35,
+		-- Per Item_* point in a room.
+		Chance = 0.15,
+		-- In the room right before one that will go dark.
+		ChanceBeforeDark = 0.3,
+		-- Server-side limit, above the prompt's own range to tolerate latency.
+		MaxDistance = 14,
 	},
 	Atmosphere = {
 		-- Share of ceiling panels that flicker or stay dark; the rest burn steadily.
@@ -78,6 +114,21 @@ local Config = {
 		-- Seconds between the flash and the sound.
 		ThunderDelayMin = 0.6,
 		ThunderDelayMax = 2.5,
+
+		PowerCutSoundId = "rbxassetid://9119727134",
+		PowerCutVolume = 1,
+		-- The panels stutter this many times before going out for good.
+		PowerCutStutters = 4,
+		PowerCutStepMin = 0.05,
+		PowerCutStepMax = 0.2,
+		-- Inside a dark room: ambient light fades to black, and only this faint glow stays around the player.
+		DarkCheckInterval = 0.2,
+		DarkFadeSeconds = 0.4,
+		-- Panels this close to the dark room stop casting light while the player is inside it.
+		DarkLeakDistance = 34,
+		DarkGlowRange = 8,
+		DarkGlowBrightness = 1,
+		DarkGlowColor = Color3.fromRGB(150, 165, 175),
 	},
 }
 

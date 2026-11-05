@@ -9,6 +9,12 @@
       },
       "RunState": {
         "$className": "Configuration"
+      },
+      "Remotes": {
+        "$className": "Folder",
+        "ToggleFlashlight": {
+          "$className": "RemoteEvent"
+        }
       }
     },
 

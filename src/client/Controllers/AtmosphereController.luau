@@ -4,8 +4,10 @@
 
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
+local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Atmosphere
@@ -13,14 +15,23 @@ local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).A
 local LIGHT_TAG = "CeilingLight"
 local WINDOW_TAG = "RainWindow"
 local LIGHT_WAIT_SECONDS = 5
+local BLACK = Color3.new(0, 0, 0)
 local DEAD_COLOR = Color3.fromRGB(70, 74, 74)
-local FLASH_COLOR = Color3.fromRGB(150, 165, 200)
 
-type Flicker = {
+type Panel = {
 	panel: BasePart,
 	light: SurfaceLight,
 	material: Enum.Material,
 	color: Color3,
+	lit: boolean,
+	-- The neon still looks on, but the light it casts is off.
+	suppressed: boolean,
+}
+
+type Bounds = { center: CFrame, half: Vector3 }
+
+type Flicker = {
+	panel: Panel,
 	rng: Random,
 	nextChange: number,
 	stepsLeft: number,
@@ -28,14 +39,36 @@ type Flicker = {
 
 local AtmosphereController = {}
 
+-- Panels that work; the ones that were dead from the start are not in here.
+local panels: { [BasePart]: Panel } = {}
 local flickers: { [BasePart]: Flicker } = {}
 local windows: { [BasePart]: boolean } = {}
+local darkRooms: { [Instance]: Bounds } = {}
+local currentDarkRoom: Bounds? = nil
+local baseBrightness: number
+local baseAmbient: Color3
 local baseOutdoorAmbient: Color3
+local roomsFolder: Instance
+local stutterRng = Random.new()
 
-local function setPanelLit(panel: BasePart, light: SurfaceLight, material: Enum.Material, color: Color3, lit: boolean)
-	light.Enabled = lit
-	panel.Material = if lit then material else Enum.Material.SmoothPlastic
-	panel.Color = if lit then color else DEAD_COLOR
+local function setPanelSuppressed(panel: Panel, suppressed: boolean)
+	panel.suppressed = suppressed
+	panel.light.Enabled = panel.lit and not suppressed
+end
+
+local function setPanelLit(panel: Panel, lit: boolean)
+	panel.lit = lit
+	panel.light.Enabled = lit and not panel.suppressed
+	panel.panel.Material = if lit then panel.material else Enum.Material.SmoothPlastic
+	panel.panel.Color = if lit then panel.color else DEAD_COLOR
+end
+
+local function getRoom(part: BasePart): Instance?
+	local current: Instance? = part
+	while current and current.Parent ~= roomsFolder do
+		current = current.Parent
+	end
+	return current
 end
 
 local function randomFromPosition(position: Vector3): Random
@@ -45,26 +78,144 @@ local function randomFromPosition(position: Vector3): Random
 	return Random.new((x * 73856 + y * 19349 + z * 83492) % 2147483647)
 end
 
-local function registerPanel(panel: BasePart)
-	local light = panel:WaitForChild("Light", LIGHT_WAIT_SECONDS) :: SurfaceLight?
-	if not light or not panel:IsDescendantOf(workspace) then
+local function distanceToBox(bounds: Bounds, position: Vector3): number
+	local offset = bounds.center:PointToObjectSpace(position)
+	return Vector3.new(
+		math.max(math.abs(offset.X) - bounds.half.X, 0),
+		math.max(math.abs(offset.Y) - bounds.half.Y, 0),
+		math.max(math.abs(offset.Z) - bounds.half.Z, 0)
+	).Magnitude
+end
+
+-- Panel light passes through walls, so it has to stop while the player stands in a dark room nearby.
+local function isLeakingIntoCurrentRoom(part: BasePart): boolean
+	return currentDarkRoom ~= nil and distanceToBox(currentDarkRoom, part.Position) <= Config.DarkLeakDistance
+end
+
+local function registerPanel(part: BasePart)
+	local light = part:WaitForChild("Light", LIGHT_WAIT_SECONDS) :: SurfaceLight?
+	if not light or not part:IsDescendantOf(workspace) then
 		return
 	end
-	local rng = randomFromPosition(panel.Position)
+	local panel: Panel = {
+		panel = part,
+		light = light,
+		material = part.Material,
+		color = part.Color,
+		lit = true,
+		suppressed = false,
+	}
+	local rng = randomFromPosition(part.Position)
 	local roll = rng:NextNumber()
-	if roll < Config.DeadChance then
-		setPanelLit(panel, light, panel.Material, panel.Color, false)
-	elseif roll < Config.DeadChance + Config.FlickerChance then
-		flickers[panel] = {
+	local room = getRoom(part)
+	if roll < Config.DeadChance or (room and room:GetAttribute("Dark") == true) then
+		setPanelLit(panel, false)
+		return
+	end
+	panels[part] = panel
+	setPanelSuppressed(panel, isLeakingIntoCurrentRoom(part))
+	if roll < Config.DeadChance + Config.FlickerChance then
+		flickers[part] = {
 			panel = panel,
-			light = light,
-			material = panel.Material,
-			color = panel.Color,
 			rng = rng,
 			nextChange = os.clock() + rng:NextNumber(0, Config.FlickerRestMax),
 			stepsLeft = 0,
 		}
 	end
+end
+
+local function markDark(room: Instance)
+	if darkRooms[room] then
+		return
+	end
+	local center, size = (room :: Model):GetBoundingBox()
+	darkRooms[room] = { center = center, half = size / 2 }
+end
+
+local function cutPower(room: Instance)
+	local roomPanels: { Panel } = {}
+	for part, panel in panels do
+		if part:IsDescendantOf(room) then
+			flickers[part] = nil
+			panels[part] = nil
+			table.insert(roomPanels, panel)
+		end
+	end
+
+	local sound = Instance.new("Sound")
+	sound.Name = "PowerCut"
+	sound.SoundId = Config.PowerCutSoundId
+	sound.Volume = Config.PowerCutVolume
+	sound.Parent = (room :: Model).PrimaryPart
+
+	-- Even count, so the stutter ends on a lit step right before the final cut.
+	for step = 1, Config.PowerCutStutters * 2 do
+		for _, panel in roomPanels do
+			setPanelLit(panel, step % 2 == 0)
+		end
+		task.wait(stutterRng:NextNumber(Config.PowerCutStepMin, Config.PowerCutStepMax))
+	end
+	sound:Play()
+	for _, panel in roomPanels do
+		setPanelLit(panel, false)
+	end
+	markDark(room)
+end
+
+local function watchRoom(room: Instance)
+	if room:GetAttribute("Dark") == true then
+		markDark(room)
+	end
+	room:GetAttributeChangedSignal("Dark"):Connect(function()
+		if room:GetAttribute("Dark") == true then
+			cutPower(room)
+		end
+	end)
+end
+
+-- Ambient light is global, so it only goes black for a client whose player stands in a dark room.
+local function updateDarkness()
+	local character = Players.LocalPlayer.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return
+	end
+
+	local found: Bounds? = nil
+	for _, bounds in darkRooms do
+		if distanceToBox(bounds, root.Position) == 0 then
+			found = bounds
+			break
+		end
+	end
+	local inside = found ~= nil
+
+	local glow = root:FindFirstChild("DarkGlow") :: PointLight?
+	if not glow then
+		local newGlow = Instance.new("PointLight")
+		newGlow.Name = "DarkGlow"
+		newGlow.Range = Config.DarkGlowRange
+		newGlow.Brightness = Config.DarkGlowBrightness
+		newGlow.Color = Config.DarkGlowColor
+		newGlow.Shadows = false
+		newGlow.Enabled = inside
+		newGlow.Parent = root
+	elseif glow.Enabled ~= inside then
+		glow.Enabled = inside
+	end
+
+	if found == currentDarkRoom then
+		return
+	end
+	currentDarkRoom = found
+	for part, panel in panels do
+		setPanelSuppressed(panel, isLeakingIntoCurrentRoom(part))
+	end
+	TweenService:Create(Lighting, TweenInfo.new(Config.DarkFadeSeconds), {
+		Ambient = if inside then BLACK else baseAmbient,
+		OutdoorAmbient = if inside then BLACK else baseOutdoorAmbient,
+		Brightness = if inside then 0 else baseBrightness,
+	}):Play()
 end
 
 local function stepFlicker(flicker: Flicker, now: number)
@@ -77,8 +228,7 @@ local function stepFlicker(flicker: Flicker, now: number)
 		flicker.stepsLeft = rng:NextInteger(Config.FlickerBurstMin, Config.FlickerBurstMax) * 2
 	end
 	flicker.stepsLeft -= 1
-	local lit = flicker.stepsLeft % 2 == 0
-	setPanelLit(flicker.panel, flicker.light, flicker.material, flicker.color, lit)
+	setPanelLit(flicker.panel, flicker.stepsLeft % 2 == 0)
 	if flicker.stepsLeft == 0 then
 		flicker.nextChange = now + rng:NextNumber(Config.FlickerRestMin, Config.FlickerRestMax)
 	else
@@ -136,7 +286,6 @@ local function setWindowFlash(on: boolean)
 			light.Enabled = on
 		end
 	end
-	Lighting.OutdoorAmbient = if on then FLASH_COLOR else baseOutdoorAmbient
 end
 
 local function flash()
@@ -184,9 +333,28 @@ local function watchTag(tag: string, register: (part: BasePart) -> (), unregiste
 end
 
 function AtmosphereController.Start()
+	baseBrightness = Lighting.Brightness
+	baseAmbient = Lighting.Ambient
 	baseOutdoorAmbient = Lighting.OutdoorAmbient
 
+	roomsFolder = workspace:WaitForChild("Rooms")
+	roomsFolder.ChildAdded:Connect(watchRoom)
+	roomsFolder.ChildRemoved:Connect(function(room: Instance)
+		darkRooms[room] = nil
+	end)
+	for _, room in roomsFolder:GetChildren() do
+		watchRoom(room)
+	end
+
+	task.spawn(function()
+		while true do
+			task.wait(Config.DarkCheckInterval)
+			updateDarkness()
+		end
+	end)
+
 	watchTag(LIGHT_TAG, registerPanel, function(panel: BasePart)
+		panels[panel] = nil
 		flickers[panel] = nil
 	end)
 	watchTag(WINDOW_TAG, registerWindow, function(window: BasePart)

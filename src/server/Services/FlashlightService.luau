@@ -1,0 +1,118 @@
+--!strict
+-- The flashlight: battery and on/off state are server-owned attributes on the Player.
+-- The client only asks to toggle it; aiming and the HUD are its own business.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Flashlight
+
+local FlashlightService = {}
+
+local lights: { [Player]: SpotLight } = {}
+local lastToggle: { [Player]: number } = {}
+
+local function setOn(player: Player, on: boolean)
+	player:SetAttribute("FlashlightOn", on)
+	local light = lights[player]
+	if light then
+		light.Enabled = on
+	end
+end
+
+local function attachLight(player: Player, character: Model)
+	local head = character:WaitForChild("Head") :: BasePart
+	local mount = Instance.new("Attachment")
+	mount.Name = "FlashlightMount"
+	mount.Position = Vector3.new(0, 0, -0.7)
+	mount.Parent = head
+
+	local light = Instance.new("SpotLight")
+	light.Name = "Flashlight"
+	light.Face = Enum.NormalId.Front
+	light.Range = Config.Range
+	light.Angle = Config.Angle
+	light.Brightness = Config.Brightness
+	light.Color = Config.Color
+	light.Shadows = true
+	light.Enabled = player:GetAttribute("FlashlightOn") == true
+	light.Parent = mount
+	lights[player] = light
+end
+
+local function onPlayerAdded(player: Player)
+	player:SetAttribute("FlashlightBattery", Config.MaxBattery)
+	player:SetAttribute("FlashlightOn", false)
+	player.CharacterAdded:Connect(function(character: Model)
+		attachLight(player, character)
+	end)
+	if player.Character then
+		attachLight(player, player.Character)
+	end
+end
+
+local function onToggleRequest(player: Player)
+	local now = os.clock()
+	if now - (lastToggle[player] or 0) < Config.ToggleCooldown then
+		return
+	end
+	lastToggle[player] = now
+
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.Health <= 0 then
+		return
+	end
+	local on = player:GetAttribute("FlashlightOn") == true
+	if not on and (player:GetAttribute("FlashlightBattery") :: number) <= 0 then
+		return
+	end
+	setOn(player, not on)
+end
+
+local function drain(seconds: number)
+	for _, player in Players:GetPlayers() do
+		if player:GetAttribute("FlashlightOn") == true then
+			local battery = player:GetAttribute("FlashlightBattery") :: number
+			local remaining = math.max(battery - Config.DrainPerSecond * seconds, 0)
+			player:SetAttribute("FlashlightBattery", remaining)
+			if remaining == 0 then
+				setOn(player, false)
+			end
+		end
+	end
+end
+
+-- Returns false when the battery is already full, so a pickup is not wasted.
+function FlashlightService.AddBattery(player: Player, amount: number): boolean
+	local battery = player:GetAttribute("FlashlightBattery") :: number?
+	if not battery or battery >= Config.MaxBattery then
+		return false
+	end
+	player:SetAttribute("FlashlightBattery", math.min(battery + amount, Config.MaxBattery))
+	return true
+end
+
+function FlashlightService.Init()
+	local remote = (ReplicatedStorage:WaitForChild("Remotes") :: Folder):WaitForChild("ToggleFlashlight") :: RemoteEvent
+	remote.OnServerEvent:Connect(onToggleRequest)
+
+	Players.PlayerAdded:Connect(onPlayerAdded)
+	Players.PlayerRemoving:Connect(function(player: Player)
+		lights[player] = nil
+		lastToggle[player] = nil
+	end)
+	for _, player in Players:GetPlayers() do
+		task.spawn(onPlayerAdded, player)
+	end
+end
+
+function FlashlightService.Start()
+	task.spawn(function()
+		while true do
+			drain(task.wait(Config.DrainTick))
+		end
+	end)
+end
+
+return FlashlightService

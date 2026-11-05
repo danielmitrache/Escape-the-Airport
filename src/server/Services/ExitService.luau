@@ -35,7 +35,8 @@ local function sendBack(player: Player, roomIndex: number)
 	end
 	local entrance = RoomService.GetOldestRoom().PrimaryPart :: BasePart
 	local spread: number = Config.ArrivalSpread
-	local offset = CFrame.new(penaltyRng:NextNumber(-spread, spread), Config.ArrivalHeight, -Config.ArrivalDepth)
+	local height = Config.ArrivalHeight - entrance.Size.Y / 2
+	local offset = CFrame.new(penaltyRng:NextNumber(-spread, spread), height, -Config.ArrivalDepth)
 	character:PivotTo(entrance.CFrame * offset)
 	RoomService.Sync()
 	local penalty = penaltyRng:NextInteger(Config.PenaltyMin, Config.PenaltyMax)
