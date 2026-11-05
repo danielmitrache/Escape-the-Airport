@@ -18,6 +18,7 @@ local prefab: Model
 local placementRng: Random
 local penaltyRng: Random
 local inTransition: { [Player]: boolean } = {}
+local tookExitCallbacks: { (player: Player) -> () } = {}
 
 local function getAliveRoot(player: Player): BasePart?
 	local character = player.Character
@@ -65,6 +66,10 @@ local function runTransition(player: Player, reason: string)
 	inTransition[player] = nil
 end
 
+function ExitService.OnTookExit(callback: (player: Player) -> ())
+	table.insert(tookExitCallbacks, callback)
+end
+
 -- The way back for anything other than the door: black screen, oldest room, penalty.
 function ExitService.SendBack(player: Player, reason: string)
 	if not inTransition[player] and not BoardService.IsRunEnded() and getAliveRoot(player) then
@@ -102,6 +107,9 @@ local function onExitTriggered(player: Player, panel: BasePart, roomIndex: numbe
 		return
 	end
 
+	for _, callback in tookExitCallbacks do
+		callback(player)
+	end
 	runTransition(player, `took EXIT in room {roomIndex}`)
 end
 

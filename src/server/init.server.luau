@@ -7,6 +7,7 @@ local services = {
 	require(Services:WaitForChild("ExitService") :: ModuleScript) :: any,
 	require(Services:WaitForChild("PowerService") :: ModuleScript) :: any,
 	require(Services:WaitForChild("FlashlightService") :: ModuleScript) :: any,
+	require(Services:WaitForChild("MalaiseService") :: ModuleScript) :: any,
 	-- KeycardService before ItemService: a keycard claims its point before batteries are placed.
 	require(Services:WaitForChild("KeycardService") :: ModuleScript) :: any,
 	require(Services:WaitForChild("ItemService") :: ModuleScript) :: any,

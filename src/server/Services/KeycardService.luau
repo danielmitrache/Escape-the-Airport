@@ -76,8 +76,10 @@ end
 local spawnCard: (lock: Lock, cframe: CFrame, parent: Instance, actionText: string, holdSeconds: number) -> ()
 
 local function spawnHiddenCard(lock: Lock)
+	-- A point sits where a battery could stand; these move the card to where it is really hidden.
 	local drop = (lock.point:GetAttribute("CardDrop") :: number?) or 0
-	local cframe = lock.point.WorldCFrame * CFrame.new(0, -drop, 0)
+	local shift = (lock.point:GetAttribute("CardShift") :: Vector3?) or Vector3.zero
+	local cframe = lock.point.WorldCFrame * CFrame.new(shift.X, -drop, shift.Z)
 	spawnCard(lock, cframe, lock.room, "Search", Config.SearchSeconds)
 end
 

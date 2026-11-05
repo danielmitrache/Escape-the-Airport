@@ -55,6 +55,32 @@ local Config = {
 		BagBlackPerRed = 2,
 		MinRoomIndex = 6,
 	},
+	Malaise = {
+		Max = 100,
+		Tick = 0.5,
+		RisePerSecond = 0.5,
+		-- On top of the rise, in a dark room or a wave, unless the flashlight is on.
+		DarkRisePerSecond = 1,
+		ExitRise = 10,
+		-- Fainting at Max: back to the oldest room with the usual penalty, at this value.
+		AfterFaint = 50,
+
+		-- Client effects, each fading in from its own value up to Max.
+		EffectSmoothing = 4,
+		HighValue = 75,
+		VignetteFrom = 25,
+		MuffleFrom = 40,
+		MuffleHighGain = -40,
+		MuffleMidGain = -14,
+		SwayFrom = 50,
+		SwayDegrees = 1.2,
+		SwaySpeed = 0.9,
+	},
+	Pizza = {
+		-- Per pizza prop in a room.
+		Chance = 0.3,
+		Relief = 30,
+	},
 	Keycard = {
 		-- Each room from MinRoomIndex draws a ball; a red one locks its main door. 3 to 7 is 30%.
 		-- The bag refills when empty.
@@ -166,6 +192,9 @@ local Config = {
 		PowerCutStutters = 4,
 		PowerCutSecondsMin = 1,
 		PowerCutSecondsMax = 2,
+		-- Both shrink with progress: in full at the first room, down to an instant cut at the second.
+		PowerCutFullRoom = 6,
+		PowerCutInstantRoom = 28,
 		-- Inside a dark room: ambient light fades to black, and only this faint glow stays around the player.
 		DarkCheckInterval = 0.2,
 		DarkFadeSeconds = 0.4,

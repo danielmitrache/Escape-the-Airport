@@ -157,14 +157,22 @@ local function cutPower(room: Instance)
 	sound.Volume = Config.PowerCutVolume
 	sound.Parent = (room :: Model).PrimaryPart
 
+	-- The further into the run, the quicker: late rooms just go dark as the door opens.
+	local index = (room:GetAttribute("RoomIndex") :: number?) or Config.PowerCutFullRoom
+	local progress = (index - Config.PowerCutFullRoom) / (Config.PowerCutInstantRoom - Config.PowerCutFullRoom)
+	local remaining = 1 - math.clamp(progress, 0, 1)
+
 	-- Uneven steps, scaled so that together they last the chosen time.
 	local steps: { number } = {}
 	local totalWeight = 0
-	for i = 1, Config.PowerCutStutters * 2 do
-		steps[i] = stutterRng:NextNumber(0.5, 1.5)
-		totalWeight += steps[i]
+	if remaining > 0 then
+		for i = 1, math.ceil(Config.PowerCutStutters * remaining) * 2 do
+			steps[i] = stutterRng:NextNumber(0.5, 1.5)
+			totalWeight += steps[i]
+		end
 	end
-	local secondsPerWeight = stutterRng:NextNumber(Config.PowerCutSecondsMin, Config.PowerCutSecondsMax) / totalWeight
+	local seconds = stutterRng:NextNumber(Config.PowerCutSecondsMin, Config.PowerCutSecondsMax) * remaining
+	local secondsPerWeight = if totalWeight > 0 then seconds / totalWeight else 0
 
 	-- Even count, so the stutter ends on a lit step right before the final cut.
 	for step, weight in steps do
