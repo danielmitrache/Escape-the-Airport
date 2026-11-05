@@ -28,6 +28,7 @@ local doorOpen: { [number]: boolean } = {}
 local roomBounds: { [number]: { center: CFrame, half: Vector3 } } = {}
 local lastKnownRoom: { [Player]: number } = {}
 
+local doorGuard: ((index: number, player: Player) -> boolean)? = nil
 local doorOpenedCallbacks: { (index: number, player: Player) -> () } = {}
 local roomGeneratedCallbacks: { (room: Model, index: number) -> () } = {}
 
@@ -342,6 +343,9 @@ onDoorTriggered = function(index: number, player: Player)
 	if doorsLocked or index ~= currentDoor or not room or not isPlayerNearDoor(player, room) then
 		return
 	end
+	if doorGuard and not doorGuard(index, player) then
+		return
+	end
 
 	generateUpTo(index + Config.Lookahead)
 	-- Never open onto nothing: the door stays closed until the next room exists.
@@ -370,6 +374,16 @@ end
 
 function RoomService.GetRoom(index: number): Model?
 	return rooms[index]
+end
+
+function RoomService.GetRoomAt(position: Vector3): Model?
+	local index = findRoomAt(position)
+	return if index then rooms[index] else nil
+end
+
+-- Asked before a door opens; returning false keeps it shut.
+function RoomService.SetDoorGuard(guard: (index: number, player: Player) -> boolean)
+	doorGuard = guard
 end
 
 function RoomService.GetOldestRoom(): Model

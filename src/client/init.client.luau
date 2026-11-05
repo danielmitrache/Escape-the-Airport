@@ -6,6 +6,7 @@ local controllers = {
 	require(Controllers:WaitForChild("ExitFadeController") :: ModuleScript) :: any,
 	require(Controllers:WaitForChild("AtmosphereController") :: ModuleScript) :: any,
 	require(Controllers:WaitForChild("AnnouncementController") :: ModuleScript) :: any,
+	require(Controllers:WaitForChild("KeycardController") :: ModuleScript) :: any,
 	require(Controllers:WaitForChild("FlashlightController") :: ModuleScript) :: any,
 }
 

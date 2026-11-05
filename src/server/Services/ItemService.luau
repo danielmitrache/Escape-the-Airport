@@ -43,15 +43,29 @@ local function byName(a: Instance, b: Instance): boolean
 	return a.Name < b.Name
 end
 
+-- At most one battery per room, whatever the number of points. A keycard has priority on its point.
 local function onRoomGenerated(room: Model, index: number)
 	local chance: number = if PowerService.WillLoseLights(index + 1) then Config.ChanceBeforeDark else Config.Chance
+	if rng:NextNumber() >= chance then
+		return
+	end
+	local keycardPoint = room:GetAttribute("KeycardPoint")
 	-- GetChildren order is not guaranteed; sorted so a seed reproduces the same run.
-	local points = (room:FindFirstChild("Spawns") :: Folder):GetChildren()
-	table.sort(points, byName)
-	for _, point in points do
-		if point:IsA("Attachment") and string.match(point.Name, "^Item_") and rng:NextNumber() < chance then
-			spawnBattery(room, point)
+	local children = (room:FindFirstChild("Spawns") :: Folder):GetChildren()
+	table.sort(children, byName)
+	local points: { Attachment } = {}
+	for _, child in children do
+		if
+			child:IsA("Attachment")
+			and string.match(child.Name, "^Item_")
+			and child.Name ~= keycardPoint
+			and child:GetAttribute("AllowsBattery") ~= false
+		then
+			table.insert(points, child)
 		end
+	end
+	if #points > 0 then
+		spawnBattery(room, points[rng:NextInteger(1, #points)])
 	end
 end
 

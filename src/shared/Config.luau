@@ -55,6 +55,21 @@ local Config = {
 		BagBlackPerRed = 2,
 		MinRoomIndex = 6,
 	},
+	Keycard = {
+		-- Each room from MinRoomIndex draws a ball; a red one locks its main door. 3 to 7 is 30%.
+		-- The bag refills when empty.
+		MinRoomIndex = 3,
+		BagRedBalls = 3,
+		BagBlackBalls = 7,
+		-- A room can be both locked and dark only from this room on.
+		MinDarkLockedRoom = 10,
+		SearchSeconds = 1.5,
+		-- Server-side limit, above the prompt's own range to tolerate latency.
+		MaxDistance = 14,
+		-- A dropped card rests this far above the floor found by a ray of this length.
+		DropRayLength = 12,
+		DropHeight = 0.05,
+	},
 	Flashlight = {
 		MaxBattery = 100,
 		-- A full battery lasts 20 seconds of use.
@@ -72,7 +87,7 @@ local Config = {
 	},
 	BatteryPickup = {
 		Amount = 35,
-		-- Per Item_* point in a room. With a third of the rooms going dark, these average 18%.
+		-- Per room, at most one battery. With a third of the rooms going dark, these average 18%.
 		Chance = 0.135,
 		-- In the room right before one that will go dark.
 		ChanceBeforeDark = 0.27,
