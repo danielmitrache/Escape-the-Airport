@@ -48,10 +48,9 @@ local function byName(a: Instance, b: Instance): boolean
 	return a.Name < b.Name
 end
 
-local function spawnSlice(room: Model, box: BasePart)
+local function spawnSlice(room: Model, position: Vector3)
 	local slice = slicePrefab:Clone()
-	local top = box.Position + Vector3.new(0, box.Size.Y / 2, 0)
-	slice:PivotTo(CFrame.new(top) * CFrame.Angles(0, pizzaRng:NextNumber() * 2 * math.pi, 0))
+	slice:PivotTo(CFrame.new(position) * CFrame.Angles(0, pizzaRng:NextNumber() * 2 * math.pi, 0))
 	local part = slice.PrimaryPart :: BasePart
 	local prompt = part:FindFirstChildOfClass("ProximityPrompt") :: ProximityPrompt
 	prompt.Triggered:Connect(function(player: Player)
@@ -90,7 +89,21 @@ local function placeSlices(room: Model)
 					top = box
 				end
 			end
-			spawnSlice(room, top)
+			spawnSlice(room, top.Position + Vector3.new(0, top.Size.Y / 2, 0))
+		end
+	end
+end
+
+-- A dark wing's reward: each of its points always holds what the point's Kind says.
+function ItemService.PlaceWingItems(wing: Model)
+	for _, point in (wing:FindFirstChild("Spawns") :: Folder):GetChildren() do
+		if point:IsA("Attachment") then
+			local kind = point:GetAttribute("Kind")
+			if kind == "Battery" then
+				spawnBattery(wing, point)
+			elseif kind == "Pizza" then
+				spawnSlice(wing, point.WorldCFrame.Position - Vector3.new(0, PizzaConfig.PointHeight, 0))
+			end
 		end
 	end
 end

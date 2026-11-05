@@ -64,10 +64,14 @@ local function onToggleRequest(player: Player)
 		return
 	end
 	local on = player:GetAttribute("FlashlightOn") == true
-	if not on and (player:GetAttribute("FlashlightBattery") :: number) <= 0 then
+	if not on and ((player:GetAttribute("FlashlightBattery") :: number) <= 0 or player:GetAttribute("Hidden") == true) then
 		return
 	end
 	setOn(player, not on)
+end
+
+function FlashlightService.TurnOff(player: Player)
+	setOn(player, false)
 end
 
 local function drain(seconds: number)

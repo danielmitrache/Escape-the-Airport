@@ -80,6 +80,50 @@ local Config = {
 		-- Per pizza prop in a room.
 		Chance = 0.3,
 		Relief = 30,
+		-- Spawns/Item_* points sit this far above the floor.
+		PointHeight = 1.2,
+	},
+	Wing = {
+		-- Rooms with a Spawns/WingDoor point draw a ball from this room on; a red one gets a wing.
+		MinRoomIndex = 5,
+		BagRedBalls = 1,
+		BagBlackBalls = 2,
+		-- Wings stand far from the route, in a row.
+		OriginX = 6000,
+		OriginY = 0,
+		OriginZ = 6000,
+		Spacing = 200,
+		-- Server-side limit, above the prompts' own range to tolerate latency.
+		MaxDistance = 14,
+		FadeSeconds = 0.3,
+		BlackSeconds = 0.8,
+		ArrivalHeight = 3.2,
+		ReturnDistance = 5,
+		CheckInterval = 0.5,
+		DripSoundId = "rbxassetid://9112852458",
+		DripVolume = 0.6,
+		DripRollOffMax = 120,
+	},
+	Cleaner = {
+		Tick = 0.1,
+		-- Seconds after the first player enters, so there is time to hear it coming.
+		ArrivalDelayMin = 8,
+		ArrivalDelayMax = 15,
+		DespawnAfterEmpty = 6,
+		PatrolSpeed = 7,
+		-- A player runs at 16, so it can be outrun for a while but not ignored.
+		ChaseSpeed = 14,
+		SightRange = 20,
+		-- Once chasing, it keeps you in sight up to here.
+		LoseRange = 30,
+		-- It is drawn to a lit flashlight from this far.
+		FlashlightRange = 60,
+		CatchRange = 4.5,
+		PauseAfterCatch = 3,
+		LockerMaxDistance = 12,
+		LockerStrayDistance = 8,
+		LockerExitDistance = 4,
+		LockerExitHeight = -1.3,
 	},
 	Keycard = {
 		-- Each room from MinRoomIndex draws a ball; a red one locks its main door. 3 to 7 is 30%.

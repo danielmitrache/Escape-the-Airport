@@ -28,7 +28,7 @@ local function isInDarkness(player: Player, root: BasePart): boolean
 	if player:GetAttribute("FlashlightOn") == true then
 		return false
 	end
-	if runState:GetAttribute("AnnouncementPhase") == "Wave" then
+	if runState:GetAttribute("AnnouncementPhase") == "Wave" or player:GetAttribute("InWing") ~= nil then
 		return true
 	end
 	local room = RoomService.GetRoomAt(root.Position)

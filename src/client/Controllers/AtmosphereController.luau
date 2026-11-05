@@ -413,6 +413,23 @@ function AtmosphereController.Start()
 		watchRoom(room)
 	end
 
+	-- Dark wings are always dark. The server gives their bounds, as their parts arrive later.
+	local wingsFolder = workspace:WaitForChild("Wings")
+	local function watchWing(wing: Instance)
+		local center = wing:GetAttribute("BoundsCenter") :: Vector3?
+		local size = wing:GetAttribute("BoundsSize") :: Vector3?
+		if center and size then
+			darkRooms[wing] = { center = CFrame.new(center), half = size / 2 }
+		end
+	end
+	wingsFolder.ChildAdded:Connect(watchWing)
+	wingsFolder.ChildRemoved:Connect(function(wing: Instance)
+		darkRooms[wing] = nil
+	end)
+	for _, wing in wingsFolder:GetChildren() do
+		watchWing(wing)
+	end
+
 	task.spawn(function()
 		while true do
 			task.wait(Config.DarkCheckInterval)

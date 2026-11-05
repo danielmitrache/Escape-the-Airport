@@ -11,6 +11,8 @@ local services = {
 	-- KeycardService before ItemService: a keycard claims its point before batteries are placed.
 	require(Services:WaitForChild("KeycardService") :: ModuleScript) :: any,
 	require(Services:WaitForChild("ItemService") :: ModuleScript) :: any,
+	require(Services:WaitForChild("CleanerService") :: ModuleScript) :: any,
+	require(Services:WaitForChild("WingService") :: ModuleScript) :: any,
 	require(Services:WaitForChild("EntityService") :: ModuleScript) :: any,
 }
 
