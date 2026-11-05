@@ -2,6 +2,7 @@
 -- EXIT doors: a side door that works, and sends you back. Everything is decided on the server;
 -- the client only draws the black screen while the player's ExitBlackout attribute is true.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
@@ -28,20 +29,62 @@ local function getAliveRoot(player: Player): BasePart?
 	return root
 end
 
-local function sendBack(player: Player, roomIndex: number)
-	local character = player.Character
-	if not character or not getAliveRoot(player) then
+local function placeInOldestRoom(character: Model)
+	local oldest = RoomService.GetOldestRoom()
+	if not oldest then
 		return
 	end
-	local entrance = RoomService.GetOldestRoom().PrimaryPart :: BasePart
+	local entrance = oldest.PrimaryPart :: BasePart
 	local spread: number = Config.ArrivalSpread
 	local height = Config.ArrivalHeight - entrance.Size.Y / 2
 	local offset = CFrame.new(penaltyRng:NextNumber(-spread, spread), height, -Config.ArrivalDepth)
 	character:PivotTo(entrance.CFrame * offset)
+end
+
+local function sendBack(player: Player, reason: string)
+	local character = player.Character
+	if not character or not getAliveRoot(player) then
+		return
+	end
+	placeInOldestRoom(character)
 	RoomService.Sync()
 	local penalty = penaltyRng:NextInteger(Config.PenaltyMin, Config.PenaltyMax)
 	local nowServing = BoardService.ApplyPenalty(penalty)
-	print(`[ExitService] {player.Name} took EXIT in room {roomIndex}: -{penalty}, NOW SERVING {nowServing}`)
+	print(`[ExitService] {player.Name} {reason}: -{penalty}, NOW SERVING {nowServing}`)
+end
+
+local function runTransition(player: Player, reason: string)
+	inTransition[player] = true
+	player:SetAttribute("ExitBlackout", true)
+	task.wait(Config.FadeSeconds)
+	if player.Parent and not BoardService.IsRunEnded() then
+		sendBack(player, reason)
+	end
+	task.wait(Config.BlackSeconds)
+	player:SetAttribute("ExitBlackout", false)
+	inTransition[player] = nil
+end
+
+-- The way back for anything other than the door: black screen, oldest room, penalty.
+function ExitService.SendBack(player: Player, reason: string)
+	if not inTransition[player] and not BoardService.IsRunEnded() and getAliveRoot(player) then
+		runTransition(player, reason)
+	end
+end
+
+-- A new character would otherwise appear at the SpawnLocation, outside the rooms that are left.
+-- Only a player's very first character may start there, and only while room 1 still exists.
+local function watchRespawns(player: Player)
+	local isFirstCharacter = player.Character == nil
+	player.CharacterAdded:Connect(function(character: Model)
+		local startsAtSpawn = isFirstCharacter and RoomService.GetRoom(1) ~= nil
+		isFirstCharacter = false
+		if not startsAtSpawn then
+			character:WaitForChild("HumanoidRootPart")
+			task.wait()
+			placeInOldestRoom(character)
+		end
+	end)
 end
 
 local function onExitTriggered(player: Player, panel: BasePart, roomIndex: number)
@@ -59,15 +102,7 @@ local function onExitTriggered(player: Player, panel: BasePart, roomIndex: numbe
 		return
 	end
 
-	inTransition[player] = true
-	player:SetAttribute("ExitBlackout", true)
-	task.wait(Config.FadeSeconds)
-	if player.Parent and not BoardService.IsRunEnded() then
-		sendBack(player, roomIndex)
-	end
-	task.wait(Config.BlackSeconds)
-	player:SetAttribute("ExitBlackout", false)
-	inTransition[player] = nil
+	runTransition(player, `took EXIT in room {roomIndex}`)
 end
 
 local function placeExitDoor(room: Model, index: number)
@@ -114,6 +149,11 @@ function ExitService.Init()
 	placementRng = Random.new(RoomService.GetSeed() + 2)
 	penaltyRng = Random.new(RoomService.GetSeed() + 3)
 	RoomService.OnRoomGenerated(placeExitDoor)
+
+	Players.PlayerAdded:Connect(watchRespawns)
+	for _, player in Players:GetPlayers() do
+		watchRespawns(player)
+	end
 
 	local runState = ReplicatedStorage:WaitForChild("RunState")
 	runState:GetAttributeChangedSignal("RunEnded"):Connect(function()

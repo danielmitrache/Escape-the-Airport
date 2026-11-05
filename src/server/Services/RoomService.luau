@@ -402,29 +402,9 @@ function RoomService.LockDoors()
 	end
 end
 
--- TEMPORARY, see Config.Rooms.Scale. Skipped at 1: ScaleTo is relative to a model's original size.
-local function applyTestScale(folder: Instance)
-	local scale: number = Config.Scale
-	if scale == 1 then
-		return
-	end
-	for _, child in folder:GetChildren() do
-		if child:IsA("Model") then
-			child:ScaleTo(scale)
-		end
-	end
-	for _, category in propsRoot:GetChildren() do
-		for _, prop in category:GetChildren() do
-			(prop :: Model):ScaleTo(scale)
-		end
-	end
-	(ServerStorage:WaitForChild("ExitDoor") :: Model):ScaleTo(scale)
-end
-
 function RoomService.Init()
 	propsRoot = ServerStorage:WaitForChild("Props") :: Folder
 	local folder = ServerStorage:WaitForChild("Rooms")
-	applyTestScale(folder)
 	for _, child in folder:GetChildren() do
 		if child:IsA("Model") then
 			validateTemplate(child)

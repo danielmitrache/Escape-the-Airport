@@ -50,17 +50,26 @@ local baseAmbient: Color3
 local baseOutdoorAmbient: Color3
 local roomsFolder: Instance
 local stutterRng = Random.new()
+local waveActive = false
+local warningStart: number? = nil
+local warningSeconds = 1
+local warningRng = Random.new()
+
+local function applyPanel(panel: Panel)
+	local on = panel.lit and not waveActive
+	panel.light.Enabled = on and not panel.suppressed
+	panel.panel.Material = if on then panel.material else Enum.Material.SmoothPlastic
+	panel.panel.Color = if on then panel.color else DEAD_COLOR
+end
 
 local function setPanelSuppressed(panel: Panel, suppressed: boolean)
 	panel.suppressed = suppressed
-	panel.light.Enabled = panel.lit and not suppressed
+	applyPanel(panel)
 end
 
 local function setPanelLit(panel: Panel, lit: boolean)
 	panel.lit = lit
-	panel.light.Enabled = lit and not panel.suppressed
-	panel.panel.Material = if lit then panel.material else Enum.Material.SmoothPlastic
-	panel.panel.Color = if lit then panel.color else DEAD_COLOR
+	applyPanel(panel)
 end
 
 local function getRoom(part: BasePart): Instance?
@@ -148,12 +157,21 @@ local function cutPower(room: Instance)
 	sound.Volume = Config.PowerCutVolume
 	sound.Parent = (room :: Model).PrimaryPart
 
+	-- Uneven steps, scaled so that together they last the chosen time.
+	local steps: { number } = {}
+	local totalWeight = 0
+	for i = 1, Config.PowerCutStutters * 2 do
+		steps[i] = stutterRng:NextNumber(0.5, 1.5)
+		totalWeight += steps[i]
+	end
+	local secondsPerWeight = stutterRng:NextNumber(Config.PowerCutSecondsMin, Config.PowerCutSecondsMax) / totalWeight
+
 	-- Even count, so the stutter ends on a lit step right before the final cut.
-	for step = 1, Config.PowerCutStutters * 2 do
+	for step, weight in steps do
 		for _, panel in roomPanels do
 			setPanelLit(panel, step % 2 == 0)
 		end
-		task.wait(stutterRng:NextNumber(Config.PowerCutStepMin, Config.PowerCutStepMax))
+		task.wait(weight * secondsPerWeight)
 	end
 	sound:Play()
 	for _, panel in roomPanels do
@@ -173,7 +191,16 @@ local function watchRoom(room: Instance)
 	end)
 end
 
--- Ambient light is global, so it only goes black for a client whose player stands in a dark room.
+-- Ambient light is global, so it only goes black during a wave or for a client whose player stands in a dark room.
+local function applyLighting(fadeSeconds: number)
+	local black = waveActive or currentDarkRoom ~= nil
+	TweenService:Create(Lighting, TweenInfo.new(fadeSeconds), {
+		Ambient = if black then BLACK else baseAmbient,
+		OutdoorAmbient = if black then BLACK else baseOutdoorAmbient,
+		Brightness = if black then 0 else baseBrightness,
+	}):Play()
+end
+
 local function updateDarkness()
 	local character = Players.LocalPlayer.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -188,7 +215,7 @@ local function updateDarkness()
 			break
 		end
 	end
-	local inside = found ~= nil
+	local inside = found ~= nil or waveActive
 
 	local glow = root:FindFirstChild("DarkGlow") :: PointLight?
 	if not glow then
@@ -211,11 +238,25 @@ local function updateDarkness()
 	for part, panel in panels do
 		setPanelSuppressed(panel, isLeakingIntoCurrentRoom(part))
 	end
-	TweenService:Create(Lighting, TweenInfo.new(Config.DarkFadeSeconds), {
-		Ambient = if inside then BLACK else baseAmbient,
-		OutdoorAmbient = if inside then BLACK else baseOutdoorAmbient,
-		Brightness = if inside then 0 else baseBrightness,
-	}):Play()
+	applyLighting(Config.DarkFadeSeconds)
+end
+
+-- The announcement's warning: panels stutter more and more often until the wave.
+local function stepWarning(now: number)
+	if not warningStart then
+		return
+	end
+	local progress = math.clamp((now - warningStart) / warningSeconds, 0, 1)
+	local chance = Config.WarningFlickerMin + (Config.WarningFlickerMax - Config.WarningFlickerMin) * progress
+	for _, panel in panels do
+		if panel.lit then
+			if warningRng:NextNumber() < chance then
+				setPanelLit(panel, false)
+			end
+		elseif warningRng:NextNumber() < Config.WarningRecoverChance then
+			setPanelLit(panel, true)
+		end
+	end
 end
 
 local function stepFlicker(flicker: Flicker, now: number)
@@ -283,7 +324,7 @@ local function setWindowFlash(on: boolean)
 	for window in windows do
 		local light = window:FindFirstChild("LightningLight") :: SurfaceLight?
 		if light then
-			light.Enabled = on
+			light.Enabled = on and not waveActive
 		end
 	end
 end
@@ -332,6 +373,24 @@ local function watchTag(tag: string, register: (part: BasePart) -> (), unregiste
 	end
 end
 
+function AtmosphereController.SetWarning(on: boolean, seconds: number)
+	warningStart = if on then os.clock() else nil
+	warningSeconds = seconds
+	if not on then
+		for _, panel in panels do
+			setPanelLit(panel, true)
+		end
+	end
+end
+
+function AtmosphereController.SetWave(on: boolean, fadeSeconds: number)
+	waveActive = on
+	for _, panel in panels do
+		applyPanel(panel)
+	end
+	applyLighting(fadeSeconds)
+end
+
 function AtmosphereController.Start()
 	baseBrightness = Lighting.Brightness
 	baseAmbient = Lighting.Ambient
@@ -377,6 +436,7 @@ function AtmosphereController.Start()
 			for _, flicker in flickers do
 				stepFlicker(flicker, now)
 			end
+			stepWarning(now)
 		end
 	end)
 end

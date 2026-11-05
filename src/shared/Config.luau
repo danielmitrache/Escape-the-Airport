@@ -1,9 +1,6 @@
 --!strict
 local Config = {
 	Rooms = {
-		-- TEMPORARY, for choosing a size: scales the models in ServerStorage at server start.
-		-- Once chosen, the factor gets baked into the models and this goes away.
-		Scale = 1.2,
 		InitialCount = 5,
 		-- Opening door N ensures rooms exist up to N + Lookahead.
 		Lookahead = 5,
@@ -53,12 +50,10 @@ local Config = {
 	},
 	Power = {
 		-- Each room from MinRoomIndex draws a ball from a bag; a red one means its lights go out
-		-- a moment after the door into it opens. The bag refills when empty. 1 red to 4 black is 20%.
+		-- when the door into it opens. The bag refills when empty. 1 red to 2 black is 33%.
 		BagRedBalls = 1,
-		BagBlackPerRed = 4,
+		BagBlackPerRed = 2,
 		MinRoomIndex = 6,
-		DelayMin = 1.5,
-		DelayMax = 6,
 	},
 	Flashlight = {
 		MaxBattery = 100,
@@ -77,12 +72,47 @@ local Config = {
 	},
 	BatteryPickup = {
 		Amount = 35,
-		-- Per Item_* point in a room.
-		Chance = 0.15,
+		-- Per Item_* point in a room. With a third of the rooms going dark, these average 18%.
+		Chance = 0.135,
 		-- In the room right before one that will go dark.
-		ChanceBeforeDark = 0.3,
+		ChanceBeforeDark = 0.27,
 		-- Server-side limit, above the prompt's own range to tolerate latency.
 		MaxDistance = 14,
+	},
+	Announcement = {
+		-- The first one comes this many seconds after this door becomes the current one.
+		MinRoomIndex = 8,
+		FirstDelayMin = 30,
+		FirstDelayMax = 60,
+		-- Seconds from the end of one announcement to the start of the next.
+		IntervalMin = 60,
+		IntervalMax = 120,
+		WarningSeconds = 12,
+		WaveSeconds = 6,
+		WaveFadeSeconds = 1,
+		-- A last moment to sit down when the wave hits; then standing at any check means fainting.
+		SeatGrace = 0.5,
+		CheckInterval = 0.25,
+
+		ChimeSoundId = "rbxassetid://86648873771909",
+		ChimeVolume = 0.8,
+		-- Placeholder for the voice: a distorted radio, until there is a real recording.
+		VoiceSoundId = "rbxassetid://9113733793",
+		VoiceVolume = 0.5,
+		VoiceDelay = 2,
+		-- Builds up into the wave, starting this many seconds before it.
+		BuildUpSoundId = "rbxassetid://9043345004",
+		BuildUpVolume = 0.8,
+		BuildUpLead = 8,
+		WaveSoundId = "rbxassetid://9125404568",
+		WaveVolume = 1,
+		-- Loops for as long as the wave lasts.
+		DangerSoundId = "rbxassetid://9112775612",
+		DangerVolume = 1,
+		DangerFadeSeconds = 0.8,
+		-- The lights coming back: the danger has passed.
+		AllClearSoundId = "rbxassetid://9117888574",
+		AllClearVolume = 0.8,
 	},
 	Atmosphere = {
 		-- Share of ceiling panels that flicker or stay dark; the rest burn steadily.
@@ -117,10 +147,10 @@ local Config = {
 
 		PowerCutSoundId = "rbxassetid://9119727134",
 		PowerCutVolume = 1,
-		-- The panels stutter this many times before going out for good.
+		-- The panels stutter this many times before going out for good, within this many seconds.
 		PowerCutStutters = 4,
-		PowerCutStepMin = 0.05,
-		PowerCutStepMax = 0.2,
+		PowerCutSecondsMin = 1,
+		PowerCutSecondsMax = 2,
 		-- Inside a dark room: ambient light fades to black, and only this faint glow stays around the player.
 		DarkCheckInterval = 0.2,
 		DarkFadeSeconds = 0.4,
@@ -129,6 +159,10 @@ local Config = {
 		DarkGlowRange = 8,
 		DarkGlowBrightness = 1,
 		DarkGlowColor = Color3.fromRGB(150, 165, 175),
+		-- Per panel, per flicker tick, while an announcement's warning runs.
+		WarningFlickerMin = 0.002,
+		WarningFlickerMax = 0.04,
+		WarningRecoverChance = 0.25,
 	},
 }
 

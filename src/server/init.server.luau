@@ -8,6 +8,7 @@ local services = {
 	require(Services:WaitForChild("PowerService") :: ModuleScript) :: any,
 	require(Services:WaitForChild("FlashlightService") :: ModuleScript) :: any,
 	require(Services:WaitForChild("ItemService") :: ModuleScript) :: any,
+	require(Services:WaitForChild("EntityService") :: ModuleScript) :: any,
 }
 
 for _, service in services do

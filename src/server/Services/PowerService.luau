@@ -1,5 +1,5 @@
 --!strict
--- Power cuts: some rooms lose their lights a moment after the door into them opens.
+-- Power cuts: some rooms lose their lights the moment the door into them opens.
 -- The server decides and sets the room's Dark attribute; the client only puts the panels out.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -10,7 +10,6 @@ local RoomService = require(script.Parent:WaitForChild("RoomService") :: ModuleS
 
 local PowerService = {}
 
-local delayRng: Random
 local bagRng: Random
 local redBalls = 0
 local blackBalls = 0
@@ -46,22 +45,15 @@ end
 
 local function onDoorOpened(index: number)
 	local roomIndex = index + 1
-	if not PowerService.WillLoseLights(roomIndex) then
-		return
+	local room = RoomService.GetRoom(roomIndex)
+	if room and PowerService.WillLoseLights(roomIndex) then
+		room:SetAttribute("Dark", true)
+		print(`[PowerService] lights out in room {roomIndex}`)
 	end
-	task.delay(delayRng:NextNumber(Config.DelayMin, Config.DelayMax), function()
-		local room = RoomService.GetRoom(roomIndex)
-		if room then
-			room:SetAttribute("Dark", true)
-			print(`[PowerService] lights out in room {roomIndex}`)
-		end
-	end)
 end
 
 function PowerService.Init()
-	local seed = RoomService.GetSeed()
-	delayRng = Random.new(seed + 4)
-	bagRng = Random.new(seed + 6)
+	bagRng = Random.new(RoomService.GetSeed() + 6)
 	RoomService.OnDoorOpened(onDoorOpened)
 end
 

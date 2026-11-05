@@ -1,0 +1,82 @@
+--!strict
+-- Entities. For now The Announcement: a warning, then a wave of darkness that only seated players sit out.
+-- The server owns the timing and who faints; clients only render the phase on RunState.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Announcement
+local Services = script.Parent
+local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript) :: any
+local BoardService = require(Services:WaitForChild("BoardService") :: ModuleScript) :: any
+local ExitService = require(Services:WaitForChild("ExitService") :: ModuleScript) :: any
+
+local EntityService = {}
+
+local runState: Instance
+local rng: Random
+
+local function setPhase(phase: string)
+	runState:SetAttribute("AnnouncementPhase", phase)
+	print(`[EntityService] The Announcement: {phase}`)
+end
+
+-- A player already on the way back through a black screen is not in the wave.
+local function isExposed(player: Player): boolean
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.Health <= 0 or player:GetAttribute("ExitBlackout") == true then
+		return false
+	end
+	return humanoid.SeatPart == nil
+end
+
+local function runWave()
+	task.wait(Config.SeatGrace)
+	local deadline = os.clock() + Config.WaveSeconds - Config.SeatGrace
+	local fainted: { [Player]: boolean } = {}
+	while os.clock() < deadline and not BoardService.IsRunEnded() do
+		for _, player in Players:GetPlayers() do
+			if not fainted[player] and isExposed(player) then
+				fainted[player] = true
+				task.spawn(ExitService.SendBack, player, "fainted in The Announcement")
+			end
+		end
+		task.wait(Config.CheckInterval)
+	end
+end
+
+local function announce()
+	setPhase("Warning")
+	task.wait(Config.WarningSeconds)
+	if not BoardService.IsRunEnded() then
+		setPhase("Wave")
+		runWave()
+	end
+	setPhase("None")
+end
+
+local function run()
+	while RoomService.GetCurrentDoor() < Config.MinRoomIndex do
+		task.wait(1)
+	end
+	task.wait(rng:NextNumber(Config.FirstDelayMin, Config.FirstDelayMax))
+	while not BoardService.IsRunEnded() do
+		announce()
+		task.wait(rng:NextNumber(Config.IntervalMin, Config.IntervalMax))
+	end
+end
+
+function EntityService.Init()
+	runState = ReplicatedStorage:WaitForChild("RunState")
+	runState:SetAttribute("AnnouncementPhase", "None")
+	-- Own stream: the timing must not change which rooms a seed generates.
+	rng = Random.new(RoomService.GetSeed() + 7)
+end
+
+function EntityService.Start()
+	task.spawn(run)
+end
+
+return EntityService
