@@ -48,6 +48,37 @@ local Config = {
 		ArrivalHeight = -2,
 		ArrivalSpread = 2,
 	},
+	Atmosphere = {
+		-- Share of ceiling panels that flicker or stay dark; the rest burn steadily.
+		FlickerChance = 0.15,
+		DeadChance = 0.05,
+		FlickerTick = 0.03,
+		-- Seconds between flicker bursts, and between the on/off steps inside one.
+		FlickerRestMin = 2,
+		FlickerRestMax = 9,
+		FlickerStepMin = 0.04,
+		FlickerStepMax = 0.14,
+		FlickerBurstMin = 2,
+		FlickerBurstMax = 6,
+
+		RainSoundId = "rbxassetid://9112853972",
+		RainBackgroundVolume = 0.25,
+		RainWindowVolume = 0.7,
+		RainWindowRollOffMin = 8,
+		RainWindowRollOffMax = 45,
+		RainParticleRate = 220,
+
+		BuzzSoundId = "rbxassetid://9112823813",
+		BuzzVolume = 0.06,
+
+		ThunderSoundIds = { "rbxassetid://72113341430811", "rbxassetid://138412364654043" },
+		ThunderVolume = 0.8,
+		-- One strike falls somewhere inside each period of server time, so all clients get the same storm.
+		ThunderPeriod = 50,
+		-- Seconds between the flash and the sound.
+		ThunderDelayMin = 0.6,
+		ThunderDelayMax = 2.5,
+	},
 }
 
 return Config

@@ -57,18 +57,71 @@
     "Lighting": {
       "$properties": {
         "Ambient": [
-          0,
-          0,
-          0
+          0.07843,
+          0.08627,
+          0.10196
         ],
-        "Brightness": 2,
+        "OutdoorAmbient": [
+          0.11765,
+          0.12941,
+          0.15686
+        ],
+        "Brightness": 1,
+        "ClockTime": 22,
         "GlobalShadows": true,
-        "Outlines": false,
-        "Technology": "Voxel"
+        "LightingStyle": "Realistic",
+        "PrioritizeLightingQuality": true
+      },
+      "Atmosphere": {
+        "$className": "Atmosphere",
+        "$properties": {
+          "Density": 0.35,
+          "Haze": 2,
+          "Offset": 0.25,
+          "Glare": 0,
+          "Color": [
+            0.42,
+            0.47,
+            0.52
+          ],
+          "Decay": [
+            0.25,
+            0.29,
+            0.33
+          ]
+        }
+      },
+      "ColorCorrection": {
+        "$className": "ColorCorrectionEffect",
+        "$properties": {
+          "Saturation": -0.35,
+          "Contrast": 0.1,
+          "Brightness": 0,
+          "TintColor": [
+            0.93,
+            1,
+            0.96
+          ]
+        }
+      },
+      "Bloom": {
+        "$className": "BloomEffect",
+        "$properties": {
+          "Intensity": 0.6,
+          "Size": 24,
+          "Threshold": 1.4
+        }
+      },
+      "SunRays": {
+        "$className": "SunRaysEffect",
+        "$properties": {
+          "Enabled": false
+        }
       }
     },
     "SoundService": {
       "$properties": {
+        "AmbientReverb": "Hangar",
         "RespectFilteringEnabled": true
       }
     }
