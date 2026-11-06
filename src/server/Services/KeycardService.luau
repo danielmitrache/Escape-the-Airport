@@ -233,6 +233,15 @@ local function dropMasterKey(player: Player, root: BasePart?, run)
 	end
 end
 
+-- Bought in the shop: a run that starts with a master key in hand.
+function KeycardService.GiveMasterKey(player: Player)
+	if heldMaster[player] then
+		return
+	end
+	heldMaster[player] = true
+	player:SetAttribute("HasMasterKey", true)
+end
+
 -- Every wing hides one, and searching for it takes a while.
 function KeycardService.PlaceWingMasterKey(wing: Model)
 	local point = (wing:FindFirstChild("Spawns") :: Folder):FindFirstChild("MasterKey") :: Attachment

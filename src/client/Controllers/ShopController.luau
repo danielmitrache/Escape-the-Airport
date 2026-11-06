@@ -46,7 +46,7 @@ local function refresh()
 			local levelLabel = card:FindFirstChild("Level") :: TextLabel
 			local buy = card:FindFirstChild("Buy") :: TextButton
 			nameLabel.Text = product.Name
-			effect.Text = string.format(product.Effect, shown) .. " per level"
+			effect.Text = string.format(product.Effect, shown) .. (if max > 1 then " per level" else "")
 			levelLabel.Text = `LEVEL {level}/{max}`
 			local price = product.Prices[level + 1]
 			if price then

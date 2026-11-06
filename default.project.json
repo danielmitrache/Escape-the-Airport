@@ -26,6 +26,9 @@
         },
         "BuyUpgrade": {
           "$className": "RemoteEvent"
+        },
+        "GhostChoice": {
+          "$className": "RemoteEvent"
         }
       }
     },

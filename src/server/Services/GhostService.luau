@@ -13,6 +13,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AllConfig = require(Shared:WaitForChild("Config") :: ModuleScript) :: any
 local Config = AllConfig.Ghosts
 local SuitcaseConfig = AllConfig.Suitcases
+local Costumes = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("GhostCostumes") :: ModuleScript) :: any
 
 local GHOST_TAG = "Ghost"
 
@@ -89,6 +90,28 @@ function GhostService.Roll(rarity: string, gate: number): GhostData
 	}
 end
 
+-- Miles per second: the rarity's rate, times the mutation's bonus, times the rare destination's.
+function GhostService.GetRate(data: GhostData): number
+	local rate = Config.MilesPerSecond[data.rarity] or 0
+	rate *= Config.MutationMultiplier[data.mutation] or 1
+	if table.find(Config.RareDestinations, data.destination) then
+		rate *= Config.RareDestinationMultiplier
+	end
+	return rate
+end
+
+-- A ghost's data back from its model's attributes.
+function GhostService.ReadData(model: Instance): GhostData
+	return {
+		type = model:GetAttribute("type") :: string,
+		rarity = model:GetAttribute("rarity") :: string,
+		era = model:GetAttribute("era") :: string,
+		mutation = model:GetAttribute("mutation") :: string,
+		destination = model:GetAttribute("destination") :: string,
+		gate = (model:GetAttribute("gate") :: number?) or 1,
+	}
+end
+
 local function getEra(name: string): any
 	for _, era in Config.Eras do
 		if era.Name == name then
@@ -143,8 +166,68 @@ local function addTag(model: Model, data: GhostData)
 		table.insert(parts, string.upper(data.mutation))
 	end
 	table.insert(parts, `→ {data.destination}`)
+	table.insert(parts, `+{GhostService.GetRate(data)}/s`)
 	details.Text = table.concat(parts, " · ")
 	details.Parent = gui
+end
+
+-- Newer rigs come with AnimationConstraints (physics joints). A ghost is a statue that only clients
+-- pose, so each joint becomes a plain Motor6D at the same spot, posed through its Transform.
+local function useRigidJoints(model: Model)
+	for _, joint in model:GetDescendants() do
+		if joint:IsA("AnimationConstraint") then
+			local a0, a1 = joint.Attachment0, joint.Attachment1
+			if a0 and a1 and a0.Parent and a1.Parent then
+				local motor = Instance.new("Motor6D")
+				motor.Name = joint.Name
+				motor.Part0 = a0.Parent :: BasePart
+				motor.Part1 = a1.Parent :: BasePart
+				motor.C0 = a0.CFrame
+				motor.C1 = a1.CFrame
+				motor.Parent = a1.Parent
+			end
+			joint:Destroy()
+		elseif joint:IsA("BallSocketConstraint") then
+			joint:Destroy()
+		end
+	end
+end
+
+-- The type's clothes and props, welded to the rig's attachments.
+local function addCostume(model: Model, ghostType: string, scale: number)
+	local folder = Instance.new("Folder")
+	folder.Name = "Costume"
+	for _, piece in Costumes[ghostType] or {} do
+		local attachment = model:FindFirstChild(piece.at, true) :: Attachment?
+		if attachment and attachment.Parent and attachment.Parent:IsA("BasePart") then
+			local part = Instance.new("Part")
+			part.Name = "CostumePiece"
+			part.Size = piece.size * scale
+			if piece.shape then
+				part.Shape = piece.shape
+			end
+			part.Color = piece.color
+			part.Material = piece.material or Enum.Material.SmoothPlastic
+			part.Transparency = Config.CostumeTransparency
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+			part.CastShadow = false
+			part.Massless = true
+			-- In the body part's own frame (Y up), at the attachment's spot: some rig attachments are
+			-- turned (the grips), which would send "up" sideways.
+			local body = attachment.Parent :: BasePart
+			local offset = piece.offset
+			local spot = body.CFrame * CFrame.new(attachment.Position)
+			part.CFrame = spot * CFrame.new(offset.Position * scale) * offset.Rotation
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0 = attachment.Parent :: BasePart
+			weld.Part1 = part
+			weld.Parent = part
+			part.Parent = folder
+		end
+	end
+	folder.Parent = model
 end
 
 local function addMutationEffect(model: Model, data: GhostData)
@@ -193,25 +276,40 @@ function GhostService.Spawn(data: GhostData, stand: CFrame, parent: Instance, ow
 	description.DepthScale = scale
 	description.HeadScale = scale
 	local model = Players:CreateHumanoidModelFromDescription(description, Enum.HumanoidRigType.R15)
+	useRigidJoints(model)
 	model.Name = data.type
 	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+	-- An Animator would put every joint back each frame, undoing the idle poses clients give it.
+	local animator = humanoid:FindFirstChildOfClass("Animator")
+	if animator then
+		animator:Destroy()
+	end
+	local animate = model:FindFirstChild("Animate")
+	if animate then
+		animate:Destroy()
+	end
 	for _, part in model:GetDescendants() do
 		if part:IsA("BasePart") then
-			part.Anchored = true
+			-- Only the root is anchored: the limbs hang on their joints, so clients can pose them.
+			part.Anchored = part.Name == "HumanoidRootPart"
+			part.Massless = true
 			part.CanCollide = false
 			part.CanQuery = false
 			part.CanTouch = false
 			part.CastShadow = false
 			if part.Name ~= "HumanoidRootPart" then
 				part.Transparency = Config.Transparency
-				part.Material = Enum.Material.SmoothPlastic
+				part.Material = Config.Material
 			end
 		end
 	end
-	local height = model:GetExtentsSize().Y
-	model:PivotTo(stand * CFrame.new(0, height / 2, 0))
+	addCostume(model, data.type, scale)
+	-- Feet on the pad: the rig's pivot is its root, which stands HipHeight plus half its own height up.
+	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
+	model.PrimaryPart = root
+	model:PivotTo(stand * CFrame.new(0, humanoid.HipHeight + root.Size.Y / 2, 0))
 	for key, value in data do
 		model:SetAttribute(key, value)
 	end

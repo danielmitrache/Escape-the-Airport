@@ -50,6 +50,7 @@ local inTransition: { [Player]: boolean } = {}
 local createdCallbacks: { (run: Run) -> () } = {}
 local endingCallbacks: { (run: Run) -> () } = {}
 local playerLeftCallbacks: { (run: Run, player: Player, kind: EndKind) -> () } = {}
+local playerEnteredCallbacks: { (run: Run, player: Player) -> () } = {}
 local arrivalProvider: ((player: Player) -> CFrame?)? = nil
 
 local function getAliveRoot(player: Player): BasePart?
@@ -203,6 +204,9 @@ function RunService.Enter(player: Player): boolean
 		end
 		Teleport.To(character, getRoomArrival(first))
 		player:SetAttribute("RunId", run.id)
+		for _, callback in playerEnteredCallbacks do
+			callback(run, player)
+		end
 		print(`[RunService] {player.Name} entered run {run.id}`)
 	end)
 	return true
@@ -287,6 +291,11 @@ end
 -- A player left a run: back in the hangar, or gone from the game.
 function RunService.OnPlayerLeftRun(callback: (run: Run, player: Player, kind: EndKind) -> ())
 	table.insert(playerLeftCallbacks, callback)
+end
+
+-- A player arrived in room 1 of a run (what they start with goes on here).
+function RunService.OnPlayerEnteredRun(callback: (run: Run, player: Player) -> ())
+	table.insert(playerEnteredCallbacks, callback)
 end
 
 -- Where a player arrives back in the hangar; the hangar's SpawnLocation when this gives nothing.

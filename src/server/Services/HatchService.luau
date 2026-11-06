@@ -29,6 +29,10 @@ export type Suitcase = {
 local HatchService = {}
 
 local templates: { [string]: Model } = {}
+local releasedCallbacks: { (player: Player, data: any) -> () } = {}
+-- A ghost rolled for a Ready machine, waiting for its owner to choose where it goes.
+local pendingGhosts: { [BasePart]: any } = {}
+local choiceRemote: RemoteEvent
 
 local function getAliveRoot(player: Player): BasePart?
 	local character = player.Character
@@ -164,28 +168,119 @@ local function onHatch(player: Player, cell: Model, spot: Attachment, model: Mod
 	print(`[HatchService] {player.Name} put a {suitcase.rarity} suitcase in {machine.Name}`)
 end
 
-local function onRelease(player: Player, cell: Model, machine: BasePart)
-	if machine:GetAttribute("State") ~= "Ready" or not canUse(player, cell, machine) then
-		return
-	end
-	local pad = freePad(cell)
-	if not pad then
-		return
-	end
-	local rarity = machine:GetAttribute("Suitcase") :: string
-	local gate = (machine:GetAttribute("SuitcaseGate") :: number?) or 1
+local function emptyMachine(machine: BasePart)
 	local suitcase = machine:FindFirstChild("Suitcase")
 	if suitcase then
 		suitcase:Destroy()
 	end
+	pendingGhosts[machine] = nil
 	setMachine(machine, "Empty", nil, nil)
-	local data = GhostService.Roll(rarity, gate)
-	local stand = pad:FindFirstChild("Stand") :: Attachment
-	-- Facing the aisle, like the cell itself.
-	local facing = CFrame.lookAt(stand.WorldPosition, stand.WorldPosition + (cell.PrimaryPart :: BasePart).CFrame.LookVector)
-	local ghost = GhostService.Spawn(data, facing, pad, player)
-	ghost.Name = "Ghost"
+end
+
+local function withRate(data: any): any
+	local copy = table.clone(data)
+	copy.rate = GhostService.GetRate(data)
+	return copy
+end
+
+local function finishRelease(player: Player, cell: Model, machine: BasePart, data: any, pad: BasePart)
+	emptyMachine(machine)
+	HatchService.PlaceGhost(cell, pad, data, player)
+	HatchService.RefreshRate(cell)
 	print(`[HatchService] {player.Name} released {data.type} ({data.rarity}, {data.era}, {data.mutation}, → {data.destination})`)
+	for _, callback in releasedCallbacks do
+		callback(player, data)
+	end
+end
+
+local function onRelease(player: Player, cell: Model, machine: BasePart)
+	if machine:GetAttribute("State") ~= "Ready" or not canUse(player, cell, machine) then
+		return
+	end
+	-- Rolled once per suitcase: backing out of the choice below does not give a new roll.
+	local data = pendingGhosts[machine]
+	if not data then
+		local rarity = machine:GetAttribute("Suitcase") :: string
+		local gate = (machine:GetAttribute("SuitcaseGate") :: number?) or 1
+		data = GhostService.Roll(rarity, gate)
+		pendingGhosts[machine] = data
+	end
+	local pad = freePad(cell)
+	if pad then
+		finishRelease(player, cell, machine, data :: any, pad)
+		return
+	end
+	-- Every pad is taken: the owner picks who leaves, the new ghost included.
+	local offer = { Machine = machine.Name, New = withRate(data), Ghosts = {} }
+	for _, other in (cell:FindFirstChild("GhostSlots") :: Instance):GetChildren() do
+		local ghost = other:FindFirstChild("Ghost")
+		if ghost then
+			offer.Ghosts[other.Name] = withRate(GhostService.ReadData(ghost))
+		end
+	end
+	choiceRemote:FireClient(player, offer)
+end
+
+-- The answer to the offer: a pad whose ghost leaves, or "New" to let the new one go.
+local function onChoice(player: Player, machineName: unknown, choice: unknown)
+	local cell = getCell(player)
+	if not cell or typeof(machineName) ~= "string" or typeof(choice) ~= "string" then
+		return
+	end
+	local machine = getMachines(cell):FindFirstChild(machineName) :: BasePart?
+	local data = machine and pendingGhosts[machine]
+	if not machine or not data or machine:GetAttribute("State") ~= "Ready" or not canUse(player, cell, machine) then
+		return
+	end
+	if choice == "New" then
+		-- Seen, then let go: it still goes in the registry.
+		emptyMachine(machine)
+		print(`[HatchService] {player.Name} let the new {data.type} go`)
+		for _, callback in releasedCallbacks do
+			callback(player, data)
+		end
+		return
+	end
+	local pad = (cell:FindFirstChild("GhostSlots") :: Instance):FindFirstChild(choice) :: BasePart?
+	local old = pad and pad:FindFirstChild("Ghost")
+	if not pad or not old then
+		return
+	end
+	print(`[HatchService] {player.Name} let {old:GetAttribute("type")} go from {pad.Name}`)
+	old:Destroy()
+	finishRelease(player, cell, machine, data, pad)
+end
+
+-- A ghost on a pad, facing the aisle like the cell itself.
+function HatchService.PlaceGhost(cell: Model, pad: BasePart, data: any, owner: Player)
+	local stand = pad:FindFirstChild("Stand") :: Attachment
+	local aisle = (cell.PrimaryPart :: BasePart).CFrame.LookVector
+	local ghost = GhostService.Spawn(data, CFrame.lookAt(stand.WorldPosition, stand.WorldPosition + aisle), pad, owner)
+	ghost.Name = "Ghost"
+end
+
+-- A ghost came out of a suitcase (for the registry).
+function HatchService.OnGhostReleased(callback: (player: Player, data: any) -> ())
+	table.insert(releasedCallbacks, callback)
+end
+
+-- A suitcase on one rack spot, with the owner's Hatch prompt.
+local function placeOnRack(cell: Model, spot: Attachment, suitcase: Suitcase)
+	spot:SetAttribute("Suitcase", suitcase.rarity)
+	spot:SetAttribute("SuitcaseGate", suitcase.gate)
+	local model = placeModel(suitcase.rarity, spot.WorldCFrame, cell:FindFirstChild("LuggageRack") :: Instance)
+	model:SetAttribute("Spot", spot.Name)
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = HATCH_PROMPT
+	prompt.ActionText = "Hatch"
+	prompt.ObjectText = `{suitcase.rarity} suitcase`
+	prompt.HoldDuration = 0.5
+	prompt.MaxActivationDistance = 9
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = model.PrimaryPart
+	prompt.Triggered:Connect(function(who: Player)
+		onHatch(who, cell, spot, model)
+	end)
 end
 
 -- Suitcases brought back go on the rack's free spots; returns how many found a place.
@@ -200,21 +295,7 @@ function HatchService.Deliver(player: Player, suitcases: { Suitcase }): number
 		for k = 1, #spots:GetChildren() do
 			local spot = spots:FindFirstChild(`Spot_{k}`) :: Attachment?
 			if spot and spot:GetAttribute("Suitcase") == nil then
-				spot:SetAttribute("Suitcase", suitcase.rarity)
-				spot:SetAttribute("SuitcaseGate", suitcase.gate)
-				local model = placeModel(suitcase.rarity, spot.WorldCFrame, cell:FindFirstChild("LuggageRack") :: Instance)
-				model:SetAttribute("Spot", spot.Name)
-				local prompt = Instance.new("ProximityPrompt")
-				prompt.Name = HATCH_PROMPT
-				prompt.ActionText = "Hatch"
-				prompt.ObjectText = `{suitcase.rarity} suitcase`
-				prompt.HoldDuration = 0.5
-				prompt.MaxActivationDistance = 9
-				prompt.RequiresLineOfSight = false
-				prompt.Parent = model.PrimaryPart
-				prompt.Triggered:Connect(function(who: Player)
-					onHatch(who, cell, spot, model)
-				end)
+				placeOnRack(cell, spot, suitcase)
 				delivered += 1
 				break
 			end
@@ -244,6 +325,7 @@ local function clearCell(cell: Model)
 		if suitcase then
 			suitcase:Destroy()
 		end
+		pendingGhosts[machine :: BasePart] = nil
 		setMachine(machine :: BasePart, "Empty", nil, nil)
 	end
 	for _, pad in (cell:FindFirstChild("GhostSlots") :: Instance):GetChildren() do
@@ -252,6 +334,132 @@ local function clearCell(cell: Model)
 			ghost:Destroy()
 		end
 	end
+	cell:SetAttribute("Unclaimed", 0)
+	cell:SetAttribute("MilesRate", 0)
+end
+
+-- Saving (DataService) ----------------------------------------------------------------------------
+-- Plain tables keyed by spot or slot name, so the DataStore can hold them. Times are server time
+-- (Unix seconds), so machines keep counting while the player is away.
+
+function HatchService.Export(player: Player): any
+	local cell = getCell(player)
+	local data = { Rack = {}, Machines = {}, Ghosts = {}, Unclaimed = 0 }
+	if not cell then
+		return data
+	end
+	local spots = getSpots(cell)
+	if spots then
+		for _, spot in spots:GetChildren() do
+			local rarity = spot:GetAttribute("Suitcase")
+			if rarity then
+				data.Rack[spot.Name] = { Rarity = rarity, Gate = spot:GetAttribute("SuitcaseGate") }
+			end
+		end
+	end
+	for _, machine in getMachines(cell):GetChildren() do
+		local state = machine:GetAttribute("State")
+		if state == "Running" or state == "Ready" then
+			data.Machines[machine.Name] = {
+				Rarity = machine:GetAttribute("Suitcase"),
+				Gate = machine:GetAttribute("SuitcaseGate"),
+				ReadyAt = machine:GetAttribute("ReadyAt"),
+			}
+		end
+	end
+	for _, pad in (cell:FindFirstChild("GhostSlots") :: Instance):GetChildren() do
+		local ghost = pad:FindFirstChild("Ghost")
+		if ghost then
+			local ghostData = GhostService.ReadData(ghost)
+			data.Ghosts[pad.Name] = {
+				Type = ghostData.type,
+				Rarity = ghostData.rarity,
+				Era = ghostData.era,
+				Mutation = ghostData.mutation,
+				Destination = ghostData.destination,
+				Gate = ghostData.gate,
+			}
+		end
+	end
+	data.Unclaimed = (cell:GetAttribute("Unclaimed") :: number?) or 0
+	return data
+end
+
+-- Puts a saved cell back. Machines whose time ran out while away come back Ready.
+function HatchService.Import(player: Player, data: any)
+	local cell = getCell(player)
+	if not cell or not data then
+		return
+	end
+	clearCell(cell)
+	local spots = getSpots(cell)
+	for name, entry in data.Rack or {} do
+		local spot = spots and spots:FindFirstChild(name) :: Attachment?
+		if spot and templates[entry.Rarity] then
+			placeOnRack(cell, spot, { rarity = entry.Rarity, gate = entry.Gate or 1 })
+		end
+	end
+	for name, entry in data.Machines or {} do
+		local machine = getMachines(cell):FindFirstChild(name) :: BasePart?
+		if machine and templates[entry.Rarity] then
+			local suitcase = { rarity = entry.Rarity, gate = entry.Gate or 1 }
+			placeModel(suitcase.rarity, (machine:FindFirstChild("Top") :: Attachment).WorldCFrame, machine)
+			local readyAt = entry.ReadyAt or now()
+			setMachine(machine, if now() >= readyAt then "Ready" else "Running", suitcase, readyAt)
+		end
+	end
+	local pads = cell:FindFirstChild("GhostSlots") :: Instance
+	for name, entry in data.Ghosts or {} do
+		local pad = pads:FindFirstChild(name) :: BasePart?
+		if pad then
+			HatchService.PlaceGhost(cell, pad, {
+				type = entry.Type,
+				rarity = entry.Rarity,
+				era = entry.Era,
+				mutation = entry.Mutation,
+				destination = entry.Destination,
+				gate = entry.Gate or 1,
+			}, player)
+		end
+	end
+	HatchService.RefreshRate(cell)
+	cell:SetAttribute("Unclaimed", data.Unclaimed or 0)
+end
+
+function HatchService.ClearCell(player: Player)
+	local cell = getCell(player)
+	if cell then
+		clearCell(cell)
+	end
+end
+
+-- Miles per second of all the ghosts in a cell, kept on the cell for its display.
+local function refreshRate(cell: Model)
+	local rate = 0
+	for _, pad in (cell:FindFirstChild("GhostSlots") :: Instance):GetChildren() do
+		local ghost = pad:FindFirstChild("Ghost")
+		if ghost then
+			rate += GhostService.GetRate(GhostService.ReadData(ghost))
+		end
+	end
+	cell:SetAttribute("MilesRate", rate)
+end
+HatchService.RefreshRate = refreshRate
+
+-- Stepping on the collector: its owner takes the Miles that piled up.
+local function collect(cell: Model, hit: BasePart)
+	local character = hit:FindFirstAncestorOfClass("Model")
+	local player = character and Players:GetPlayerFromCharacter(character)
+	if not player or getCell(player) ~= cell then
+		return
+	end
+	local unclaimed = (cell:GetAttribute("Unclaimed") :: number?) or 0
+	local whole = math.floor(unclaimed)
+	if whole <= 0 then
+		return
+	end
+	cell:SetAttribute("Unclaimed", unclaimed - whole)
+	player:SetAttribute("Miles", ((player:GetAttribute("Miles") :: number?) or 0) + whole)
 end
 
 function HatchService.Init()
@@ -259,6 +467,8 @@ function HatchService.Init()
 	for _, rarity in SuitcaseConfig.Rarities do
 		templates[rarity.Name] = folder:WaitForChild(rarity.Name) :: Model
 	end
+	choiceRemote = (ReplicatedStorage:WaitForChild("Remotes") :: Folder):WaitForChild("GhostChoice") :: RemoteEvent
+	choiceRemote.OnServerEvent:Connect(onChoice)
 end
 
 function HatchService.Start()
@@ -281,13 +491,30 @@ function HatchService.Start()
 			end)
 			setMachine(part, "Empty", nil, nil)
 		end
+		local collector = cell:FindFirstChild("Collector") :: BasePart
+		assert(collector, `Hangar: {cell.Name} has no Collector`)
+		collector.CanTouch = true
+		collector.Touched:Connect(function(hit: BasePart)
+			collect(cell, hit)
+		end)
+		cell:SetAttribute("Unclaimed", 0)
+		cell:SetAttribute("MilesRate", 0)
 	end
-	Players.PlayerRemoving:Connect(function(player: Player)
-		local cell = getCell(player)
-		if cell then
-			clearCell(cell)
+	-- Ghosts make Miles only while their owner is on the server; the pile waits on the collector.
+	task.spawn(function()
+		local interval: number = AllConfig.Ghosts.ProductionInterval
+		while true do
+			local seconds = task.wait(interval)
+			for index = 1, AllConfig.Runs.MaxRuns do
+				local cell = HangarService.GetCell(index) :: Model
+				local rate = (cell:GetAttribute("MilesRate") :: number?) or 0
+				if rate > 0 and cell:GetAttribute("OwnerUserId") ~= nil then
+					cell:SetAttribute("Unclaimed", ((cell:GetAttribute("Unclaimed") :: number?) or 0) + rate * seconds)
+				end
+			end
 		end
 	end)
+	-- A leaving player's cell is cleared by DataService, once it has been saved.
 	task.spawn(function()
 		while true do
 			task.wait(Config.CheckInterval)

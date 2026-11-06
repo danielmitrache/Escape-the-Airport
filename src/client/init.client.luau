@@ -23,6 +23,9 @@ local controllers = {
 	load("SuitcaseController"),
 	load("HatchController"),
 	load("ShopController"),
+	load("RegistryController"),
+	load("GhostChoiceController"),
+	load("NametagController"),
 }
 -- Deferred (M8).
 if Config.Queue.Enabled then

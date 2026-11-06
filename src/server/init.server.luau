@@ -29,6 +29,7 @@ local services = {
 	load("HangarService"),
 	load("HatchService"),
 	load("ShopService"),
+	load("DataService"),
 }
 -- Deferred (M8).
 if Config.Queue.Enabled then

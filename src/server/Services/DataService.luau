@@ -1,0 +1,194 @@
+--!strict
+-- Saving, with ProfileStore (session-locked: a profile is open on one server at a time, so a quick
+-- rejoin or a second server cannot lose or duplicate anything). What is saved, per player: Miles
+-- and upgrade levels (ShopService), the cell (HatchService: rack, machines with their server-time
+-- deadlines, ghosts, Miles left on the collector) and the Lost & Found Registry. Ghosts keep making
+-- Miles while the player is away, up to Config.Data.OfflineProductionHours.
+--
+-- In Studio, profiles go to their own store; without "Enable Studio Access to API Services",
+-- ProfileStore keeps them in memory only (lost when the test stops).
+
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunServiceRoblox = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Data
+local Services = script.Parent
+local ShopService = require(Services:WaitForChild("ShopService") :: ModuleScript) :: any
+local HatchService = require(Services:WaitForChild("HatchService") :: ModuleScript) :: any
+local ProfileStore = require(Services.Parent:WaitForChild("Vendor"):WaitForChild("ProfileStore") :: ModuleScript) :: any
+
+local TEMPLATE = {
+	Version = 1,
+	Miles = 0,
+	Upgrades = {},
+	Cell = { Rack = {}, Machines = {}, Ghosts = {}, Unclaimed = 0 },
+	-- [ghost type] = { Count, Eras = {[era] = true}, Mutations = {...}, Destinations = {...} }
+	Registry = {},
+	LastSeen = 0,
+}
+
+local DataService = {}
+
+local store: any
+local profiles: { [Player]: any } = {}
+local leaving: { [Player]: boolean } = {}
+
+-- The live game state into the profile, right before every save.
+local function snapshot(player: Player)
+	local profile = profiles[player]
+	if not profile or leaving[player] then
+		return
+	end
+	local shop = ShopService.Export(player)
+	profile.Data.Miles = shop.Miles
+	profile.Data.Upgrades = shop.Upgrades
+	profile.Data.Cell = HatchService.Export(player)
+	profile.Data.LastSeen = os.time()
+end
+
+local function publishRegistry(player: Player)
+	local profile = profiles[player]
+	if profile then
+		local registry = profile.Data.Registry
+		player:SetAttribute("Registry", HttpService:JSONEncode(registry))
+		-- Every ghost ever let out of a suitcase, for the tag over the player's head.
+		local saved = 0
+		for _, entry in registry do
+			saved += entry.Count or 0
+		end
+		player:SetAttribute("GhostsSaved", saved)
+	end
+end
+
+-- Ghost types that were renamed: old saves get the new name.
+local RENAMED: { [string]: string } = {
+	["Grandma"] = "The Surfer",
+}
+
+local function migrate(data: any)
+	for _, ghost in data.Cell.Ghosts do
+		ghost.Type = RENAMED[ghost.Type] or ghost.Type
+	end
+	for old, new in RENAMED do
+		local entry = data.Registry[old]
+		if entry then
+			data.Registry[old] = nil
+			local into = data.Registry[new]
+			if not into then
+				data.Registry[new] = entry
+			else
+				into.Count = (into.Count or 0) + (entry.Count or 0)
+				for _, key in { "Eras", "Mutations", "Destinations" } do
+					into[key] = into[key] or {}
+					for name in entry[key] or {} do
+						into[key][name] = true
+					end
+				end
+			end
+		end
+	end
+end
+
+local function recordDiscovery(player: Player, ghost: any)
+	local profile = profiles[player]
+	if not profile then
+		return
+	end
+	local registry = profile.Data.Registry
+	local entry = registry[ghost.type]
+	if not entry then
+		entry = { Count = 0, Eras = {}, Mutations = {}, Destinations = {} }
+		registry[ghost.type] = entry
+	end
+	entry.Count += 1
+	entry.Eras[ghost.era] = true
+	entry.Mutations[ghost.mutation] = true
+	entry.Destinations[ghost.destination] = true
+	publishRegistry(player)
+end
+
+local function waitForCell(player: Player): boolean
+	local deadline = os.clock() + 10
+	while player.Parent and player:GetAttribute("CellIndex") == nil and os.clock() < deadline do
+		task.wait(0.1)
+	end
+	return player.Parent ~= nil and player:GetAttribute("CellIndex") ~= nil
+end
+
+local function onPlayerAdded(player: Player)
+	local profile = store:StartSessionAsync(`Player_{player.UserId}`, {
+		Cancel = function()
+			return player.Parent ~= Players
+		end,
+	})
+	if not profile then
+		if player.Parent then
+			player:Kick("Your data could not be loaded. Please rejoin.")
+		end
+		return
+	end
+	profile:AddUserId(player.UserId)
+	profile:Reconcile()
+	migrate(profile.Data)
+	profile.OnSessionEnd:Connect(function()
+		profiles[player] = nil
+		if player.Parent == Players then
+			player:Kick("Your data was opened somewhere else. Please rejoin.")
+		end
+	end)
+	if player.Parent ~= Players or not waitForCell(player) then
+		profile:EndSession()
+		return
+	end
+	profiles[player] = profile
+	profile.OnSave:Connect(function()
+		snapshot(player)
+	end)
+
+	local data = profile.Data
+	ShopService.Import(player, { Miles = data.Miles, Upgrades = data.Upgrades })
+	HatchService.Import(player, data.Cell)
+	-- Ghosts kept working while the player was away.
+	if data.LastSeen > 0 then
+		local away = math.clamp(os.time() - data.LastSeen, 0, Config.OfflineProductionHours * 3600)
+		local index = player:GetAttribute("CellIndex") :: number
+		local cell = (workspace:WaitForChild("Hangar") :: Model):FindFirstChild("Cells"):FindFirstChild(`Cell_{index}`)
+		local rate = (cell:GetAttribute("MilesRate") :: number?) or 0
+		cell:SetAttribute("Unclaimed", ((cell:GetAttribute("Unclaimed") :: number?) or 0) + rate * away)
+	end
+	publishRegistry(player)
+	player:SetAttribute("DataLoaded", true)
+	print(`[DataService] {player.Name}: profile loaded ({ProfileStore.DataStoreState}), {data.Miles} Miles`)
+end
+
+local function onPlayerRemoving(player: Player)
+	local profile = profiles[player]
+	if profile then
+		snapshot(player)
+		leaving[player] = true
+		profiles[player] = nil
+		profile:EndSession()
+		print(`[DataService] {player.Name}: profile saved and closed`)
+	end
+	HatchService.ClearCell(player)
+	leaving[player] = nil
+end
+
+function DataService.Init()
+	local name = if RunServiceRoblox:IsStudio() then Config.StudioStoreName else Config.StoreName
+	store = ProfileStore.New(name, TEMPLATE)
+	HatchService.OnGhostReleased(recordDiscovery)
+end
+
+function DataService.Start()
+	Players.PlayerAdded:Connect(onPlayerAdded)
+	for _, player in Players:GetPlayers() do
+		task.spawn(onPlayerAdded, player)
+	end
+	Players.PlayerRemoving:Connect(onPlayerRemoving)
+end
+
+return DataService

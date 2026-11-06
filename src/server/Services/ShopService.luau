@@ -13,6 +13,8 @@ local TextChatService = game:GetService("TextChatService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Shop
 local Movement = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("Movement") :: ModuleScript) :: any
+local RunService = require(script.Parent:WaitForChild("RunService") :: ModuleScript) :: any
+local KeycardService = require(script.Parent:WaitForChild("KeycardService") :: ModuleScript) :: any
 
 local ShopService = {}
 
@@ -86,6 +88,24 @@ local function setupDebugCommand()
 	command.Parent = TextChatService
 end
 
+-- Saving (DataService): Miles and upgrade levels as a plain table, and back.
+function ShopService.Export(player: Player): any
+	local upgrades = {}
+	for id in products do
+		upgrades[id] = getLevel(player, id)
+	end
+	return { Miles = (player:GetAttribute("Miles") :: number?) or 0, Upgrades = upgrades }
+end
+
+function ShopService.Import(player: Player, data: any)
+	player:SetAttribute("Miles", data.Miles or 0)
+	for id, product in products do
+		local level = (data.Upgrades and data.Upgrades[id]) or 0
+		player:SetAttribute(`Upgrade_{id}`, math.clamp(level, 0, #product.Prices))
+	end
+	applyEffects(player)
+end
+
 function ShopService.Init()
 	for _, product in Config.Products do
 		products[product.Id] = product
@@ -105,6 +125,16 @@ function ShopService.Init()
 	end
 	Players.PlayerRemoving:Connect(function(player: Player)
 		lastBuy[player] = nil
+	end)
+	-- What a run starts with: packed lunch (pizza slices) and a spare master key.
+	RunService.OnPlayerEnteredRun(function(_run, player: Player)
+		local slices = getLevel(player, "StartPizza")
+		if slices > 0 then
+			player:SetAttribute("PizzaCount", slices)
+		end
+		if getLevel(player, "StartMasterKey") > 0 then
+			KeycardService.GiveMasterKey(player)
+		end
 	end)
 	setupDebugCommand()
 end

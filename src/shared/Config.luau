@@ -99,29 +99,52 @@ local Config = {
 		MaxDistance = 12,
 		GlowBrightness = 1.2,
 	},
+	Data = {
+		-- Studio tests write to their own store, so they never touch real players' data.
+		StoreName = "PlayerData_v1",
+		StudioStoreName = "PlayerData_Studio",
+		-- While away, ghosts keep making Miles for at most this long.
+		OfflineProductionHours = 2,
+	},
 	Shop = {
-		-- Placeholders, to rebalance in M6B once ghosts make Miles. Prices are per level, in order.
+		-- Prices are per level, in order, and climb steeply: the late levels are long-term goals.
+		-- (Ghosts make 1 to 300 Miles a second each, up to 8 of them.) Effect gets the level's share
+		-- (a percentage when PerLevel is below 1); "per level" is added when there is more than one.
 		Products = {
 			{
 				Id = "Battery",
 				Name = "BIGGER BATTERY",
 				Effect = "The flashlight lasts %d%% longer",
 				PerLevel = 0.2,
-				Prices = { 100, 250, 500, 1000, 2000 },
+				Prices = { 200, 900, 3500, 14000, 50000 },
 			},
 			{
 				Id = "Malaise",
 				Name = "MALAISE RESISTANCE",
 				Effect = "Malaise rises %d%% slower",
 				PerLevel = 0.08,
-				Prices = { 100, 250, 500, 1000, 2000 },
+				Prices = { 200, 900, 3500, 14000, 50000 },
 			},
 			{
 				Id = "Speed",
 				Name = "WALKING SPEED",
 				Effect = "+%d walking speed",
 				PerLevel = 1,
-				Prices = { 150, 350, 700, 1400, 2800 },
+				Prices = { 300, 1300, 5000, 20000, 70000 },
+			},
+			{
+				Id = "StartPizza",
+				Name = "PACKED LUNCH",
+				Effect = "Start each run with %d more pizza slice",
+				PerLevel = 1,
+				Prices = { 1500, 7000, 30000 },
+			},
+			{
+				Id = "StartMasterKey",
+				Name = "SPARE MASTER KEY",
+				Effect = "Start each run with a master key",
+				PerLevel = 1,
+				Prices = { 60000 },
 			},
 		},
 		-- Server-side limit: buying only at the desk.
@@ -155,25 +178,25 @@ local Config = {
 		-- By rarity: the passengers who never left. Color is the body; Scale shrinks the small ones.
 		Types = {
 			Common = {
-				{ Name = "The Napper", Color = Color3.fromRGB(196, 186, 230) },
-				{ Name = "Backpacker", Color = Color3.fromRGB(200, 186, 140) },
-				{ Name = "Lost Kid", Color = Color3.fromRGB(170, 210, 240), Scale = 0.72 },
+				{ Name = "The Napper", Color = Color3.fromRGB(140, 120, 230) },
+				{ Name = "Backpacker", Color = Color3.fromRGB(200, 160, 70) },
+				{ Name = "Lost Kid", Color = Color3.fromRGB(90, 170, 240), Scale = 0.72 },
 			},
 			Uncommon = {
-				{ Name = "Businessman", Color = Color3.fromRGB(160, 168, 178) },
-				{ Name = "Grandma", Color = Color3.fromRGB(236, 190, 200), Scale = 0.9 },
+				{ Name = "Businessman", Color = Color3.fromRGB(120, 130, 150) },
+				{ Name = "The Surfer", Color = Color3.fromRGB(255, 160, 90) },
 			},
 			Rare = {
 				{ Name = "Influencer", Color = Color3.fromRGB(255, 130, 200) },
 				{ Name = "Flight Attendant", Color = Color3.fromRGB(110, 140, 220) },
 			},
 			Epic = {
-				{ Name = "Pilot", Color = Color3.fromRGB(230, 236, 245) },
+				{ Name = "Pilot", Color = Color3.fromRGB(200, 215, 240) },
 				{ Name = "The DJ", Color = Color3.fromRGB(170, 110, 255) },
 			},
 			Legendary = { { Name = "The Cleaner", Color = Color3.fromRGB(110, 200, 190), Scale = 1.15 } },
 			Mythic = { { Name = "Final Call", Color = Color3.fromRGB(255, 200, 90) } },
-			Secret = { { Name = "Still Waiting", Color = Color3.fromRGB(190, 230, 190) } },
+			Secret = { { Name = "Still Waiting", Color = Color3.fromRGB(120, 220, 130) } },
 		},
 		-- Each era tints the body towards its colour by this much.
 		Eras = {
@@ -182,7 +205,7 @@ local Config = {
 			{ Name = "Y2K", Tint = Color3.fromRGB(140, 220, 255) },
 			{ Name = "Modern", Tint = Color3.fromRGB(235, 235, 235) },
 		},
-		EraTint = 0.3,
+		EraTint = 0.2,
 		-- Weights; deeper suitcases make the rare ones likelier: each non-normal weight is multiplied
 		-- by 1 + gate / DepthFactor.
 		Mutations = {
@@ -193,19 +216,37 @@ local Config = {
 			{ Name = "Red-Eye", Weight = 0.1, Color = Color3.fromRGB(255, 50, 50) },
 		},
 		DepthFactor = 50,
+		-- Miles a ghost makes per second, by rarity (GDD), times its mutation's and destination's bonus.
+		MilesPerSecond = {
+			Common = 1,
+			Uncommon = 3,
+			Rare = 8,
+			Epic = 20,
+			Legendary = 50,
+			Mythic = 120,
+			Secret = 300,
+		},
+		MutationMultiplier = { None = 1, Soaked = 1.5, Delayed = 3, Cancelled = 6, ["Red-Eye"] = 15 },
+		RareDestinationMultiplier = 2,
+		-- Miles pile up on the cell's collector until its owner steps on it.
+		ProductionInterval = 1,
 		Destinations = { "CRAIOVA", "BUCHAREST", "LONDON", "PARIS", "ROME", "BERLIN", "MADRID", "VIENNA", "ISTANBUL", "TOKYO" },
 		RareDestinations = { "ATLANTIS", "YESTERDAY", "GATE 0", "HOME", "NOWHERE", "THE MOON" },
 		RareDestinationChance = 0.03,
-		Transparency = 0.4,
+		Material = Enum.Material.SmoothPlastic,
+		Transparency = 0.35,
+		-- Their clothes and props read a little more solid than they do.
+		CostumeTransparency = 0.15,
 	},
 	Board = {
 		-- The departure boards show how deep the run is: the gate of the newest room reached.
 		Format = "GATE %d",
 	},
 	ExitDoor = {
-		-- Chance that a room with HasExitDoor actually gets its door. Taking it is the extraction:
-		-- back to the hangar with everything carried.
-		Chance = 0.35,
+		-- Chance that a room with HasExitDoor actually gets its door. Those rooms are about half of all
+		-- rooms, so this puts an EXIT in about a third of them. Taking it is the extraction: back to the
+		-- hangar with everything carried.
+		Chance = 0.66,
 		-- No way out before this room.
 		MinRoomIndex = 4,
 		-- Server-side limit, above the prompt's own range to tolerate latency.
