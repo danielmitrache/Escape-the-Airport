@@ -10,6 +10,7 @@ local SoundService = game:GetService("SoundService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Queue
+local RunUtil = require(Shared:WaitForChild("RunUtil") :: ModuleScript) :: any
 
 -- The figure rushes from this far in front of the camera to this close.
 local LUNGE_FROM = 9
@@ -19,7 +20,6 @@ local GAZE_SMOOTHING = 10
 local QueueController = {}
 
 local player: Player
-local roomsFolder: Instance
 local tint: Frame
 local edges: Frame
 local appearSound: Sound
@@ -38,7 +38,12 @@ local function makeSound(id: string, volume: number, looped: boolean): Sound
 end
 
 local function anyShown(): boolean
-	for _, room in roomsFolder:GetChildren() do
+	local run = RunUtil.GetMyRun()
+	local rooms = run and run:FindFirstChild("Rooms")
+	if not rooms then
+		return false
+	end
+	for _, room in rooms:GetChildren() do
 		if room:GetAttribute("QueueShown") == true then
 			return true
 		end
@@ -114,7 +119,6 @@ end
 
 function QueueController.Start()
 	player = Players.LocalPlayer
-	roomsFolder = workspace:WaitForChild("Rooms")
 	local remotes = ReplicatedStorage:WaitForChild("Remotes") :: Folder
 	local lookRemote = remotes:WaitForChild("CameraLook") :: UnreliableRemoteEvent
 	local takenRemote = remotes:WaitForChild("QueueTaken") :: RemoteEvent
@@ -125,10 +129,13 @@ function QueueController.Start()
 	gazeSound = makeSound(Config.GazeSoundId, 0, true)
 	takenSound = makeSound(Config.TakenSoundId, Config.TakenVolume, false)
 
-	roomsFolder.ChildAdded:Connect(watchRoom)
-	for _, room in roomsFolder:GetChildren() do
-		watchRoom(room)
-	end
+	-- Every run's rooms; only the sound checks distance, and other runs are far away.
+	RunUtil.WatchRunChild("Rooms", function(rooms: Instance)
+		rooms.ChildAdded:Connect(watchRoom)
+		for _, room in rooms:GetChildren() do
+			watchRoom(room)
+		end
+	end)
 	takenRemote.OnClientEvent:Connect(lunge)
 	RunService.RenderStepped:Connect(render)
 

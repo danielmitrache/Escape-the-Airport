@@ -31,7 +31,7 @@ local services = {
 	load("ShopService"),
 	load("DataService"),
 }
--- Deferred (M8).
+-- The Queue (M8); off with Config.Queue.Enabled.
 if Config.Queue.Enabled then
 	table.insert(services, load("QueueService"))
 end

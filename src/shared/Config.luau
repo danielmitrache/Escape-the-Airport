@@ -368,8 +368,8 @@ local Config = {
 		PathReach = 1,
 	},
 	Queue = {
-		-- Deferred (M8): neither QueueService nor QueueController is loaded while this is false.
-		Enabled = false,
+		-- Neither QueueService nor QueueController is loaded while this is false.
+		Enabled = true,
 		-- Every room type has Spawns/Queue_* points. Each room from MinRoomIndex draws a ball from a bag;
 		-- 1 red to 9 black is 10%. From LateRoomIndex on, a fresh bag of 1 red to 4 black: 20%.
 		MinRoomIndex = 20,
@@ -383,9 +383,8 @@ local Config = {
 		ShowSeconds = 5,
 		-- Seconds of looking at it, added up per player, before it takes that player.
 		GazeLimit = 1.5,
-		-- Taken: it rushes at the screen for this long, then back to the oldest room, NOW SERVING drops by Penalty.
+		-- Taken: it rushes at the screen for this long, then the run ends as if the player fainted.
 		LungeSeconds = 0.5,
-		Penalty = 2,
 		-- Looking means the figure lies within this many degrees of the camera's direction,
 		-- with nothing solid in between, from no further than WatchRange.
 		ViewAngle = 35,

@@ -27,7 +27,7 @@ local controllers = {
 	load("GhostChoiceController"),
 	load("NametagController"),
 }
--- Deferred (M8).
+-- The Queue (M8); off with Config.Queue.Enabled.
 if Config.Queue.Enabled then
 	table.insert(controllers, load("QueueController"))
 end
