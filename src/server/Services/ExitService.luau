@@ -1,5 +1,7 @@
 --!strict
--- EXIT doors: a side door that works, and sends you back. Everything is decided on the server;
+-- EXIT doors: the only way out. Taking one ends the run for that player, who keeps the score;
+-- the run ends once everyone is out. This also sends players back to the oldest room when something
+-- gets them (SendBack). Everything is decided on the server;
 -- the client only draws the black screen while the player's ExitBlackout attribute is true.
 
 local Players = game:GetService("Players")
@@ -19,7 +21,6 @@ local prefab: Model
 local placementRng: Random
 local penaltyRng: Random
 local inTransition: { [Player]: boolean } = {}
-local tookExitCallbacks: { (player: Player) -> () } = {}
 
 local function getAliveRoot(player: Player): BasePart?
 	local character = player.Character
@@ -43,38 +44,70 @@ local function placeInOldestRoom(character: Model)
 	Teleport.To(character, entrance.CFrame * offset)
 end
 
-local function sendBack(player: Player, reason: string)
+local function sendBack(player: Player, reason: string, fixedPenalty: number?)
 	local character = player.Character
 	if not character or not getAliveRoot(player) then
 		return
 	end
 	placeInOldestRoom(character)
 	RoomService.Sync()
-	local penalty = penaltyRng:NextInteger(Config.PenaltyMin, Config.PenaltyMax)
+	local penalty = fixedPenalty or penaltyRng:NextInteger(Config.PenaltyMin, Config.PenaltyMax)
 	local nowServing = BoardService.ApplyPenalty(penalty)
 	print(`[ExitService] {player.Name} {reason}: -{penalty}, NOW SERVING {nowServing}`)
 end
 
-local function runTransition(player: Player, reason: string)
+local function runTransition(player: Player, reason: string, fixedPenalty: number?)
 	inTransition[player] = true
 	player:SetAttribute("ExitBlackout", true)
 	task.wait(Config.FadeSeconds)
 	if player.Parent and not BoardService.IsRunEnded() then
-		sendBack(player, reason)
+		sendBack(player, reason, fixedPenalty)
 	end
 	task.wait(Config.BlackSeconds)
 	player:SetAttribute("ExitBlackout", false)
 	inTransition[player] = nil
 end
 
-function ExitService.OnTookExit(callback: (player: Player) -> ())
-	table.insert(tookExitCallbacks, callback)
+local function hasExited(player: Player): boolean
+	return player:GetAttribute("Exited") == true
 end
 
--- The way back for anything other than the door: black screen, oldest room, penalty.
-function ExitService.SendBack(player: Player, reason: string)
+-- The run goes on while anyone is still inside.
+local function endRunIfEveryoneLeft()
+	for _, player in Players:GetPlayers() do
+		if not hasExited(player) then
+			return
+		end
+	end
+	BoardService.EndRun("everyone left through EXIT")
+end
+
+-- Through the EXIT door and out of the run: the score is kept, the character is gone for good.
+-- Exited goes up while the character still stands at the door, so whatever it carries drops there.
+local function leaveRun(player: Player, roomIndex: number)
+	inTransition[player] = true
+	player:SetAttribute("ExitBlackout", true)
+	task.wait(Config.FadeSeconds)
+	if not player.Parent then
+		return
+	end
+	player:SetAttribute("ExitScore", BoardService.GetNowServing())
+	player:SetAttribute("Exited", true)
+	print(`[ExitService] {player.Name} left through EXIT in room {roomIndex}: NOW SERVING {BoardService.GetNowServing()}`)
+	local character = player.Character
+	if character then
+		player.Character = nil
+		character:Destroy()
+	end
+	player:SetAttribute("ExitBlackout", false)
+	inTransition[player] = nil
+	endRunIfEveryoneLeft()
+end
+
+-- The way back for anything other than the door: black screen, oldest room, penalty (random unless given).
+function ExitService.SendBack(player: Player, reason: string, penalty: number?)
 	if not inTransition[player] and not BoardService.IsRunEnded() and getAliveRoot(player) then
-		runTransition(player, reason)
+		runTransition(player, reason, penalty)
 	end
 end
 
@@ -83,6 +116,13 @@ end
 local function watchRespawns(player: Player)
 	local isFirstCharacter = player.Character == nil
 	player.CharacterAdded:Connect(function(character: Model)
+		-- Out of the run for good.
+		if hasExited(player) then
+			task.defer(function()
+				character:Destroy()
+			end)
+			return
+		end
 		local startsAtSpawn = isFirstCharacter and RoomService.GetRoom(1) ~= nil
 		isFirstCharacter = false
 		if not startsAtSpawn then
@@ -108,10 +148,7 @@ local function onExitTriggered(player: Player, panel: BasePart, roomIndex: numbe
 		return
 	end
 
-	for _, callback in tookExitCallbacks do
-		callback(player)
-	end
-	runTransition(player, `took EXIT in room {roomIndex}`)
+	leaveRun(player, roomIndex)
 end
 
 local function placeExitDoor(room: Model, index: number)
@@ -159,6 +196,10 @@ function ExitService.Init()
 	penaltyRng = Random.new(RoomService.GetSeed() + 3)
 	RoomService.OnRoomGenerated(placeExitDoor)
 
+	Players.PlayerRemoving:Connect(function()
+		-- Whoever is left may all be out already.
+		task.defer(endRunIfEveryoneLeft)
+	end)
 	Players.PlayerAdded:Connect(watchRespawns)
 	for _, player in Players:GetPlayers() do
 		watchRespawns(player)

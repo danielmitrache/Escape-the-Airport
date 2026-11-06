@@ -1,5 +1,7 @@
 --!strict
--- Owns NOW SERVING / YOUR NUMBER. Clients only read the attributes on ReplicatedStorage.RunState.
+-- Owns NOW SERVING, the run's score: it starts at 1, every new door adds one and every mistake
+-- takes some away. There is no number to reach; the run ends once every player has left through
+-- an EXIT door. Clients only read the attributes on ReplicatedStorage.RunState.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -10,7 +12,6 @@ local RoomService = require(script.Parent:WaitForChild("RoomService") :: ModuleS
 local BoardService = {}
 
 local runState: Instance
-local yourNumber = 0
 local nowServing = 0
 local runEnded = false
 
@@ -20,15 +21,8 @@ local function setNowServing(value: number)
 end
 
 local function advance()
-	if runEnded then
-		return
-	end
-	setNowServing(nowServing + 1)
-	if nowServing >= yourNumber then
-		runEnded = true
-		runState:SetAttribute("RunEnded", true)
-		RoomService.LockDoors()
-		print(`[BoardService] run ended: NOW SERVING {nowServing} = YOUR NUMBER {yourNumber}`)
+	if not runEnded then
+		setNowServing(nowServing + 1)
 	end
 end
 
@@ -36,21 +30,31 @@ function BoardService.IsRunEnded(): boolean
 	return runEnded
 end
 
+function BoardService.GetNowServing(): number
+	return nowServing
+end
+
 function BoardService.ApplyPenalty(amount: number): number
 	setNowServing(math.max(nowServing - amount, Config.MinNowServing))
 	return nowServing
 end
 
+function BoardService.EndRun(reason: string)
+	if runEnded then
+		return
+	end
+	runEnded = true
+	runState:SetAttribute("RunEnded", true)
+	RoomService.LockDoors()
+	print(`[BoardService] run ended ({reason}): NOW SERVING {nowServing}`)
+end
+
 function BoardService.Init()
 	runState = ReplicatedStorage:WaitForChild("RunState")
-	-- Own stream: the room sequence stays the same for a seed whatever the board does.
-	local rng = Random.new(RoomService.GetSeed() + 1)
-	yourNumber = rng:NextInteger(Config.YourNumberMin, Config.YourNumberMax)
-	runState:SetAttribute("YourNumber", yourNumber)
 	runState:SetAttribute("RunEnded", false)
-	setNowServing(yourNumber - Config.StartOffset)
+	setNowServing(Config.StartNowServing)
 	RoomService.OnDoorOpened(advance)
-	print(`[BoardService] NOW SERVING {nowServing}, YOUR NUMBER {yourNumber}`)
+	print(`[BoardService] NOW SERVING {nowServing}`)
 end
 
 function BoardService.Start() end

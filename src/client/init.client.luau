@@ -12,6 +12,8 @@ local controllers = {
 	require(Controllers:WaitForChild("SeatController") :: ModuleScript) :: any,
 	require(Controllers:WaitForChild("PizzaController") :: ModuleScript) :: any,
 	require(Controllers:WaitForChild("CleanerController") :: ModuleScript) :: any,
+	require(Controllers:WaitForChild("QueueController") :: ModuleScript) :: any,
+	require(Controllers:WaitForChild("EndController") :: ModuleScript) :: any,
 }
 
 for _, controller in controllers do

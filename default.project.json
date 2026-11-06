@@ -20,6 +20,12 @@
         },
         "EatPizza": {
           "$className": "RemoteEvent"
+        },
+        "CameraLook": {
+          "$className": "UnreliableRemoteEvent"
+        },
+        "QueueTaken": {
+          "$className": "RemoteEvent"
         }
       }
     },

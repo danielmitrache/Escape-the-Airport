@@ -25,11 +25,10 @@ local function getText(): string
 		return ANNOUNCEMENT_TEXT
 	end
 	local nowServing = runState:GetAttribute("NowServing")
-	local yourNumber = runState:GetAttribute("YourNumber")
-	if nowServing == nil or yourNumber == nil then
-		return "NOW SERVING -- · YOUR NUMBER --"
+	if nowServing == nil then
+		return "NOW SERVING --"
 	end
-	return `NOW SERVING {nowServing} · YOUR NUMBER {yourNumber}`
+	return `NOW SERVING {nowServing}`
 end
 
 local function refreshAll()
@@ -71,7 +70,6 @@ end
 function BoardUIController.Start()
 	runState = ReplicatedStorage:WaitForChild("RunState")
 	runState:GetAttributeChangedSignal("NowServing"):Connect(refreshAll)
-	runState:GetAttributeChangedSignal("YourNumber"):Connect(refreshAll)
 	runState:GetAttributeChangedSignal("AnnouncementPhase"):Connect(refreshAll)
 	task.spawn(runScreenFlicker)
 	CollectionService:GetInstanceAddedSignal(TAG):Connect(function(instance: Instance)

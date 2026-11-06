@@ -15,6 +15,7 @@ local services = {
 	require(Services:WaitForChild("WingService") :: ModuleScript) :: any,
 	require(Services:WaitForChild("EntityService") :: ModuleScript) :: any,
 	require(Services:WaitForChild("SeatService") :: ModuleScript) :: any,
+	require(Services:WaitForChild("QueueService") :: ModuleScript) :: any,
 }
 
 for _, service in services do

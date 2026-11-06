@@ -80,9 +80,6 @@ function MalaiseService.Init()
 	for _, player in Players:GetPlayers() do
 		onPlayerAdded(player)
 	end
-	ExitService.OnTookExit(function(player: Player)
-		setMalaise(player, getMalaise(player) + Config.ExitRise)
-	end)
 end
 
 function MalaiseService.Start()

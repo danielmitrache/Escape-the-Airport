@@ -265,6 +265,13 @@ local function watchPlayer(player: Player)
 		end)
 	end
 	player.CharacterAdded:Connect(watchCharacter)
+	-- Out through EXIT: what they carried stays at the door for the others.
+	player:GetAttributeChangedSignal("Exited"):Connect(function()
+		if player:GetAttribute("Exited") == true then
+			local character = player.Character
+			dropEverything(player, character and character:FindFirstChild("HumanoidRootPart") :: BasePart?)
+		end
+	end)
 	if player.Character then
 		task.spawn(watchCharacter, player.Character)
 	end

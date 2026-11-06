@@ -276,6 +276,11 @@ end
 local function getLowestOccupiedRoom(): number
 	local lowest = currentDoor
 	for _, player in Players:GetPlayers() do
+		-- Out through EXIT: no longer anywhere in the terminal.
+		if player:GetAttribute("Exited") == true then
+			lastKnownRoom[player] = nil
+			continue
+		end
 		local character = player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 		local index = if root then findRoomAt(root.Position) else nil

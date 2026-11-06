@@ -30,17 +30,16 @@ local Config = {
 		SyncInterval = 1,
 	},
 	Board = {
-		YourNumberMin = 40,
-		YourNumberMax = 50,
-		-- NOW SERVING starts this far below YOUR NUMBER.
-		StartOffset = 35,
+		-- NOW SERVING is the run's score: it starts here and has no end.
+		StartNowServing = 1,
 		MinNowServing = 1,
 	},
 	ExitDoor = {
-		-- Chance that a room with HasExitDoor actually gets its door.
+		-- Chance that a room with HasExitDoor actually gets its door. Taking it ends the run for that player.
 		Chance = 0.35,
-		-- Earlier rooms would send the player back almost nowhere.
+		-- No way out before this room.
 		MinRoomIndex = 4,
+		-- Fainting, The Cleaner: back to the oldest room, NOW SERVING drops by this much.
 		PenaltyMin = 1,
 		PenaltyMax = 3,
 		-- Server-side limit, above the prompt's own range to tolerate latency.
@@ -66,7 +65,6 @@ local Config = {
 		RisePerSecond = 0.2,
 		-- On top of the rise, in a dark room or a wave, unless the flashlight is on.
 		DarkRisePerSecond = 0.4,
-		ExitRise = 10,
 		-- Fainting at Max: back to the oldest room with the usual penalty, at this value.
 		AfterFaint = 50,
 
@@ -168,6 +166,47 @@ local Config = {
 		EyeHeight = 4,
 		-- Close enough to a path point to count as on it.
 		PathReach = 1,
+	},
+	Queue = {
+		-- Every room type has Spawns/Queue_* points. Each room from MinRoomIndex draws a ball from a bag;
+		-- 1 red to 9 black is 10%. From LateRoomIndex on, a fresh bag of 1 red to 4 black: 20%.
+		MinRoomIndex = 20,
+		BagRedBalls = 1,
+		BagBlackBalls = 9,
+		LateRoomIndex = 40,
+		LateBagRedBalls = 1,
+		LateBagBlackBalls = 4,
+		Tick = 0.1,
+		-- The figure appears when the door into its room opens and stays this long.
+		ShowSeconds = 5,
+		-- Seconds of looking at it, added up per player, before it takes that player.
+		GazeLimit = 1.5,
+		-- Taken: it rushes at the screen for this long, then back to the oldest room, NOW SERVING drops by Penalty.
+		LungeSeconds = 0.5,
+		Penalty = 2,
+		-- Looking means the figure lies within this many degrees of the camera's direction,
+		-- with nothing solid in between, from no further than WatchRange.
+		ViewAngle = 35,
+		WatchRange = 90,
+		-- In a dark room without a lit flashlight, it can only be seen from this close.
+		DarkWatchRange = 8,
+		-- Clients report their camera this often; older reports count as not looking.
+		LookSendInterval = 0.1,
+		LookStaleSeconds = 0.5,
+		-- A reported camera further than this from the player's head is treated as at the head.
+		MaxCameraDistance = 40,
+		-- The root of the figure stands this far above the floor.
+		RootHeight = 3.2,
+		-- Heard by players near the room when it appears; while looking at it; when it takes someone.
+		AppearSoundId = "rbxassetid://9042321568",
+		AppearVolume = 1,
+		AppearHearRange = 120,
+		GazeSoundId = "rbxassetid://9112775612",
+		GazeVolume = 3,
+		TakenSoundId = "rbxassetid://1837950656",
+		TakenVolume = 1.5,
+		-- The screen tints this much at the limit.
+		GazeTint = 0.75,
 	},
 	Keycard = {
 		-- Each room from MinRoomIndex draws a ball; a red one locks its main door. 3 to 7 is 30%.
