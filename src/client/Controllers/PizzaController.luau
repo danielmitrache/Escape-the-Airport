@@ -64,8 +64,8 @@ function PizzaController.Start()
 	end, true, Enum.KeyCode.G)
 	ContextActionService:SetTitle(ACTION, "Eat")
 
-	watchPrompts(workspace:WaitForChild("Rooms"))
-	watchPrompts(workspace:WaitForChild("Wings"))
+	-- Every run's rooms and wings.
+	watchPrompts(workspace:WaitForChild("Runs"))
 	player:GetAttributeChangedSignal("PizzaCount"):Connect(refresh)
 	refresh()
 end

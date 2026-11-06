@@ -41,7 +41,7 @@ function SeatController.Start()
 
 	overlapParams = OverlapParams.new()
 	overlapParams.FilterType = Enum.RaycastFilterType.Include
-	overlapParams.FilterDescendantsInstances = { workspace:WaitForChild("Rooms"), workspace:WaitForChild("Wings") }
+	overlapParams.FilterDescendantsInstances = { workspace:WaitForChild("Runs") }
 
 	ContextActionService:BindAction(ACTION, function(_, state: Enum.UserInputState)
 		if state == Enum.UserInputState.Begin then

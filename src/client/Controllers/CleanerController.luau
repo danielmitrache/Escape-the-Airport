@@ -10,11 +10,11 @@ local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Cleaner
+local RunUtil = require(Shared:WaitForChild("RunUtil") :: ModuleScript) :: any
 
 local CleanerController = {}
 
 local player: Player
-local wingsFolder: Instance
 local warningSound: Sound
 local roamSound: Sound
 local goneSound: Sound
@@ -100,12 +100,18 @@ local function refreshWing()
 		watchWing(nil)
 		return
 	end
+	-- The wing is in the player'"'"'s own run.
+	local run = RunUtil.GetMyRun()
+	local wingsFolder = run and run:FindFirstChild("Wings")
+	if not wingsFolder then
+		watchWing(nil)
+		return
+	end
 	watchWing(wingsFolder:FindFirstChild(`Wing_{index}`) or wingsFolder:WaitForChild(`Wing_{index}`, 5))
 end
 
 function CleanerController.Start()
 	player = Players.LocalPlayer
-	wingsFolder = workspace:WaitForChild("Wings")
 	warningSound = makeSound(Config.WarningSoundId, Config.WarningVolume, false)
 	roamSound = makeSound(Config.RoamSoundId, 0, true)
 	goneSound = makeSound(Config.GoneSoundId, Config.GoneVolume, false)

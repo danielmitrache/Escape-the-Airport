@@ -77,8 +77,8 @@ function SeatService.Init()
 end
 
 function SeatService.Start()
-	-- RoomService and WingService create these folders in their Init.
-	overlapParams.FilterDescendantsInstances = { workspace:WaitForChild("Rooms"), workspace:WaitForChild("Wings") }
+	-- RunService creates it in its Init; every run's rooms and wings are inside.
+	overlapParams.FilterDescendantsInstances = { workspace:WaitForChild("Runs") }
 end
 
 return SeatService

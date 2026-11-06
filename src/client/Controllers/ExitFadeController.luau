@@ -6,7 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).ExitDoor
+local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Runs
 
 local ExitFadeController = {}
 

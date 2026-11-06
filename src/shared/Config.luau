@@ -12,11 +12,11 @@ local Config = {
 		-- Chance that a Spawns/Prop_* point gets a prop.
 		PropChance = 0.6,
 		TarmacTileSize = 512,
-		-- Top of the tarmac; sits under room floors and the baseplate.
+		-- Top of the tarmac, relative to the run's origin; sits under room floors.
 		TarmacTopY = -1,
 		-- nil picks a random seed per run; the seed is printed to Output.
 		Seed = nil :: number?,
-		-- Entrance of room 1, at floor level: the floor top ends up just above the baseplate.
+		-- Entrance of room 1, at floor level, relative to the run's origin.
 		StartCFrame = CFrame.new(0, 0.1, -20),
 		-- Rooms touch on a shared plane, so the overlap box is shrunk by this on each side.
 		OverlapMargin = 0.5,
@@ -29,27 +29,36 @@ local Config = {
 		-- Seconds between checks of where players are (closing doors, deleting rooms).
 		SyncInterval = 1,
 	},
+	Runs = {
+		-- One slot per holding cell. A run lives in its own layer of the world: slot k at Y = k * SpacingY,
+		-- because the generated path drifts in X and Z without limit and could reach another run sideways.
+		MaxRuns = 6,
+		SpacingY = 2000,
+		-- Black screen when entering or leaving a run.
+		FadeSeconds = 0.3,
+		BlackSeconds = 1,
+		-- Arrival in room 1: into the room from its Entrance, and above its floor.
+		ArrivalDepth = 6,
+		ArrivalHeight = 3,
+	},
+	Hangar = {
+		-- Server-side limit for the terminal gate, above the prompt's own range to tolerate latency.
+		GateMaxDistance = 14,
+		-- Arrival next to the player's cell: above its Arrival point.
+		ArrivalHeight = 3,
+	},
 	Board = {
-		-- NOW SERVING is the run's score: it starts here and has no end.
-		StartNowServing = 1,
-		MinNowServing = 1,
+		-- The departure boards show how deep the run is: the gate of the newest room reached.
+		Format = "GATE %d",
 	},
 	ExitDoor = {
-		-- Chance that a room with HasExitDoor actually gets its door. Taking it ends the run for that player.
+		-- Chance that a room with HasExitDoor actually gets its door. Taking it is the extraction:
+		-- back to the hangar with everything carried.
 		Chance = 0.35,
 		-- No way out before this room.
 		MinRoomIndex = 4,
-		-- Fainting, The Cleaner: back to the oldest room, NOW SERVING drops by this much.
-		PenaltyMin = 1,
-		PenaltyMax = 3,
 		-- Server-side limit, above the prompt's own range to tolerate latency.
 		MaxDistance = 14,
-		FadeSeconds = 0.3,
-		BlackSeconds = 1.5,
-		-- Arrival point in the oldest room: into the room from its Entrance, and above its floor.
-		ArrivalDepth = 6,
-		ArrivalHeight = 3,
-		ArrivalSpread = 2,
 	},
 	Power = {
 		-- Each room from MinRoomIndex draws a ball from a bag; a red one means its lights go out
@@ -65,8 +74,6 @@ local Config = {
 		RisePerSecond = 0.2,
 		-- On top of the rise, in a dark room or a wave, unless the flashlight is on.
 		DarkRisePerSecond = 0.4,
-		-- Fainting at Max: back to the oldest room with the usual penalty, at this value.
-		AfterFaint = 50,
 
 		-- Client effects, each fading in from its own value up to Max.
 		EffectSmoothing = 4,
@@ -111,9 +118,10 @@ local Config = {
 		MinRoomIndex = 5,
 		BagRedBalls = 2,
 		BagBlackBalls = 7,
-		-- Wings stand far from the route, in a row.
+		-- Wings stand far from the route, in a row, relative to their run's origin: below the run's
+		-- layer, well above the run under it.
 		OriginX = 6000,
-		OriginY = 0,
+		OriginY = -800,
 		OriginZ = 6000,
 		Spacing = 200,
 		-- Server-side limit, above the prompts' own range to tolerate latency.
@@ -168,6 +176,8 @@ local Config = {
 		PathReach = 1,
 	},
 	Queue = {
+		-- Deferred (M8): neither QueueService nor QueueController is loaded while this is false.
+		Enabled = false,
 		-- Every room type has Spawns/Queue_* points. Each room from MinRoomIndex draws a ball from a bag;
 		-- 1 red to 9 black is 10%. From LateRoomIndex on, a fresh bag of 1 red to 4 black: 20%.
 		MinRoomIndex = 20,

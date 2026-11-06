@@ -11,6 +11,7 @@ local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Atmosphere
+local RunUtil = require(Shared:WaitForChild("RunUtil") :: ModuleScript) :: any
 
 local LIGHT_TAG = "CeilingLight"
 local WINDOW_TAG = "RainWindow"
@@ -51,7 +52,6 @@ local currentDarkRoom: Bounds? = nil
 local baseBrightness: number
 local baseAmbient: Color3
 local baseOutdoorAmbient: Color3
-local roomsFolder: Instance
 local stutterRng = Random.new()
 local waveActive = false
 local warningStart: number? = nil
@@ -77,10 +77,10 @@ end
 
 local function getRoom(part: BasePart): Instance?
 	local current: Instance? = part
-	while current and current.Parent ~= roomsFolder do
+	while current and current.Parent and current.Parent.Name ~= "Rooms" do
 		current = current.Parent
 	end
-	return current
+	return if current and current.Parent then current else nil
 end
 
 local function randomFromPosition(position: Vector3): Random
@@ -246,7 +246,12 @@ local function updateDarkness()
 	end
 
 	local found: Bounds? = nil
-	for _, bounds in darkRooms do
+	for room, bounds in darkRooms do
+		-- A run that ended took its rooms with it.
+		if not room:IsDescendantOf(workspace) then
+			darkRooms[room] = nil
+			continue
+		end
 		if distanceToBox(bounds, root.Position) == 0 then
 			found = bounds
 			break
@@ -433,17 +438,18 @@ function AtmosphereController.Start()
 	baseAmbient = Lighting.Ambient
 	baseOutdoorAmbient = Lighting.OutdoorAmbient
 
-	roomsFolder = workspace:WaitForChild("Rooms")
-	roomsFolder.ChildAdded:Connect(watchRoom)
-	roomsFolder.ChildRemoved:Connect(function(room: Instance)
-		darkRooms[room] = nil
+	-- Every run's rooms; a whole run going away is caught in updateDarkness.
+	RunUtil.WatchRunChild("Rooms", function(roomsFolder: Instance)
+		roomsFolder.ChildAdded:Connect(watchRoom)
+		roomsFolder.ChildRemoved:Connect(function(room: Instance)
+			darkRooms[room] = nil
+		end)
+		for _, room in roomsFolder:GetChildren() do
+			watchRoom(room)
+		end
 	end)
-	for _, room in roomsFolder:GetChildren() do
-		watchRoom(room)
-	end
 
 	-- Dark wings are always dark. The server gives their bounds, as their parts arrive later.
-	local wingsFolder = workspace:WaitForChild("Wings")
 	local function watchWing(wing: Instance)
 		local center = wing:GetAttribute("BoundsCenter") :: Vector3?
 		local size = wing:GetAttribute("BoundsSize") :: Vector3?
@@ -451,13 +457,15 @@ function AtmosphereController.Start()
 			darkRooms[wing] = { center = CFrame.new(center), half = size / 2 }
 		end
 	end
-	wingsFolder.ChildAdded:Connect(watchWing)
-	wingsFolder.ChildRemoved:Connect(function(wing: Instance)
-		darkRooms[wing] = nil
+	RunUtil.WatchRunChild("Wings", function(wingsFolder: Instance)
+		wingsFolder.ChildAdded:Connect(watchWing)
+		wingsFolder.ChildRemoved:Connect(function(wing: Instance)
+			darkRooms[wing] = nil
+		end)
+		for _, wing in wingsFolder:GetChildren() do
+			watchWing(wing)
+		end
 	end)
-	for _, wing in wingsFolder:GetChildren() do
-		watchWing(wing)
-	end
 
 	task.spawn(function()
 		while true do

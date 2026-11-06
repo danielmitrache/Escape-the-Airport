@@ -1,60 +1,20 @@
 --!strict
--- Owns NOW SERVING, the run's score: it starts at 1, every new door adds one and every mistake
--- takes some away. There is no number to reach; the run ends once every player has left through
--- an EXIT door. Clients only read the attributes on ReplicatedStorage.RunState.
+-- The departure boards show how deep a run is: its gate, the newest room reached. Every run has its
+-- own, on the Gate attribute of the run's State; clients only read it.
 
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-
-local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Board
-local RoomService = require(script.Parent:WaitForChild("RoomService") :: ModuleScript) :: any
+local Services = script.Parent
+local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript) :: any
+local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) :: any
 
 local BoardService = {}
 
-local runState: Instance
-local nowServing = 0
-local runEnded = false
-
-local function setNowServing(value: number)
-	nowServing = value
-	runState:SetAttribute("NowServing", value)
-end
-
-local function advance()
-	if not runEnded then
-		setNowServing(nowServing + 1)
-	end
-end
-
-function BoardService.IsRunEnded(): boolean
-	return runEnded
-end
-
-function BoardService.GetNowServing(): number
-	return nowServing
-end
-
-function BoardService.ApplyPenalty(amount: number): number
-	setNowServing(math.max(nowServing - amount, Config.MinNowServing))
-	return nowServing
-end
-
-function BoardService.EndRun(reason: string)
-	if runEnded then
-		return
-	end
-	runEnded = true
-	runState:SetAttribute("RunEnded", true)
-	RoomService.LockDoors()
-	print(`[BoardService] run ended ({reason}): NOW SERVING {nowServing}`)
-end
-
 function BoardService.Init()
-	runState = ReplicatedStorage:WaitForChild("RunState")
-	runState:SetAttribute("RunEnded", false)
-	setNowServing(Config.StartNowServing)
-	RoomService.OnDoorOpened(advance)
-	print(`[BoardService] NOW SERVING {nowServing}`)
+	RunService.OnRunCreated(function(run)
+		run.state:SetAttribute("Gate", 1)
+	end)
+	RoomService.OnDoorOpened(function(index: number, _player: Player, run)
+		run.state:SetAttribute("Gate", index + 1)
+	end)
 end
 
 function BoardService.Start() end

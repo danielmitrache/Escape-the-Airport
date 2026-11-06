@@ -1,22 +1,35 @@
 --!strict
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config") :: ModuleScript) :: any
 local Services = script:WaitForChild("Services")
 
+local function load(name: string): any
+	return require(Services:WaitForChild(name) :: ModuleScript) :: any
+end
+
+-- Init order is also the order of the per-run and per-room callbacks.
 local services = {
-	require(Services:WaitForChild("RoomService") :: ModuleScript) :: any,
-	require(Services:WaitForChild("BoardService") :: ModuleScript) :: any,
-	require(Services:WaitForChild("ExitService") :: ModuleScript) :: any,
-	require(Services:WaitForChild("PowerService") :: ModuleScript) :: any,
-	require(Services:WaitForChild("FlashlightService") :: ModuleScript) :: any,
-	require(Services:WaitForChild("MalaiseService") :: ModuleScript) :: any,
+	load("RoomService"),
+	load("RunService"),
+	load("BoardService"),
+	load("ExitService"),
+	load("PowerService"),
+	load("FlashlightService"),
+	load("MalaiseService"),
 	-- KeycardService before ItemService: a keycard claims its point before batteries are placed.
-	require(Services:WaitForChild("KeycardService") :: ModuleScript) :: any,
-	require(Services:WaitForChild("ItemService") :: ModuleScript) :: any,
-	require(Services:WaitForChild("CleanerService") :: ModuleScript) :: any,
-	require(Services:WaitForChild("WingService") :: ModuleScript) :: any,
-	require(Services:WaitForChild("EntityService") :: ModuleScript) :: any,
-	require(Services:WaitForChild("SeatService") :: ModuleScript) :: any,
-	require(Services:WaitForChild("QueueService") :: ModuleScript) :: any,
+	load("KeycardService"),
+	load("ItemService"),
+	load("CleanerService"),
+	load("WingService"),
+	load("EntityService"),
+	load("SeatService"),
+	load("HangarService"),
 }
+-- Deferred (M8).
+if Config.Queue.Enabled then
+	table.insert(services, load("QueueService"))
+end
 
 for _, service in services do
 	service.Init()

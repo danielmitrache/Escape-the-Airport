@@ -1,0 +1,315 @@
+--!strict
+-- Run instances. Every trip from the hangar into the terminal is a run of its own: its own seed,
+-- its own layer of the world, its own folder (Workspace/Runs/Run_<id>) and its own state. Until
+-- co-op (M9) a run holds a single player, but the structure keeps a list.
+--
+-- Services that keep state per run set it up in OnRunCreated and drop it in OnRunEnding; the state
+-- lives on the run object (run.data.<Service>). This module also owns the trips themselves: into a
+-- run from the hangar, and back to the hangar through EXIT or after fainting.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local AllConfig = require(Shared:WaitForChild("Config") :: ModuleScript) :: any
+local Config = AllConfig.Runs
+local RoomConfig = AllConfig.Rooms
+local Services = script.Parent
+local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript) :: any
+local Teleport = require(Services.Parent:WaitForChild("Util"):WaitForChild("Teleport") :: ModuleScript) :: any
+
+export type Run = {
+	id: number,
+	slot: number,
+	seed: number,
+	-- Everything of the run is placed relative to this.
+	origin: CFrame,
+	folder: Folder,
+	rooms: Folder,
+	wings: Folder,
+	exterior: Folder,
+	-- Attributes clients read: Gate, AnnouncementPhase.
+	state: Configuration,
+	players: { Player },
+	ended: boolean,
+	-- Per-service state, keyed by service name.
+	data: { [string]: any },
+}
+
+-- How a player's run ended, for the message back in the hangar.
+export type EndKind = "Extracted" | "Fainted" | "Left"
+
+local RunService = {}
+
+local runsFolder: Folder
+local nextId = 1
+local slots: { [number]: Run } = {}
+local runs: { [number]: Run } = {}
+local playerRuns: { [Player]: Run } = {}
+local inTransition: { [Player]: boolean } = {}
+local createdCallbacks: { (run: Run) -> () } = {}
+local endingCallbacks: { (run: Run) -> () } = {}
+local playerLeftCallbacks: { (run: Run, player: Player, kind: EndKind) -> () } = {}
+local arrivalProvider: ((player: Player) -> CFrame?)? = nil
+
+local function getAliveRoot(player: Player): BasePart?
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not humanoid or humanoid.Health <= 0 or not root then
+		return nil
+	end
+	return root
+end
+
+local function freeSlot(): number?
+	for slot = 1, Config.MaxRuns do
+		if not slots[slot] then
+			return slot
+		end
+	end
+	return nil
+end
+
+local function newFolder(name: string, parent: Instance): Folder
+	local folder = Instance.new("Folder")
+	folder.Name = name
+	folder.Parent = parent
+	return folder
+end
+
+local function create(): Run?
+	local slot = freeSlot()
+	if not slot then
+		return nil
+	end
+	local id = nextId
+	nextId += 1
+	local folder = Instance.new("Folder")
+	folder.Name = `Run_{id}`
+	folder:SetAttribute("RunId", id)
+	local state = Instance.new("Configuration")
+	state.Name = "State"
+	state.Parent = folder
+	local run: Run = {
+		id = id,
+		slot = slot,
+		seed = RoomConfig.Seed or Random.new():NextInteger(1, 2 ^ 31 - 1),
+		origin = CFrame.new(0, slot * Config.SpacingY, 0),
+		folder = folder,
+		rooms = newFolder("Rooms", folder),
+		wings = newFolder("Wings", folder),
+		exterior = newFolder("Exterior", folder),
+		state = state,
+		players = {},
+		ended = false,
+		data = {},
+	}
+	slots[slot] = run
+	runs[id] = run
+	folder.Parent = runsFolder
+	for _, callback in createdCallbacks do
+		callback(run)
+	end
+	print(`[RunService] run {id} created in slot {slot}, seed {run.seed}`)
+	return run
+end
+
+local function destroy(run: Run)
+	if run.ended then
+		return
+	end
+	run.ended = true
+	for _, callback in endingCallbacks do
+		callback(run)
+	end
+	run.folder:Destroy()
+	slots[run.slot] = nil
+	runs[run.id] = nil
+	print(`[RunService] run {run.id} ended`)
+end
+
+-- Into the room from its Entrance, above its floor, facing the way through.
+local function getRoomArrival(room: Model): CFrame
+	local entrance = room.PrimaryPart :: BasePart
+	return entrance.CFrame * CFrame.new(0, Config.ArrivalHeight - entrance.Size.Y / 2, -Config.ArrivalDepth)
+end
+
+local function getHangarArrival(player: Player): CFrame?
+	local cframe = arrivalProvider and arrivalProvider(player)
+	if cframe then
+		return cframe
+	end
+	local spawnLocation = workspace:FindFirstChildWhichIsA("SpawnLocation", true)
+	return if spawnLocation then spawnLocation.CFrame * CFrame.new(0, 3, 0) else nil
+end
+
+-- Takes the player out of the run's bookkeeping; the run goes once nobody is left in it.
+local function detach(player: Player, kind: EndKind)
+	local run = playerRuns[player]
+	if not run then
+		return
+	end
+	playerRuns[player] = nil
+	local index = table.find(run.players, player)
+	if index then
+		table.remove(run.players, index)
+	end
+	if player.Parent then
+		player:SetAttribute("RunId", nil)
+	end
+	for _, callback in playerLeftCallbacks do
+		callback(run, player, kind)
+	end
+	if #run.players == 0 then
+		destroy(run)
+	end
+end
+
+local function withBlackout(player: Player, during: () -> ())
+	inTransition[player] = true
+	player:SetAttribute("ExitBlackout", true)
+	task.wait(Config.FadeSeconds)
+	if player.Parent then
+		during()
+	end
+	task.wait(Config.BlackSeconds)
+	if player.Parent then
+		player:SetAttribute("ExitBlackout", false)
+	end
+	inTransition[player] = nil
+end
+
+-- From the hangar into a fresh run. Returns false when the player cannot go right now.
+function RunService.Enter(player: Player): boolean
+	if playerRuns[player] or inTransition[player] or not getAliveRoot(player) then
+		return false
+	end
+	local run = create()
+	if not run then
+		warn(`[RunService] no free run slot for {player.Name}`)
+		return false
+	end
+	table.insert(run.players, player)
+	playerRuns[player] = run
+	RoomService.GenerateInitial(run)
+	task.spawn(withBlackout, player, function()
+		local character = player.Character
+		local first = RoomService.GetRoom(run, 1)
+		if not character or not first or run.ended then
+			return
+		end
+		Teleport.To(character, getRoomArrival(first))
+		player:SetAttribute("RunId", run.id)
+		print(`[RunService] {player.Name} entered run {run.id}`)
+	end)
+	return true
+end
+
+-- Out of the run and back to the hangar: through EXIT ("Extracted") or after fainting ("Fainted").
+-- The gate reached goes on the player for the message in the hangar.
+function RunService.End(player: Player, kind: EndKind, reason: string)
+	local run = playerRuns[player]
+	if not run or inTransition[player] then
+		return
+	end
+	local gate = RunService.GetGate(run)
+	print(`[RunService] {player.Name} {reason} at gate {gate} ({kind})`)
+	withBlackout(player, function()
+		local character = player.Character
+		local arrival = getHangarArrival(player)
+		if character and arrival and getAliveRoot(player) then
+			Teleport.To(character, arrival)
+		end
+		player:SetAttribute("LastRunResult", kind)
+		player:SetAttribute("LastRunGate", gate)
+		detach(player, kind)
+	end)
+end
+
+function RunService.IsInTransition(player: Player): boolean
+	return inTransition[player] == true
+end
+
+function RunService.GetRun(player: Player): Run?
+	return playerRuns[player]
+end
+
+function RunService.GetRunById(id: number): Run?
+	return runs[id]
+end
+
+function RunService.GetRuns(): { [number]: Run }
+	return runs
+end
+
+-- The run an instance belongs to, if it sits inside one.
+function RunService.GetRunOf(instance: Instance): Run?
+	local current: Instance? = instance
+	while current and current.Parent ~= runsFolder do
+		current = current.Parent
+	end
+	local id = current and current:GetAttribute("RunId") :: number?
+	return if id then runs[id] else nil
+end
+
+function RunService.GetGate(run: Run): number
+	return (run.state:GetAttribute("Gate") :: number?) or 1
+end
+
+function RunService.OnRunCreated(callback: (run: Run) -> ())
+	table.insert(createdCallbacks, callback)
+end
+
+-- Runs before the run's folder is destroyed.
+function RunService.OnRunEnding(callback: (run: Run) -> ())
+	table.insert(endingCallbacks, callback)
+end
+
+-- A player left a run: back in the hangar, or gone from the game.
+function RunService.OnPlayerLeftRun(callback: (run: Run, player: Player, kind: EndKind) -> ())
+	table.insert(playerLeftCallbacks, callback)
+end
+
+-- Where a player arrives back in the hangar; the hangar's SpawnLocation when this gives nothing.
+function RunService.SetArrivalProvider(provider: (player: Player) -> CFrame?)
+	arrivalProvider = provider
+end
+
+function RunService.Init()
+	runsFolder = Instance.new("Folder")
+	runsFolder.Name = "Runs"
+	runsFolder.Parent = workspace
+
+	local function watchCharacter(player: Player, character: Model)
+		local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+		-- Dying in a run (a reset, a fall) ends it like fainting; the new character starts in the hangar.
+		humanoid.Died:Connect(function()
+			if playerRuns[player] and not inTransition[player] then
+				player:SetAttribute("LastRunResult", "Fainted")
+				player:SetAttribute("LastRunGate", RunService.GetGate(playerRuns[player]))
+				detach(player, "Fainted")
+			end
+		end)
+	end
+	local function onPlayerAdded(player: Player)
+		player.CharacterAdded:Connect(function(character: Model)
+			watchCharacter(player, character)
+		end)
+		if player.Character then
+			task.spawn(watchCharacter, player, player.Character)
+		end
+	end
+	Players.PlayerAdded:Connect(onPlayerAdded)
+	for _, player in Players:GetPlayers() do
+		onPlayerAdded(player)
+	end
+	Players.PlayerRemoving:Connect(function(player: Player)
+		detach(player, "Left")
+		inTransition[player] = nil
+	end)
+end
+
+function RunService.Start() end
+
+return RunService

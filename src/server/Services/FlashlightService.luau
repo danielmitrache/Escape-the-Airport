@@ -1,12 +1,14 @@
 --!strict
 -- The flashlight: battery and on/off state are server-owned attributes on the Player.
--- The client only asks to toggle it; aiming and the HUD are its own business.
+-- The client only asks to toggle it; aiming and the HUD are its own business. It works only in a
+-- run, and every run starts with a full battery.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Flashlight
+local RunService = require(script.Parent:WaitForChild("RunService") :: ModuleScript) :: any
 
 local FlashlightService = {}
 
@@ -60,7 +62,7 @@ local function onToggleRequest(player: Player)
 	lastToggle[player] = now
 
 	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-	if not humanoid or humanoid.Health <= 0 then
+	if not humanoid or humanoid.Health <= 0 or not RunService.GetRun(player) then
 		return
 	end
 	local on = player:GetAttribute("FlashlightOn") == true
@@ -100,6 +102,12 @@ end
 function FlashlightService.Init()
 	local remote = (ReplicatedStorage:WaitForChild("Remotes") :: Folder):WaitForChild("ToggleFlashlight") :: RemoteEvent
 	remote.OnServerEvent:Connect(onToggleRequest)
+	RunService.OnPlayerLeftRun(function(_run, player: Player)
+		if player.Parent then
+			setOn(player, false)
+			player:SetAttribute("FlashlightBattery", Config.MaxBattery)
+		end
+	end)
 
 	Players.PlayerAdded:Connect(onPlayerAdded)
 	Players.PlayerRemoving:Connect(function(player: Player)

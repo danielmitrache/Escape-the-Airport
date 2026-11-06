@@ -1,6 +1,7 @@
 --!strict
 -- Malaise: a per-player value that the server owns and writes on the Player's Malaise attribute.
--- It rises with time and in the dark; only pizza brings it down.
+-- It rises with time and in the dark, only inside a run; only pizza brings it down. Every run
+-- starts from 0, and the hangar is free of it.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -9,12 +10,11 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Malaise
 local Services = script.Parent
 local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript) :: any
-local BoardService = require(Services:WaitForChild("BoardService") :: ModuleScript) :: any
+local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) :: any
 local ExitService = require(Services:WaitForChild("ExitService") :: ModuleScript) :: any
 
 local MalaiseService = {}
 
-local runState: Instance
 
 local function getMalaise(player: Player): number
 	return (player:GetAttribute("Malaise") :: number?) or 0
@@ -24,32 +24,36 @@ local function setMalaise(player: Player, value: number)
 	player:SetAttribute("Malaise", math.clamp(value, 0, Config.Max))
 end
 
-local function isInDarkness(player: Player, root: BasePart): boolean
+local function isInDarkness(player: Player, root: BasePart, run): boolean
 	if player:GetAttribute("FlashlightOn") == true then
 		return false
 	end
-	if runState:GetAttribute("AnnouncementPhase") == "Wave" or player:GetAttribute("InWing") ~= nil then
+	if run.state:GetAttribute("AnnouncementPhase") == "Wave" or player:GetAttribute("InWing") ~= nil then
 		return true
 	end
-	local room = RoomService.GetRoomAt(root.Position)
+	local room = RoomService.GetRoomAt(run, root.Position)
 	return room ~= nil and room:GetAttribute("Dark") == true
 end
 
 local function faint(player: Player)
-	setMalaise(player, Config.AfterFaint)
-	task.spawn(ExitService.SendBack, player, "fainted from Malaise")
+	setMalaise(player, Config.Max)
+	task.spawn(ExitService.Faint, player, "fainted from Malaise")
 end
 
 local function stepPlayer(player: Player, seconds: number)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not humanoid or humanoid.Health <= 0 or not root or player:GetAttribute("ExitBlackout") == true then
+	local run = RunService.GetRun(player)
+	if not run or not humanoid or humanoid.Health <= 0 or not root then
+		return
+	end
+	if player:GetAttribute("ExitBlackout") == true then
 		return
 	end
 
 	local change: number = Config.RisePerSecond
-	if isInDarkness(player, root) then
+	if isInDarkness(player, root, run) then
 		change += Config.DarkRisePerSecond
 	end
 
@@ -72,7 +76,6 @@ function MalaiseService.Relieve(player: Player, amount: number): boolean
 end
 
 function MalaiseService.Init()
-	runState = ReplicatedStorage:WaitForChild("RunState")
 	local function onPlayerAdded(player: Player)
 		setMalaise(player, 0)
 	end
@@ -80,11 +83,17 @@ function MalaiseService.Init()
 	for _, player in Players:GetPlayers() do
 		onPlayerAdded(player)
 	end
+	-- Back in the hangar there is none, and the next run starts fresh.
+	RunService.OnPlayerLeftRun(function(_run, player: Player)
+		if player.Parent then
+			setMalaise(player, 0)
+		end
+	end)
 end
 
 function MalaiseService.Start()
 	task.spawn(function()
-		while not BoardService.IsRunEnded() do
+		while true do
 			local seconds = task.wait(Config.Tick)
 			for _, player in Players:GetPlayers() do
 				stepPlayer(player, seconds)

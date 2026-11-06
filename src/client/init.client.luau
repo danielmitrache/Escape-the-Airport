@@ -1,20 +1,29 @@
 --!strict
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config") :: ModuleScript) :: any
 local Controllers = script:WaitForChild("Controllers")
 
+local function load(name: string): any
+	return require(Controllers:WaitForChild(name) :: ModuleScript) :: any
+end
+
 local controllers = {
-	require(Controllers:WaitForChild("BoardUIController") :: ModuleScript) :: any,
-	require(Controllers:WaitForChild("ExitFadeController") :: ModuleScript) :: any,
-	require(Controllers:WaitForChild("AtmosphereController") :: ModuleScript) :: any,
-	require(Controllers:WaitForChild("AnnouncementController") :: ModuleScript) :: any,
-	require(Controllers:WaitForChild("KeycardController") :: ModuleScript) :: any,
-	require(Controllers:WaitForChild("MalaiseController") :: ModuleScript) :: any,
-	require(Controllers:WaitForChild("FlashlightController") :: ModuleScript) :: any,
-	require(Controllers:WaitForChild("SeatController") :: ModuleScript) :: any,
-	require(Controllers:WaitForChild("PizzaController") :: ModuleScript) :: any,
-	require(Controllers:WaitForChild("CleanerController") :: ModuleScript) :: any,
-	require(Controllers:WaitForChild("QueueController") :: ModuleScript) :: any,
-	require(Controllers:WaitForChild("EndController") :: ModuleScript) :: any,
+	load("BoardUIController"),
+	load("ExitFadeController"),
+	load("AtmosphereController"),
+	load("AnnouncementController"),
+	load("KeycardController"),
+	load("MalaiseController"),
+	load("FlashlightController"),
+	load("SeatController"),
+	load("PizzaController"),
+	load("CleanerController"),
 }
+-- Deferred (M8).
+if Config.Queue.Enabled then
+	table.insert(controllers, load("QueueController"))
+end
 
 for _, controller in controllers do
 	controller.Start()

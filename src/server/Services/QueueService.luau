@@ -1,4 +1,8 @@
 --!strict
+-- DEFERRED (M8): not loaded while Config.Queue.Enabled is false. Written against the single-run API
+-- from before M6A (RoomService.GetSeed, BoardService.IsRunEnded, ExitService.SendBack); it needs the
+-- per-run API before it is turned back on.
+--
 -- The Queue: in some rooms, a figure is standing at the queue in front of the door the moment the
 -- door into the room opens. It stands still. Players may move as they like but must not look at
 -- it: each player's gaze adds up, and whoever reaches the limit is taken. After a while, or after

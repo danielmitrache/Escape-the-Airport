@@ -42,12 +42,12 @@ function MalaiseController.Start()
 	local equalizer = Instance.new("EqualizerSoundEffect")
 	equalizer.Parent = worldSounds
 
-	-- Ambience lives on SoundService and on room parts; the player's own sounds stay clear.
+	-- Ambience lives on SoundService and on the parts of the runs; the player's own sounds stay clear.
 	for _, instance in SoundService:GetDescendants() do
 		adopt(instance)
 	end
 	SoundService.DescendantAdded:Connect(adopt)
-	local rooms = workspace:WaitForChild("Rooms")
+	local rooms = workspace:WaitForChild("Runs")
 	for _, instance in rooms:GetDescendants() do
 		adopt(instance)
 	end

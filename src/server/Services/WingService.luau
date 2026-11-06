@@ -1,7 +1,8 @@
 --!strict
 -- Dark wings: an optional detour behind a side door in some rooms. A wing stands far from the
--- route, so it can never collide with it, and a black screen hides the trip there and back.
--- The server tracks who is in which wing on the Player's InWing attribute (the room's index).
+-- route, below its run, so it can never collide with it, and a black screen hides the trip there
+-- and back. The server tracks who is in which wing on the Player's InWing attribute (the room's
+-- index within the player's run). Every run draws its own wings (run.data.Wings).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,34 +12,38 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Wing
 local Services = script.Parent
 local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript) :: any
-local BoardService = require(Services:WaitForChild("BoardService") :: ModuleScript) :: any
+local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) :: any
 local ItemService = require(Services:WaitForChild("ItemService") :: ModuleScript) :: any
 local CleanerService = require(Services:WaitForChild("CleanerService") :: ModuleScript) :: any
 local KeycardService = require(Services:WaitForChild("KeycardService") :: ModuleScript) :: any
 local Teleport = require(Services.Parent:WaitForChild("Util"):WaitForChild("Teleport") :: ModuleScript) :: any
 
+type Bounds = { center: CFrame, half: Vector3 }
+
+type WingState = {
+	bagRng: Random,
+	variantRng: Random,
+	redBalls: number,
+	blackBalls: number,
+	bounds: { [number]: Bounds },
+}
+
 local WingService = {}
 
 local doorPrefab: Model
 local variants: { Model } = {}
-local wingsFolder: Folder
-local bagRng: Random
-local variantRng: Random
-local redBalls = 0
-local blackBalls = 0
 local inTransition: { [Player]: boolean } = {}
-local wingBounds: { [number]: { center: CFrame, half: Vector3 } } = {}
 
-local function drawBall(): boolean
-	if redBalls + blackBalls == 0 then
-		redBalls = Config.BagRedBalls
-		blackBalls = Config.BagBlackBalls
+local function drawBall(state: WingState): boolean
+	if state.redBalls + state.blackBalls == 0 then
+		state.redBalls = Config.BagRedBalls
+		state.blackBalls = Config.BagBlackBalls
 	end
-	if bagRng:NextInteger(1, redBalls + blackBalls) <= redBalls then
-		redBalls -= 1
+	if state.bagRng:NextInteger(1, state.redBalls + state.blackBalls) <= state.redBalls then
+		state.redBalls -= 1
 		return true
 	end
-	blackBalls -= 1
+	state.blackBalls -= 1
 	return false
 end
 
@@ -57,32 +62,40 @@ local function isInReach(player: Player, part: BasePart): boolean
 	return root ~= nil and (root.Position - part.Position).Magnitude <= Config.MaxDistance
 end
 
-local function travel(player: Player, destination: CFrame, wingIndex: number?)
+local function isBusy(player: Player): boolean
+	return inTransition[player] == true or RunService.IsInTransition(player)
+end
+
+local function travel(player: Player, run, destination: CFrame, wingIndex: number?)
 	inTransition[player] = true
 	player:SetAttribute("ExitBlackout", true)
 	task.wait(Config.FadeSeconds)
 	local character = player.Character
-	if character and player.Parent and getAliveRoot(player) then
+	-- The run may have ended meanwhile (fainting while the screen was black).
+	if character and player.Parent and getAliveRoot(player) and RunService.GetRun(player) == run then
 		Teleport.To(character, destination)
 		player:SetAttribute("InWing", wingIndex)
 	end
 	task.wait(Config.BlackSeconds)
-	player:SetAttribute("ExitBlackout", false)
+	if player.Parent and not RunService.IsInTransition(player) then
+		player:SetAttribute("ExitBlackout", false)
+	end
 	inTransition[player] = nil
 end
 
-local function buildWing(room: Model, index: number, point: Attachment)
-	local template = variants[variantRng:NextInteger(1, #variants)]
+local function buildWing(room: Model, index: number, point: Attachment, run)
+	local state: WingState = run.data.Wings
+	local template = variants[state.variantRng:NextInteger(1, #variants)]
 	local wing = template:Clone()
 	wing.Name = `Wing_{index}`
 	wing:SetAttribute("Template", template.Name)
 	wing:SetAttribute("WingIndex", index)
-	wing:PivotTo(CFrame.new(Config.OriginX + index * Config.Spacing, Config.OriginY, Config.OriginZ))
+	wing:PivotTo(run.origin * CFrame.new(Config.OriginX + index * Config.Spacing, Config.OriginY, Config.OriginZ))
 
 	local center, size = wing:GetBoundingBox()
 	wing:SetAttribute("BoundsCenter", center.Position)
 	wing:SetAttribute("BoundsSize", size)
-	wingBounds[index] = { center = center, half = size / 2 }
+	state.bounds[index] = { center = center, half = size / 2 }
 
 	local floor = (wing:FindFirstChild("Geometry") :: Folder):FindFirstChild("Floor") :: BasePart
 	local drip = Instance.new("Sound")
@@ -94,9 +107,9 @@ local function buildWing(room: Model, index: number, point: Attachment)
 	drip.Parent = floor
 	drip:Play()
 
-	ItemService.PlaceWingItems(wing)
+	ItemService.PlaceWingItems(wing, run)
 	KeycardService.PlaceWingMasterKey(wing)
-	CleanerService.SetupWing(wing, index)
+	CleanerService.SetupWing(wing, index, run)
 
 	local arrival = (wing:GetPivot() * CFrame.new(0, Config.ArrivalHeight, 0))
 	local returnDoor = wing:FindFirstChild("ReturnDoor") :: Model
@@ -112,34 +125,35 @@ local function buildWing(room: Model, index: number, point: Attachment)
 	buzz:Play()
 
 	enterPrompt.Triggered:Connect(function(player: Player)
-		if inTransition[player] or BoardService.IsRunEnded() or not isInReach(player, panel) then
+		if isBusy(player) or run.ended or RunService.GetRun(player) ~= run or not isInReach(player, panel) then
 			return
 		end
 		local humanoid = (player.Character :: Model):FindFirstChildOfClass("Humanoid") :: Humanoid
 		if not humanoid.SeatPart then
-			travel(player, arrival, index)
+			travel(player, run, arrival, index)
 		end
 	end)
 	leavePrompt.Triggered:Connect(function(player: Player)
-		if inTransition[player] or player:GetAttribute("InWing") ~= index or not isInReach(player, returnPanel) then
+		local inThisWing = RunService.GetRun(player) == run and player:GetAttribute("InWing") == index
+		if isBusy(player) or not inThisWing or not isInReach(player, returnPanel) then
 			return
 		end
 		local outside = point.WorldCFrame * CFrame.new(0, Config.ArrivalHeight, -Config.ReturnDistance)
-		travel(player, CFrame.lookAt(outside.Position, outside.Position + outside.LookVector), nil)
+		travel(player, run, CFrame.lookAt(outside.Position, outside.Position + outside.LookVector), nil)
 	end)
 
-	wing.Parent = wingsFolder
+	wing.Parent = run.wings
 	room.Destroying:Connect(function()
-		wingBounds[index] = nil
-		CleanerService.RemoveWing(index)
+		state.bounds[index] = nil
+		CleanerService.RemoveWing(wing)
 		wing:Destroy()
 	end)
 end
 
-local function onRoomGenerated(room: Model, index: number)
+local function onRoomGenerated(room: Model, index: number, run)
 	local point = (room:FindFirstChild("Spawns") :: Folder):FindFirstChild("WingDoor") :: Attachment?
-	if point and index >= Config.MinRoomIndex and drawBall() then
-		buildWing(room, index, point)
+	if point and index >= Config.MinRoomIndex and drawBall(run.data.Wings) then
+		buildWing(room, index, point, run)
 	end
 end
 
@@ -147,9 +161,10 @@ end
 local function clearStrayPlayers()
 	for _, player in Players:GetPlayers() do
 		local index = player:GetAttribute("InWing") :: number?
-		if index and not inTransition[player] then
+		if index and not isBusy(player) then
+			local run = RunService.GetRun(player)
 			local root = getAliveRoot(player)
-			local bounds = wingBounds[index]
+			local bounds = run and (run.data.Wings :: WingState).bounds[index]
 			local inside = false
 			if root and bounds then
 				local offset = bounds.center:PointToObjectSpace(root.Position)
@@ -176,15 +191,25 @@ function WingService.Init()
 		return a.Name < b.Name
 	end)
 
-	wingsFolder = Instance.new("Folder")
-	wingsFolder.Name = "Wings"
-	wingsFolder.Parent = workspace
-
-	-- Own streams: wings must not change which rooms a seed generates.
-	local seed = RoomService.GetSeed()
-	bagRng = Random.new(seed + 11)
-	variantRng = Random.new(seed + 12)
+	RunService.OnRunCreated(function(run)
+		-- Own streams: wings must not change which rooms a seed generates.
+		run.data.Wings = {
+			bagRng = Random.new(run.seed + 11),
+			variantRng = Random.new(run.seed + 12),
+			redBalls = 0,
+			blackBalls = 0,
+			bounds = {},
+		} :: WingState
+	end)
+	RunService.OnPlayerLeftRun(function(_run, player: Player)
+		if player.Parent then
+			player:SetAttribute("InWing", nil)
+		end
+	end)
 	RoomService.OnRoomGenerated(onRoomGenerated)
+	Players.PlayerRemoving:Connect(function(player: Player)
+		inTransition[player] = nil
+	end)
 end
 
 function WingService.Start()

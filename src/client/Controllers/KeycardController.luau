@@ -4,6 +4,9 @@
 -- HasKeycard and HasMasterKey attributes and validates everything.
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local RunUtil = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("RunUtil") :: ModuleScript) :: any
 
 local MASTER_KEY_NAME = "MasterKey"
 
@@ -12,7 +15,7 @@ local KeycardController = {}
 local player: Player
 local keycardLabel: TextLabel
 local masterLabel: TextLabel
-local roomsFolder: Instance
+local roomsFolders: { [Instance]: boolean } = {}
 local masterPrompts: { [ProximityPrompt]: boolean } = {}
 
 local function holds(other: Player, attribute: string): boolean
@@ -36,8 +39,14 @@ local function refreshDoor(room: Instance)
 end
 
 local function refreshDoors()
-	for _, room in roomsFolder:GetChildren() do
-		refreshDoor(room)
+	for roomsFolder in roomsFolders do
+		if not roomsFolder:IsDescendantOf(workspace) then
+			roomsFolders[roomsFolder] = nil
+			continue
+		end
+		for _, room in roomsFolder:GetChildren() do
+			refreshDoor(room)
+		end
 	end
 end
 
@@ -126,14 +135,15 @@ function KeycardController.Start()
 	local gui = (player:WaitForChild("PlayerGui") :: PlayerGui):WaitForChild("KeycardHUD")
 	keycardLabel = gui:WaitForChild("Label") :: TextLabel
 	masterLabel = gui:WaitForChild("MasterLabel") :: TextLabel
-	roomsFolder = workspace:WaitForChild("Rooms")
-
-	roomsFolder.ChildAdded:Connect(watchRoom)
-	for _, room in roomsFolder:GetChildren() do
-		watchRoom(room)
-	end
-	watchPrompts(roomsFolder)
-	watchPrompts(workspace:WaitForChild("Wings"))
+	-- Every run's rooms, and the prompts of every run (rooms and wings).
+	RunUtil.WatchRunChild("Rooms", function(roomsFolder: Instance)
+		roomsFolders[roomsFolder] = true
+		roomsFolder.ChildAdded:Connect(watchRoom)
+		for _, room in roomsFolder:GetChildren() do
+			watchRoom(room)
+		end
+	end)
+	watchPrompts(RunUtil.GetRunsFolder())
 
 	Players.PlayerAdded:Connect(function(other: Player)
 		watchPlayer(other)

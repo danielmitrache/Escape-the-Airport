@@ -6,3 +6,6 @@
 /*.rbxl.lock
 
 sourcemap.json
+
+# The Studio place is versioned: rooms, props, hangar and UI live only there
+!/test.rbxl

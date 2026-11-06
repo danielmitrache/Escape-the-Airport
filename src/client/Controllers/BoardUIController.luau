@@ -1,9 +1,15 @@
 --!strict
--- Renders the board on every TextLabel tagged BoardText: the HUD and the boards in the rooms.
--- The values come only from the attributes the server writes on ReplicatedStorage.RunState.
+-- Renders the departure boards on every TextLabel tagged BoardText: the boards in the rooms show
+-- their own run's gate, the HUD shows the local player's (and is hidden in the hangar). The values
+-- come only from the attributes the server writes on each run's State.
 
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Board
+local RunUtil = require(Shared:WaitForChild("RunUtil") :: ModuleScript) :: any
 
 local TAG = "BoardText"
 local ANNOUNCEMENT_TEXT = "PLEASE REMAIN SEATED."
@@ -13,68 +19,78 @@ local FLICKER_DIM_TRANSPARENCY = 0.75
 
 local BoardUIController = {}
 
-local runState: Instance
+local player: Player
+local myState: Instance? = nil
 
-local function isAnnouncing(): boolean
-	local phase = runState:GetAttribute("AnnouncementPhase")
+local function isAnnouncing(state: Instance?): boolean
+	local phase = state and state:GetAttribute("AnnouncementPhase")
 	return phase == "Warning" or phase == "Wave"
 end
 
-local function getText(): string
-	if isAnnouncing() then
+local function getText(state: Instance?): string
+	if isAnnouncing(state) then
 		return ANNOUNCEMENT_TEXT
 	end
-	local nowServing = runState:GetAttribute("NowServing")
-	if nowServing == nil then
-		return "NOW SERVING --"
+	local gate = state and state:GetAttribute("Gate") :: number?
+	return if gate then string.format(Config.Format, gate) else (string.gsub(Config.Format, "%%d", "--"))
+end
+
+-- A board in a room belongs to that room's run; the HUD belongs to the local player.
+local function getStateFor(label: TextLabel): Instance?
+	if label:IsDescendantOf(player) then
+		return myState
 	end
-	return `NOW SERVING {nowServing}`
+	local run = RunUtil.GetRunOf(label)
+	return run and run:FindFirstChild("State")
+end
+
+local function refreshLabel(label: TextLabel)
+	local isHud = label:IsDescendantOf(player)
+	label.Text = getText(getStateFor(label))
+	if isHud then
+		label.Visible = myState ~= nil
+	end
 end
 
 local function refreshAll()
-	local text = getText()
 	for _, instance in CollectionService:GetTagged(TAG) do
 		if instance:IsA("TextLabel") then
-			instance.Text = text
-		end
-	end
-end
-
-local function setTransparency(getValue: () -> number)
-	for _, instance in CollectionService:GetTagged(TAG) do
-		if instance:IsA("TextLabel") then
-			instance.TextTransparency = getValue()
+			refreshLabel(instance)
 		end
 	end
 end
 
 local function runScreenFlicker()
 	local rng = Random.new()
-	local wasAnnouncing = false
 	while true do
 		task.wait(FLICKER_STEP)
-		local announcing = isAnnouncing()
-		if announcing then
-			setTransparency(function()
-				return if rng:NextNumber() < FLICKER_DIM_CHANCE then FLICKER_DIM_TRANSPARENCY else 0
-			end)
-		elseif wasAnnouncing then
-			setTransparency(function()
-				return 0
-			end)
+		for _, instance in CollectionService:GetTagged(TAG) do
+			if instance:IsA("TextLabel") then
+				local dim = isAnnouncing(getStateFor(instance)) and rng:NextNumber() < FLICKER_DIM_CHANCE
+				instance.TextTransparency = if dim then FLICKER_DIM_TRANSPARENCY else 0
+			end
 		end
-		wasAnnouncing = announcing
 	end
 end
 
+local function watchState(state: Instance)
+	state:GetAttributeChangedSignal("Gate"):Connect(refreshAll)
+	state:GetAttributeChangedSignal("AnnouncementPhase"):Connect(refreshAll)
+	refreshAll()
+end
+
 function BoardUIController.Start()
-	runState = ReplicatedStorage:WaitForChild("RunState")
-	runState:GetAttributeChangedSignal("NowServing"):Connect(refreshAll)
-	runState:GetAttributeChangedSignal("AnnouncementPhase"):Connect(refreshAll)
+	player = Players.LocalPlayer
+	RunUtil.WatchRunChild("State", watchState)
+	RunUtil.WatchMyRun(function(run: Instance?)
+		myState = run and run:FindFirstChild("State")
+		refreshAll()
+	end)
 	task.spawn(runScreenFlicker)
 	CollectionService:GetInstanceAddedSignal(TAG):Connect(function(instance: Instance)
 		if instance:IsA("TextLabel") then
-			instance.Text = getText()
+			-- A board arrives with its room; its run's folder is already there.
+			task.defer(refreshLabel, instance)
 		end
 	end)
 	refreshAll()

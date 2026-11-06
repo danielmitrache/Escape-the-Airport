@@ -1,5 +1,6 @@
 --!strict
--- Renders The Announcement from the phase the server writes on RunState: sounds and lights.
+-- Renders The Announcement from the phase the server writes on the State of the local player's run:
+-- sounds and lights.
 -- The board text is BoardUIController's; who faints is decided on the server.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,6 +9,7 @@ local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Announcement
+local RunUtil = require(Shared:WaitForChild("RunUtil") :: ModuleScript) :: any
 local AtmosphereController = require(script.Parent:WaitForChild("AtmosphereController") :: ModuleScript) :: any
 
 local AnnouncementController = {}
@@ -22,7 +24,8 @@ local function makeSound(name: string, soundId: string, volume: number): Sound
 end
 
 function AnnouncementController.Start()
-	local runState = ReplicatedStorage:WaitForChild("RunState")
+	-- The local player's run; in the hangar there is none, which reads as no announcement.
+	local runState: Instance? = nil
 	local chime = makeSound("AnnouncementChime", Config.ChimeSoundId, Config.ChimeVolume)
 	local voice = makeSound("AnnouncementVoice", Config.VoiceSoundId, Config.VoiceVolume)
 	local buildUp = makeSound("AnnouncementBuildUp", Config.BuildUpSoundId, Config.BuildUpVolume)
@@ -38,12 +41,29 @@ function AnnouncementController.Start()
 	end)
 	local inWave = false
 
+	local function getPhase(): string?
+		return runState and runState:GetAttribute("AnnouncementPhase") :: string?
+	end
+
 	local function isWarning(): boolean
-		return runState:GetAttribute("AnnouncementPhase") == "Warning"
+		return getPhase() == "Warning"
+	end
+
+	-- Leaving the run in the middle of an announcement just cuts it, without the all-clear.
+	local function silence()
+		chime:Stop()
+		voice:Stop()
+		buildUp:Stop()
+		wave:Stop()
+		dangerFade:Cancel()
+		danger:Stop()
+		AtmosphereController.SetWarning(false, Config.WarningSeconds)
+		AtmosphereController.SetWave(false, 0)
+		inWave = false
 	end
 
 	local function onPhaseChanged()
-		local phase = runState:GetAttribute("AnnouncementPhase")
+		local phase = getPhase()
 		if phase == "Warning" then
 			chime:Play()
 			AtmosphereController.SetWarning(true, Config.WarningSeconds)
@@ -79,10 +99,21 @@ function AnnouncementController.Start()
 		end
 	end
 
-	runState:GetAttributeChangedSignal("AnnouncementPhase"):Connect(onPhaseChanged)
-	if runState:GetAttribute("AnnouncementPhase") == "Wave" then
-		onPhaseChanged()
-	end
+	local connection: RBXScriptConnection? = nil
+	RunUtil.WatchMyRun(function(run: Instance?)
+		if connection then
+			connection:Disconnect()
+			connection = nil
+		end
+		silence()
+		runState = run and run:FindFirstChild("State")
+		if runState then
+			connection = runState:GetAttributeChangedSignal("AnnouncementPhase"):Connect(onPhaseChanged)
+			if getPhase() == "Wave" then
+				onPhaseChanged()
+			end
+		end
+	end)
 end
 
 return AnnouncementController

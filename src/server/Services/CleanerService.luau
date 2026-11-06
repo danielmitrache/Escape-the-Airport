@@ -16,12 +16,16 @@ local ServerStorage = game:GetService("ServerStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Cleaner
 local Services = script.Parent
-local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript) :: any
-local BoardService = require(Services:WaitForChild("BoardService") :: ModuleScript) :: any
+local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) :: any
 local ExitService = require(Services:WaitForChild("ExitService") :: ModuleScript) :: any
 local FlashlightService = require(Services:WaitForChild("FlashlightService") :: ModuleScript) :: any
 
 type WingState = {
+	-- The run the wing belongs to, and its index there (the room it opens from).
+	run: any,
+	index: number,
+	-- The run's own stream for the Cleaner's timing.
+	rng: Random,
 	wing: Model,
 	sightParams: RaycastParams,
 	path: { Vector3 },
@@ -47,8 +51,7 @@ type Hiding = {
 local CleanerService = {}
 
 local prefab: Model
-local rng: Random
-local wings: { [number]: WingState } = {}
+local wings: { [Model]: WingState } = {}
 local hiding: { [Player]: Hiding } = {}
 local lockerExits: { [BasePart]: CFrame } = {}
 
@@ -151,10 +154,11 @@ local function releaseStrayHiders()
 	end
 end
 
-local function playersIn(index: number): { Player }
+local function playersIn(state: WingState): { Player }
 	local list: { Player } = {}
 	for _, player in Players:GetPlayers() do
-		if player:GetAttribute("InWing") == index and player:GetAttribute("ExitBlackout") ~= true and getAliveRoot(player) then
+		local inThisWing = RunService.GetRun(player) == state.run and player:GetAttribute("InWing") == state.index
+		if inThisWing and player:GetAttribute("ExitBlackout") ~= true and getAliveRoot(player) then
 			table.insert(list, player)
 		end
 	end
@@ -293,7 +297,7 @@ local function stepCleaner(state: WingState, inWing: { Player }, seconds: number
 		if (flat(targetRoot.Position) - flat(state.position)).Magnitude <= Config.CatchRange then
 			state.target = nil
 			state.pausedUntil = os.clock() + Config.PauseAfterCatch
-			task.spawn(ExitService.SendBack, target, "was caught by The Cleaner")
+			task.spawn(ExitService.Faint, target, "was caught by The Cleaner")
 		end
 	end
 end
@@ -301,8 +305,9 @@ end
 local function step(seconds: number)
 	releaseStrayHiders()
 	local now = os.clock()
-	for index, state in wings do
-		local inWing = playersIn(index)
+	for _, state in wings do
+		local inWing = playersIn(state)
+		local rng = state.rng
 		if #inWing > 0 then
 			state.emptySince = nil
 			local phase = state.phase
@@ -348,7 +353,7 @@ local function computeLockerExit(locker: BasePart, path: { Vector3 }): CFrame
 	return CFrame.lookAt(position, position + direction)
 end
 
-function CleanerService.SetupWing(wing: Model, index: number)
+function CleanerService.SetupWing(wing: Model, index: number, run)
 	local path: { Vector3 } = {}
 	local spawns = wing:FindFirstChild("Spawns") :: Folder
 	for i = 1, #spawns:GetChildren() do
@@ -365,7 +370,10 @@ function CleanerService.SetupWing(wing: Model, index: number)
 	sightParams.FilterType = Enum.RaycastFilterType.Include
 	sightParams.FilterDescendantsInstances = { wing:FindFirstChild("Geometry") :: Folder }
 
-	wings[index] = {
+	wings[wing] = {
+		run = run,
+		index = index,
+		rng = run.data.Cleaner.rng,
 		wing = wing,
 		sightParams = sightParams,
 		path = path,
@@ -394,19 +402,21 @@ function CleanerService.SetupWing(wing: Model, index: number)
 	end
 end
 
-function CleanerService.RemoveWing(index: number)
-	local state = wings[index]
+function CleanerService.RemoveWing(wing: Model)
+	local state = wings[wing]
 	if state then
 		despawn(state)
-		wings[index] = nil
+		wings[wing] = nil
 	end
 end
 
 function CleanerService.Init()
 	prefab = (ServerStorage:WaitForChild("Entities") :: Folder):WaitForChild("Cleaner") :: Model
 	assert(prefab.PrimaryPart, "Entities/Cleaner: missing PrimaryPart")
-	-- Own stream: the Cleaner must not change which rooms a seed generates.
-	rng = Random.new(RoomService.GetSeed() + 13)
+	RunService.OnRunCreated(function(run)
+		-- Own stream: the Cleaner must not change which rooms a seed generates.
+		run.data.Cleaner = { rng = Random.new(run.seed + 13) }
+	end)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		hiding[player] = nil
 	end)
@@ -414,7 +424,7 @@ end
 
 function CleanerService.Start()
 	task.spawn(function()
-		while not BoardService.IsRunEnded() do
+		while true do
 			step(task.wait(Config.Tick))
 		end
 	end)

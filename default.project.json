@@ -7,9 +7,6 @@
       "Shared": {
         "$path": "src/shared"
       },
-      "RunState": {
-        "$className": "Configuration"
-      },
       "Remotes": {
         "$className": "Folder",
         "ToggleFlashlight": {
