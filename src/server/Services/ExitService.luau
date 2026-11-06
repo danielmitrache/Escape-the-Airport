@@ -11,6 +11,7 @@ local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).E
 local Services = script.Parent
 local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript) :: any
 local BoardService = require(Services:WaitForChild("BoardService") :: ModuleScript) :: any
+local Teleport = require(Services.Parent:WaitForChild("Util"):WaitForChild("Teleport") :: ModuleScript) :: any
 
 local ExitService = {}
 
@@ -39,7 +40,7 @@ local function placeInOldestRoom(character: Model)
 	local spread: number = Config.ArrivalSpread
 	local height = Config.ArrivalHeight - entrance.Size.Y / 2
 	local offset = CFrame.new(penaltyRng:NextNumber(-spread, spread), height, -Config.ArrivalDepth)
-	character:PivotTo(entrance.CFrame * offset)
+	Teleport.To(character, entrance.CFrame * offset)
 end
 
 local function sendBack(player: Player, reason: string)

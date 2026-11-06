@@ -14,6 +14,7 @@ local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript
 local BoardService = require(Services:WaitForChild("BoardService") :: ModuleScript) :: any
 local ItemService = require(Services:WaitForChild("ItemService") :: ModuleScript) :: any
 local CleanerService = require(Services:WaitForChild("CleanerService") :: ModuleScript) :: any
+local Teleport = require(Services.Parent:WaitForChild("Util"):WaitForChild("Teleport") :: ModuleScript) :: any
 
 local WingService = {}
 
@@ -61,7 +62,7 @@ local function travel(player: Player, destination: CFrame, wingIndex: number?)
 	task.wait(Config.FadeSeconds)
 	local character = player.Character
 	if character and player.Parent and getAliveRoot(player) then
-		character:PivotTo(destination)
+		Teleport.To(character, destination)
 		player:SetAttribute("InWing", wingIndex)
 	end
 	task.wait(Config.BlackSeconds)
