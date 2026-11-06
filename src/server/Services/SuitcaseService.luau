@@ -1,0 +1,284 @@
+--!strict
+-- Suitcases: unclaimed luggage lying in some rooms, and always one in a dark wing. Rarity rises with
+-- depth (the room's gate). A player carries at most a few, on their back, and walks a little slower
+-- for each. Through EXIT they go to the luggage rack of the player's cell (HatchService);
+-- fainting loses them with the run.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local AllConfig = require(Shared:WaitForChild("Config") :: ModuleScript) :: any
+local Config = AllConfig.Suitcases
+local PizzaConfig = AllConfig.Pizza
+local Services = script.Parent
+local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript) :: any
+local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) :: any
+local HatchService = require(Services:WaitForChild("HatchService") :: ModuleScript) :: any
+local Movement = require(Services.Parent:WaitForChild("Util"):WaitForChild("Movement") :: ModuleScript) :: any
+
+local PROMPT_NAME = "TakeSuitcase"
+local CARRY_SCALE = 0.6
+-- Where carried suitcases sit on the back, in order.
+local CARRY_OFFSETS = { Vector3.new(0, 0.1, 0.95), Vector3.new(0, 1.35, 0.95), Vector3.new(0, -1.1, 0.95) }
+
+type Carried = {
+	rarity: string,
+	gate: number,
+	model: Model?,
+}
+
+local SuitcaseService = {}
+
+local templates: { [string]: Model } = {}
+local carried: { [Player]: { Carried } } = {}
+
+local function getAliveRoot(player: Player): BasePart?
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not humanoid or humanoid.Health <= 0 or not root then
+		return nil
+	end
+	return root
+end
+
+local function getRarity(name: string): any
+	for _, rarity in Config.Rarities do
+		if rarity.Name == name then
+			return rarity
+		end
+	end
+	return Config.Rarities[1]
+end
+
+-- The depth row for a gate, optionally a few rows deeper.
+local function rollRarity(rng: Random, gate: number, rowsDeeper: number): string
+	local row = 1
+	for i, entry in Config.Depth do
+		if gate >= entry.MinGate then
+			row = i
+		end
+	end
+	local weights = Config.Depth[math.min(row + rowsDeeper, #Config.Depth)].Weights
+	local total = 0
+	for _, weight in weights do
+		total += weight
+	end
+	local roll = rng:NextNumber() * total
+	for i, weight in weights do
+		roll -= weight
+		if roll <= 0 and weight > 0 then
+			return Config.Rarities[i].Name
+		end
+	end
+	return Config.Rarities[1].Name
+end
+
+local function refreshAttributes(player: Player)
+	local list = carried[player] or {}
+	local names = {}
+	for _, item in list do
+		table.insert(names, item.rarity)
+	end
+	player:SetAttribute("SuitcaseCount", #list)
+	player:SetAttribute("CarriedSuitcases", table.concat(names, ","))
+	Movement.Refresh(player)
+end
+
+local function addGlow(model: Model, rarity: any)
+	if rarity.Glow > 0 then
+		local light = Instance.new("PointLight")
+		light.Name = "Glow"
+		light.Color = rarity.Color
+		light.Range = rarity.Glow
+		light.Brightness = Config.GlowBrightness
+		light.Parent = model.PrimaryPart
+	end
+end
+
+local function attachToBack(player: Player, item: Carried, slot: number)
+	local character = player.Character
+	local torso = character and (character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")) :: BasePart?
+	if not torso then
+		return
+	end
+	local model = templates[item.rarity]:Clone()
+	model:ScaleTo(CARRY_SCALE)
+	local handle = model.PrimaryPart :: BasePart
+	model:PivotTo(torso.CFrame * CFrame.new(CARRY_OFFSETS[slot] or CARRY_OFFSETS[1]))
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.Anchored = false
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+			part.Massless = true
+			if part ~= handle then
+				local weld = Instance.new("WeldConstraint")
+				weld.Part0 = handle
+				weld.Part1 = part
+				weld.Parent = part
+			end
+		end
+	end
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = torso
+	weld.Part1 = handle
+	weld.Parent = handle
+	model.Name = "CarriedSuitcase"
+	model.Parent = character
+	item.model = model
+end
+
+local function take(player: Player, model: Model, rarity: string, gate: number, run)
+	local root = getAliveRoot(player)
+	local list = carried[player] or {}
+	local handle = model.PrimaryPart
+	if
+		not model.Parent
+		or not root
+		or not handle
+		or RunService.GetRun(player) ~= run
+		or #list >= Config.MaxCarried
+		or (root.Position - handle.Position).Magnitude > Config.MaxDistance
+	then
+		return
+	end
+	model:Destroy()
+	local item: Carried = { rarity = rarity, gate = gate, model = nil }
+	table.insert(list, item)
+	carried[player] = list
+	attachToBack(player, item, #list)
+	refreshAttributes(player)
+	print(`[SuitcaseService] {player.Name} took a {rarity} suitcase at gate {gate}`)
+end
+
+local function spawnSuitcase(parent: Instance, cframe: CFrame, rarity: string, gate: number, run)
+	local model = templates[rarity]:Clone()
+	local height = model:GetExtentsSize().Y
+	model:PivotTo(cframe * CFrame.new(0, height / 2, 0))
+	model:SetAttribute("Rarity", rarity)
+	model:SetAttribute("Gate", gate)
+	addGlow(model, getRarity(rarity))
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = PROMPT_NAME
+	prompt.ActionText = "Take"
+	prompt.ObjectText = `{rarity} suitcase`
+	prompt.HoldDuration = Config.TakeSeconds
+	prompt.MaxActivationDistance = 8
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = model.PrimaryPart
+	prompt.Triggered:Connect(function(player: Player)
+		take(player, model, rarity, gate, run)
+	end)
+	model.Name = "Suitcase"
+	model.Parent = parent
+end
+
+local function byName(a: Instance, b: Instance): boolean
+	return a.Name < b.Name
+end
+
+-- In plain sight: an Item_* point that is not hidden, nor taken by a keycard or a master key.
+local function onRoomGenerated(room: Model, index: number, run)
+	local state = run.data.Suitcases
+	if index < Config.MinRoomIndex or state.rng:NextNumber() >= Config.RoomChance then
+		return
+	end
+	local points: { Attachment } = {}
+	local children = (room:FindFirstChild("Spawns") :: Folder):GetChildren()
+	table.sort(children, byName)
+	for _, child in children do
+		if
+			child:IsA("Attachment")
+			and string.match(child.Name, "^Item_")
+			and child:GetAttribute("Hidden") ~= true
+			and child:GetAttribute("AllowsBattery") ~= false
+			and child.Name ~= room:GetAttribute("KeycardPoint")
+			and child.Name ~= room:GetAttribute("MasterKeyPoint")
+		then
+			table.insert(points, child)
+		end
+	end
+	if #points == 0 then
+		return
+	end
+	local point = points[state.pointRng:NextInteger(1, #points)]
+	room:SetAttribute("SuitcasePoint", point.Name)
+	-- Item points sit above the surface they belong to.
+	local spot = point.WorldCFrame * CFrame.new(0, -PizzaConfig.PointHeight, 0)
+	local yaw = CFrame.Angles(0, state.pointRng:NextNumber() * 2 * math.pi, 0)
+	spawnSuitcase(room, CFrame.new(spot.Position) * yaw, rollRarity(state.rng, index, 0), index, run)
+end
+
+-- Every dark wing hides one, and it tends to be rarer than the rooms around it.
+function SuitcaseService.PlaceWingSuitcase(wing: Model, index: number, run)
+	local point = (wing:FindFirstChild("Spawns") :: Folder):FindFirstChild("Suitcase") :: Attachment
+	local state = run.data.Suitcases
+	local yaw = CFrame.Angles(0, state.pointRng:NextNumber() * 2 * math.pi, 0)
+	spawnSuitcase(wing, CFrame.new(point.WorldPosition) * yaw, rollRarity(state.rng, index, 1), index, run)
+end
+
+local function onPlayerLeftRun(_run, player: Player, kind: string)
+	local list = carried[player] or {}
+	carried[player] = nil
+	for _, item in list do
+		if item.model then
+			item.model:Destroy()
+		end
+	end
+	local suitcases: { { rarity: string, gate: number } } = {}
+	for _, item in list do
+		table.insert(suitcases, { rarity = item.rarity, gate = item.gate })
+	end
+	local delivered = if kind == "Extracted" and player.Parent then HatchService.Deliver(player, suitcases) else 0
+	if player.Parent then
+		player:SetAttribute("LastRunSuitcases", delivered)
+		player:SetAttribute("LastRunSuitcasesLost", #list - delivered)
+		refreshAttributes(player)
+	end
+	if #list > 0 then
+		print(`[SuitcaseService] {player.Name}: {delivered} suitcase(s) to the cell, {#list - delivered} lost ({kind})`)
+	end
+end
+
+function SuitcaseService.Init()
+	local folder = ServerStorage:WaitForChild("Suitcases") :: Folder
+	for _, rarity in Config.Rarities do
+		local model = folder:FindFirstChild(rarity.Name) :: Model?
+		assert(model and model.PrimaryPart, `Suitcases/{rarity.Name}: missing, or no PrimaryPart`)
+		templates[rarity.Name] = model
+	end
+	for _, wing in (ServerStorage:WaitForChild("Wings") :: Folder):GetChildren() do
+		local point = (wing:FindFirstChild("Spawns") :: Folder):FindFirstChild("Suitcase")
+		assert(point and point:IsA("Attachment"), `{wing.Name}: needs a Spawns/Suitcase attachment`)
+	end
+
+	RunService.OnRunCreated(function(run)
+		-- Own streams: suitcases must not change which rooms a seed generates.
+		run.data.Suitcases = { rng = Random.new(run.seed + 18), pointRng = Random.new(run.seed + 19) }
+	end)
+	RunService.OnPlayerLeftRun(onPlayerLeftRun)
+	RoomService.OnRoomGenerated(onRoomGenerated)
+
+	local function onPlayerAdded(player: Player)
+		player:SetAttribute("SuitcaseCount", 0)
+		player:SetAttribute("CarriedSuitcases", "")
+		player.CharacterAdded:Connect(function()
+			task.defer(Movement.Refresh, player)
+		end)
+	end
+	Players.PlayerAdded:Connect(onPlayerAdded)
+	for _, player in Players:GetPlayers() do
+		onPlayerAdded(player)
+	end
+	Players.PlayerRemoving:Connect(function(player: Player)
+		carried[player] = nil
+	end)
+end
+
+function SuitcaseService.Start() end
+
+return SuitcaseService

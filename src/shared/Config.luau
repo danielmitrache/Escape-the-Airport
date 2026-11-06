@@ -46,6 +46,157 @@ local Config = {
 		GateMaxDistance = 14,
 		-- Arrival next to the player's cell: above its Arrival point.
 		ArrivalHeight = 3,
+		-- The second line of a cell's sign, refreshed this often.
+		HomeFormat = "HOLDING CELL %02d",
+		InTerminalFormat = "IN TERMINAL — GATE %d",
+		StatusInterval = 0.5,
+		-- Applied locally while the player is in the hangar; the airport's values are Lighting's own.
+		Lighting = {
+			Ambient = Color3.fromRGB(138, 134, 126),
+			OutdoorAmbient = Color3.fromRGB(140, 136, 130),
+			Brightness = 3,
+			AtmosphereDensity = 0.08,
+			AtmosphereHaze = 0.3,
+			Saturation = 0.08,
+			Contrast = 0.06,
+			TintColor = Color3.fromRGB(255, 250, 242),
+		},
+		-- The storm only reaches the hangar through the roof.
+		RainVolume = 0.08,
+		ThunderVolume = 0.35,
+	},
+	Movement = {
+		WalkSpeed = 16,
+	},
+	Suitcases = {
+		-- From least to most rare. Models are ServerStorage/Suitcases/<Name>; Color tints the glow and the HUD.
+		Rarities = {
+			{ Name = "Common", Color = Color3.fromRGB(200, 200, 200), Glow = 0 },
+			{ Name = "Uncommon", Color = Color3.fromRGB(110, 210, 110), Glow = 4 },
+			{ Name = "Rare", Color = Color3.fromRGB(90, 160, 255), Glow = 6 },
+			{ Name = "Epic", Color = Color3.fromRGB(190, 110, 255), Glow = 8 },
+			{ Name = "Legendary", Color = Color3.fromRGB(255, 180, 60), Glow = 10 },
+			{ Name = "Mythic", Color = Color3.fromRGB(255, 220, 90), Glow = 12 },
+			{ Name = "Secret", Color = Color3.fromRGB(255, 110, 90), Glow = 12 },
+		},
+		-- Chances by depth (the room's gate), in the order of Rarities; each row holds from its MinGate.
+		-- A wing draws from the row after its room's.
+		Depth = {
+			{ MinGate = 1, Weights = { 70, 25, 5, 0, 0, 0, 0 } },
+			{ MinGate = 11, Weights = { 45, 33, 17, 5, 0, 0, 0 } },
+			{ MinGate = 26, Weights = { 25, 32, 27, 13, 3, 0, 0 } },
+			{ MinGate = 51, Weights = { 12, 25, 32, 21, 8, 1.9, 0.1 } },
+			{ MinGate = 81, Weights = { 5, 18, 32, 27, 13, 4.5, 0.5 } },
+		},
+		-- Share of rooms with a suitcase, from this room on. Every dark wing has one.
+		RoomChance = 0.2,
+		MinRoomIndex = 2,
+		MaxCarried = 3,
+		-- Each carried suitcase takes this much off the walk speed.
+		SlowPerSuitcase = 1.5,
+		TakeSeconds = 1,
+		-- Server-side limit, above the prompt's own range to tolerate latency.
+		MaxDistance = 12,
+		GlowBrightness = 1.2,
+	},
+	Shop = {
+		-- Placeholders, to rebalance in M6B once ghosts make Miles. Prices are per level, in order.
+		Products = {
+			{
+				Id = "Battery",
+				Name = "BIGGER BATTERY",
+				Effect = "The flashlight lasts %d%% longer",
+				PerLevel = 0.2,
+				Prices = { 100, 250, 500, 1000, 2000 },
+			},
+			{
+				Id = "Malaise",
+				Name = "MALAISE RESISTANCE",
+				Effect = "Malaise rises %d%% slower",
+				PerLevel = 0.08,
+				Prices = { 100, 250, 500, 1000, 2000 },
+			},
+			{
+				Id = "Speed",
+				Name = "WALKING SPEED",
+				Effect = "+%d walking speed",
+				PerLevel = 1,
+				Prices = { 150, 350, 700, 1400, 2800 },
+			},
+		},
+		-- Server-side limit: buying only at the desk.
+		MaxDistance = 20,
+		BuyCooldown = 0.3,
+		-- Studio only: "/miles 1000" in chat gives Miles.
+		DebugCommand = "/miles",
+	},
+	Hatch = {
+		-- Seconds in a hatching machine, by rarity (GDD). The timer runs on server time.
+		Seconds = {
+			Common = 120,
+			Uncommon = 300,
+			Rare = 900,
+			Epic = 2700,
+			Legendary = 7200,
+			Mythic = 21600,
+			Secret = 43200,
+		},
+		-- Studio only, to test quickly: every timer is divided by this.
+		StudioTimeScale = 60,
+		-- Server-side limit for the rack and the machines, above the prompts' own range.
+		MaxDistance = 14,
+		CheckInterval = 0.5,
+		-- Status ring colours on the machines.
+		IdleColor = Color3.fromRGB(255, 170, 60),
+		RunningColor = Color3.fromRGB(90, 170, 255),
+		ReadyColor = Color3.fromRGB(110, 230, 120),
+	},
+	Ghosts = {
+		-- By rarity: the passengers who never left. Color is the body; Scale shrinks the small ones.
+		Types = {
+			Common = {
+				{ Name = "The Napper", Color = Color3.fromRGB(196, 186, 230) },
+				{ Name = "Backpacker", Color = Color3.fromRGB(200, 186, 140) },
+				{ Name = "Lost Kid", Color = Color3.fromRGB(170, 210, 240), Scale = 0.72 },
+			},
+			Uncommon = {
+				{ Name = "Businessman", Color = Color3.fromRGB(160, 168, 178) },
+				{ Name = "Grandma", Color = Color3.fromRGB(236, 190, 200), Scale = 0.9 },
+			},
+			Rare = {
+				{ Name = "Influencer", Color = Color3.fromRGB(255, 130, 200) },
+				{ Name = "Flight Attendant", Color = Color3.fromRGB(110, 140, 220) },
+			},
+			Epic = {
+				{ Name = "Pilot", Color = Color3.fromRGB(230, 236, 245) },
+				{ Name = "The DJ", Color = Color3.fromRGB(170, 110, 255) },
+			},
+			Legendary = { { Name = "The Cleaner", Color = Color3.fromRGB(110, 200, 190), Scale = 1.15 } },
+			Mythic = { { Name = "Final Call", Color = Color3.fromRGB(255, 200, 90) } },
+			Secret = { { Name = "Still Waiting", Color = Color3.fromRGB(190, 230, 190) } },
+		},
+		-- Each era tints the body towards its colour by this much.
+		Eras = {
+			{ Name = "1960s", Tint = Color3.fromRGB(230, 200, 150) },
+			{ Name = "1980s", Tint = Color3.fromRGB(255, 120, 200) },
+			{ Name = "Y2K", Tint = Color3.fromRGB(140, 220, 255) },
+			{ Name = "Modern", Tint = Color3.fromRGB(235, 235, 235) },
+		},
+		EraTint = 0.3,
+		-- Weights; deeper suitcases make the rare ones likelier: each non-normal weight is multiplied
+		-- by 1 + gate / DepthFactor.
+		Mutations = {
+			{ Name = "None", Weight = 85 },
+			{ Name = "Soaked", Weight = 9, Color = Color3.fromRGB(90, 150, 220) },
+			{ Name = "Delayed", Weight = 5, Color = Color3.fromRGB(255, 200, 60) },
+			{ Name = "Cancelled", Weight = 0.9, Color = Color3.fromRGB(200, 200, 200) },
+			{ Name = "Red-Eye", Weight = 0.1, Color = Color3.fromRGB(255, 50, 50) },
+		},
+		DepthFactor = 50,
+		Destinations = { "CRAIOVA", "BUCHAREST", "LONDON", "PARIS", "ROME", "BERLIN", "MADRID", "VIENNA", "ISTANBUL", "TOKYO" },
+		RareDestinations = { "ATLANTIS", "YESTERDAY", "GATE 0", "HOME", "NOWHERE", "THE MOON" },
+		RareDestinationChance = 0.03,
+		Transparency = 0.4,
 	},
 	Board = {
 		-- The departure boards show how deep the run is: the gate of the newest room reached.

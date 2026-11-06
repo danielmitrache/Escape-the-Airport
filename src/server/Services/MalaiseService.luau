@@ -11,10 +11,10 @@ local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).M
 local Services = script.Parent
 local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript) :: any
 local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) :: any
+local ShopService = require(Services:WaitForChild("ShopService") :: ModuleScript) :: any
 local ExitService = require(Services:WaitForChild("ExitService") :: ModuleScript) :: any
 
 local MalaiseService = {}
-
 
 local function getMalaise(player: Player): number
 	return (player:GetAttribute("Malaise") :: number?) or 0
@@ -56,6 +56,8 @@ local function stepPlayer(player: Player, seconds: number)
 	if isInDarkness(player, root, run) then
 		change += Config.DarkRisePerSecond
 	end
+	-- Malaise resistance (shop) slows the whole rise.
+	change *= math.max(0, 1 - ShopService.GetBonus(player, "Malaise"))
 
 	local value = getMalaise(player) + change * seconds
 	if value >= Config.Max then

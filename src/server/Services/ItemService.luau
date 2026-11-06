@@ -201,6 +201,7 @@ local function onRoomGenerated(room: Model, index: number, run)
 			and string.match(child.Name, "^Item_")
 			and child.Name ~= keycardPoint
 			and child.Name ~= masterKeyPoint
+			and child.Name ~= room:GetAttribute("SuitcasePoint")
 			and child:GetAttribute("AllowsBattery") ~= false
 		then
 			table.insert(points, child)

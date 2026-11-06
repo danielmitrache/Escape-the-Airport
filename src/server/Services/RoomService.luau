@@ -436,6 +436,11 @@ function RoomService.GenerateInitial(run: Run)
 	print(`[RoomService] run {run.id}: generated rooms 1..{getState(run).lastGenerated}`)
 end
 
+-- Studio testing only (Debug/RunTester): rooms ahead without anyone opening doors.
+function RoomService.GenerateUpTo(run: Run, index: number)
+	generateUpTo(run, index)
+end
+
 function RoomService.GetCurrentDoor(run: Run): number
 	return getState(run).currentDoor
 end

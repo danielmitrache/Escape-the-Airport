@@ -17,19 +17,25 @@ local services = {
 	load("PowerService"),
 	load("FlashlightService"),
 	load("MalaiseService"),
-	-- KeycardService before ItemService: a keycard claims its point before batteries are placed.
+	-- KeycardService, then SuitcaseService, then ItemService: keycards, then suitcases claim their
+	-- points before batteries are placed.
 	load("KeycardService"),
+	load("SuitcaseService"),
 	load("ItemService"),
 	load("CleanerService"),
 	load("WingService"),
 	load("EntityService"),
 	load("SeatService"),
 	load("HangarService"),
+	load("HatchService"),
+	load("ShopService"),
 }
 -- Deferred (M8).
 if Config.Queue.Enabled then
 	table.insert(services, load("QueueService"))
 end
+-- Studio-only test hook; it does nothing outside Studio.
+table.insert(services, require(script:WaitForChild("Debug"):WaitForChild("RunTester") :: ModuleScript) :: any)
 
 for _, service in services do
 	service.Init()

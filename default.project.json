@@ -23,6 +23,9 @@
         },
         "QueueTaken": {
           "$className": "RemoteEvent"
+        },
+        "BuyUpgrade": {
+          "$className": "RemoteEvent"
         }
       }
     },

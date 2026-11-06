@@ -1,7 +1,8 @@
 --!strict
 -- The hangar: the safe base on the same server. It is cloned from ServerStorage/Hangar at the
 -- origin. Every player gets a holding cell with their name on it for as long as they are on the
--- server; back from a run, they arrive next to it. The terminal gate starts a run.
+-- server; back from a run, they arrive next to it. The cell's sign shows who it belongs to and, while
+-- they are out, how deep they are. The terminal gate starts a run.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -29,9 +30,9 @@ local function getAliveRoot(player: Player): BasePart?
 	return root
 end
 
-local function getSignLabel(cell: Model): TextLabel?
+local function getSignLabel(cell: Model, name: string): TextLabel?
 	local sign = cell:FindFirstChild("NameSign")
-	local label = sign and sign:FindFirstChildWhichIsA("TextLabel", true)
+	local label = sign and sign:FindFirstChild(name, true)
 	return label :: TextLabel?
 end
 
@@ -40,10 +41,23 @@ local function setCellOwner(index: number, player: Player?)
 	local cell = cells[index]
 	cell:SetAttribute("OwnerUserId", if player then player.UserId else nil)
 	cell:SetAttribute("OwnerName", if player then player.DisplayName else nil)
-	local label = getSignLabel(cell)
+	local label = getSignLabel(cell, "Name")
 	if label then
 		label.Text = if player then string.upper(player.DisplayName) else "VACANT"
 	end
+end
+
+-- The second line of a cell's sign: the cell's number at home, the gate reached while out.
+local function refreshStatus(index: number)
+	local label = getSignLabel(cells[index], "Status")
+	if not label then
+		return
+	end
+	local player = owners[index]
+	local run = player and RunService.GetRun(player)
+	label.Text = if run
+		then string.format(Config.InTerminalFormat, RunService.GetGate(run))
+		else string.format(Config.HomeFormat, index)
 end
 
 local function getArrival(player: Player): CFrame?
@@ -114,6 +128,15 @@ function HangarService.Init()
 	end)
 end
 
-function HangarService.Start() end
+function HangarService.Start()
+	task.spawn(function()
+		while true do
+			for index in cells do
+				refreshStatus(index)
+			end
+			task.wait(Config.StatusInterval)
+		end
+	end)
+end
 
 return HangarService

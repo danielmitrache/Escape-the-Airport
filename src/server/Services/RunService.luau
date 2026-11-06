@@ -155,11 +155,13 @@ local function detach(player: Player, kind: EndKind)
 	if index then
 		table.remove(run.players, index)
 	end
-	if player.Parent then
-		player:SetAttribute("RunId", nil)
-	end
+	-- The callbacks first: what they write about the run (suitcases brought back) must reach the
+	-- client before the RunId change that tells it the run is over.
 	for _, callback in playerLeftCallbacks do
 		callback(run, player, kind)
+	end
+	if player.Parent then
+		player:SetAttribute("RunId", nil)
 	end
 	if #run.players == 0 then
 		destroy(run)
@@ -227,6 +229,22 @@ function RunService.End(player: Player, kind: EndKind, reason: string)
 	end)
 end
 
+-- Studio testing only (Debug/RunTester): a run with nobody in it, to check that runs do not
+-- interfere with each other. It stays until DestroyDetached.
+function RunService.CreateDetached(): Run?
+	local run = create()
+	if run then
+		RoomService.GenerateInitial(run)
+	end
+	return run
+end
+
+function RunService.DestroyDetached(run: Run)
+	if #run.players == 0 then
+		destroy(run)
+	end
+end
+
 function RunService.IsInTransition(player: Player): boolean
 	return inTransition[player] == true
 end
@@ -286,6 +304,7 @@ function RunService.Init()
 		-- Dying in a run (a reset, a fall) ends it like fainting; the new character starts in the hangar.
 		humanoid.Died:Connect(function()
 			if playerRuns[player] and not inTransition[player] then
+				print(`[RunService] {player.Name} died at gate {RunService.GetGate(playerRuns[player])} (Fainted)`)
 				player:SetAttribute("LastRunResult", "Fainted")
 				player:SetAttribute("LastRunGate", RunService.GetGate(playerRuns[player]))
 				detach(player, "Fainted")

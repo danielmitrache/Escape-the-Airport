@@ -11,6 +11,7 @@ local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Atmosphere
+local HangarConfig = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Hangar
 local RunUtil = require(Shared:WaitForChild("RunUtil") :: ModuleScript) :: any
 
 local LIGHT_TAG = "CeilingLight"
@@ -52,6 +53,11 @@ local currentDarkRoom: Bounds? = nil
 local baseBrightness: number
 local baseAmbient: Color3
 local baseOutdoorAmbient: Color3
+local baseAtmosphere = { density = 0, haze = 0 }
+local baseGrading = { saturation = 0, contrast = 0, tint = Color3.new(1, 1, 1) }
+local globalSounds: { Sound } = {}
+-- No run: the player is in the hangar.
+local inHangar = true
 local stutterRng = Random.new()
 local waveActive = false
 local warningStart: number? = nil
@@ -229,13 +235,49 @@ local function watchRoom(room: Instance)
 end
 
 -- Ambient light is global, so it only goes black during a wave or for a client whose player stands in a dark room.
+-- In the hangar it is the hangar's warm profile instead, and nothing there goes dark.
 local function applyLighting(fadeSeconds: number)
+	if inHangar then
+		TweenService:Create(Lighting, TweenInfo.new(fadeSeconds), {
+			Ambient = HangarConfig.Lighting.Ambient,
+			OutdoorAmbient = HangarConfig.Lighting.OutdoorAmbient,
+			Brightness = HangarConfig.Lighting.Brightness,
+		}):Play()
+		return
+	end
 	local black = waveActive or currentDarkRoom ~= nil
 	TweenService:Create(Lighting, TweenInfo.new(fadeSeconds), {
 		Ambient = if black then BLACK else baseAmbient,
 		OutdoorAmbient = if black then BLACK else baseOutdoorAmbient,
 		Brightness = if black then 0 else baseBrightness,
 	}):Play()
+end
+
+-- Hangar or airport: haze, colour grading and the storm's loudness follow where the player is.
+local function applyLocation()
+	local profile = HangarConfig.Lighting
+	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
+	if atmosphere then
+		atmosphere.Density = if inHangar then profile.AtmosphereDensity else baseAtmosphere.density
+		atmosphere.Haze = if inHangar then profile.AtmosphereHaze else baseAtmosphere.haze
+	end
+	local grading = Lighting:FindFirstChildOfClass("ColorCorrectionEffect")
+	if grading then
+		grading.Saturation = if inHangar then profile.Saturation else baseGrading.saturation
+		grading.Contrast = if inHangar then profile.Contrast else baseGrading.contrast
+		grading.TintColor = if inHangar then profile.TintColor else baseGrading.tint
+	end
+	for _, sound in globalSounds do
+		local volume = sound:GetAttribute("BaseVolume") :: number
+		if sound.Name == "NeonBuzz" then
+			sound.Volume = if inHangar then 0 else volume
+		elseif sound.Name == "RainBackground" then
+			sound.Volume = if inHangar then HangarConfig.RainVolume else volume
+		else
+			sound.Volume = if inHangar then HangarConfig.ThunderVolume else volume
+		end
+	end
+	applyLighting(0)
 end
 
 local function updateDarkness()
@@ -358,7 +400,9 @@ local function makeGlobalSound(name: string, soundId: string, volume: number, lo
 	sound.SoundId = soundId
 	sound.Volume = volume
 	sound.Looped = looped
+	sound:SetAttribute("BaseVolume", volume)
 	sound.Parent = SoundService
+	table.insert(globalSounds, sound)
 	return sound
 end
 
@@ -437,6 +481,14 @@ function AtmosphereController.Start()
 	baseBrightness = Lighting.Brightness
 	baseAmbient = Lighting.Ambient
 	baseOutdoorAmbient = Lighting.OutdoorAmbient
+	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
+	if atmosphere then
+		baseAtmosphere = { density = atmosphere.Density, haze = atmosphere.Haze }
+	end
+	local grading = Lighting:FindFirstChildOfClass("ColorCorrectionEffect")
+	if grading then
+		baseGrading = { saturation = grading.Saturation, contrast = grading.Contrast, tint = grading.TintColor }
+	end
 
 	-- Every run's rooms; a whole run going away is caught in updateDarkness.
 	RunUtil.WatchRunChild("Rooms", function(roomsFolder: Instance)
@@ -493,6 +545,11 @@ function AtmosphereController.Start()
 		thunders[i] = makeGlobalSound(`Thunder{i}`, soundId, Config.ThunderVolume, false)
 	end
 	task.spawn(runThunder, thunders)
+
+	RunUtil.WatchMyRun(function(run: Instance?)
+		inHangar = run == nil
+		applyLocation()
+	end)
 
 	task.spawn(function()
 		while true do

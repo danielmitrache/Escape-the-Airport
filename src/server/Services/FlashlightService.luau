@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Flashlight
 local RunService = require(script.Parent:WaitForChild("RunService") :: ModuleScript) :: any
+local ShopService = require(script.Parent:WaitForChild("ShopService") :: ModuleScript) :: any
 
 local FlashlightService = {}
 
@@ -80,7 +81,9 @@ local function drain(seconds: number)
 	for _, player in Players:GetPlayers() do
 		if player:GetAttribute("FlashlightOn") == true then
 			local battery = player:GetAttribute("FlashlightBattery") :: number
-			local remaining = math.max(battery - Config.DrainPerSecond * seconds, 0)
+			-- A bigger battery (shop) lasts longer: the same drain spread over more time.
+			local drain = Config.DrainPerSecond / (1 + ShopService.GetBonus(player, "Battery"))
+			local remaining = math.max(battery - drain * seconds, 0)
 			player:SetAttribute("FlashlightBattery", remaining)
 			if remaining == 0 then
 				setOn(player, false)

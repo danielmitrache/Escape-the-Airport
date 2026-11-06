@@ -1,0 +1,114 @@
+--!strict
+-- The MILES DESK: Miles and the upgrades bought with them. The server owns the Player's Miles and
+-- Upgrade_<Id> (level) attributes; clients only ask to buy (Remotes/BuyUpgrade) at the desk. Until
+-- ghosts make Miles (M6B) they come from a Studio-only chat command. Nothing is saved yet.
+-- Effects: FlashlightService and MalaiseService read the levels through this module; walking speed
+-- goes through the SpeedBonus attribute and Util/Movement.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunServiceRoblox = game:GetService("RunService")
+local TextChatService = game:GetService("TextChatService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Shop
+local Movement = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("Movement") :: ModuleScript) :: any
+
+local ShopService = {}
+
+local products: { [string]: any } = {}
+local lastBuy: { [Player]: number } = {}
+
+local function getLevel(player: Player, id: string): number
+	return (player:GetAttribute(`Upgrade_{id}`) :: number?) or 0
+end
+
+-- The share an upgrade adds, e.g. 0.4 for two levels of +20%.
+function ShopService.GetBonus(player: Player, id: string): number
+	local product = products[id]
+	return if product then getLevel(player, id) * product.PerLevel else 0
+end
+
+local function applyEffects(player: Player)
+	player:SetAttribute("SpeedBonus", ShopService.GetBonus(player, "Speed"))
+	Movement.Refresh(player)
+end
+
+local function isAtDesk(player: Player): boolean
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local hangar = workspace:FindFirstChild("Hangar")
+	local shop = hangar and hangar:FindFirstChild("Shop") :: Model?
+	local desk = shop and shop.PrimaryPart
+	return root ~= nil and desk ~= nil and (root.Position - desk.Position).Magnitude <= Config.MaxDistance
+end
+
+local function onBuy(player: Player, id: unknown)
+	local now = os.clock()
+	if now - (lastBuy[player] or 0) < Config.BuyCooldown then
+		return
+	end
+	lastBuy[player] = now
+	if typeof(id) ~= "string" then
+		return
+	end
+	local product = products[id]
+	if not product or player:GetAttribute("RunId") ~= nil or not isAtDesk(player) then
+		return
+	end
+	local level = getLevel(player, id)
+	local price = product.Prices[level + 1]
+	local miles = (player:GetAttribute("Miles") :: number?) or 0
+	if not price or miles < price then
+		return
+	end
+	player:SetAttribute("Miles", miles - price)
+	player:SetAttribute(`Upgrade_{id}`, level + 1)
+	applyEffects(player)
+	print(`[ShopService] {player.Name} bought {id} level {level + 1} for {price} Miles`)
+end
+
+local function setupDebugCommand()
+	if not RunServiceRoblox:IsStudio() then
+		return
+	end
+	local command = Instance.new("TextChatCommand")
+	command.Name = "MilesCommand"
+	command.PrimaryAlias = Config.DebugCommand
+	command.Triggered:Connect(function(source: TextSource, message: string)
+		local player = Players:GetPlayerByUserId(source.UserId)
+		local amount = tonumber(string.match(message, "%d+")) or 1000
+		if player then
+			player:SetAttribute("Miles", ((player:GetAttribute("Miles") :: number?) or 0) + amount)
+			print(`[ShopService] debug: {player.Name} +{amount} Miles`)
+		end
+	end)
+	command.Parent = TextChatService
+end
+
+function ShopService.Init()
+	for _, product in Config.Products do
+		products[product.Id] = product
+	end
+	local remote = (ReplicatedStorage:WaitForChild("Remotes") :: Folder):WaitForChild("BuyUpgrade") :: RemoteEvent
+	remote.OnServerEvent:Connect(onBuy)
+	local function onPlayerAdded(player: Player)
+		player:SetAttribute("Miles", 0)
+		for id in products do
+			player:SetAttribute(`Upgrade_{id}`, 0)
+		end
+		applyEffects(player)
+	end
+	Players.PlayerAdded:Connect(onPlayerAdded)
+	for _, player in Players:GetPlayers() do
+		onPlayerAdded(player)
+	end
+	Players.PlayerRemoving:Connect(function(player: Player)
+		lastBuy[player] = nil
+	end)
+	setupDebugCommand()
+end
+
+function ShopService.Start() end
+
+return ShopService
