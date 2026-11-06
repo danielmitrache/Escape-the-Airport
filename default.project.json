@@ -14,6 +14,12 @@
         "$className": "Folder",
         "ToggleFlashlight": {
           "$className": "RemoteEvent"
+        },
+        "RequestSit": {
+          "$className": "RemoteEvent"
+        },
+        "EatPizza": {
+          "$className": "RemoteEvent"
         }
       }
     },

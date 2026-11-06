@@ -201,6 +201,12 @@ local function generateNext(): boolean
 				room:SetAttribute("Template", template.Name)
 				local prompt = getPrompt(room)
 				prompt.Enabled = index == currentDoor
+				local openSound = Instance.new("Sound")
+				openSound.Name = "OpenSound"
+				openSound.SoundId = Config.DoorOpenSoundId
+				openSound.Volume = Config.DoorOpenVolume
+				openSound.RollOffMaxDistance = Config.DoorOpenRollOffMax
+				openSound.Parent = getPanel(room)
 				prompt.Triggered:Connect(function(player: Player)
 					onDoorTriggered(index, player)
 				end)
@@ -355,6 +361,10 @@ onDoorTriggered = function(index: number, player: Player)
 
 	currentDoor = index + 1
 	getPrompt(rooms[currentDoor]).Enabled = true
+	local openSound = getPanel(room):FindFirstChild("OpenSound") :: Sound?
+	if openSound then
+		openSound:Play()
+	end
 	syncRooms()
 
 	print(`[RoomService] {player.Name} opened door {index}; generated up to {lastGenerated}`)

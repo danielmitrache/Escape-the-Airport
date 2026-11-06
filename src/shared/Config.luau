@@ -22,6 +22,10 @@ local Config = {
 		OverlapMargin = 0.5,
 		-- Server-side limit, above the prompt's own range to tolerate latency.
 		DoorMaxDistance = 14,
+		-- Played at the door panel when a room's door opens: an automatic sliding door.
+		DoorOpenSoundId = "rbxassetid://4496280365",
+		DoorOpenVolume = 1,
+		DoorOpenRollOffMax = 80,
 		-- Seconds between checks of where players are (closing doors, deleting rooms).
 		SyncInterval = 1,
 	},
@@ -58,9 +62,10 @@ local Config = {
 	Malaise = {
 		Max = 100,
 		Tick = 0.5,
-		RisePerSecond = 0.5,
+		-- About 8 minutes from 0 to Max in the light, under 3 in the dark.
+		RisePerSecond = 0.2,
 		-- On top of the rise, in a dark room or a wave, unless the flashlight is on.
-		DarkRisePerSecond = 1,
+		DarkRisePerSecond = 0.4,
 		ExitRise = 10,
 		-- Fainting at Max: back to the oldest room with the usual penalty, at this value.
 		AfterFaint = 50,
@@ -77,11 +82,30 @@ local Config = {
 		SwaySpeed = 0.9,
 	},
 	Pizza = {
-		-- Per pizza prop in a room.
-		Chance = 0.3,
+		-- Per pizza prop in a room, rolled once per player: more players, more slices.
+		Chance = 0.35,
 		Relief = 30,
+		-- A slice can be eaten on the spot or taken for later, up to this many.
+		MaxCarried = 3,
+		EatCooldown = 0.5,
 		-- Spawns/Item_* points sit this far above the floor.
 		PointHeight = 1.2,
+		MaxPlayers = 4,
+		-- Several slices on one spot lie this far apart.
+		Spread = 0.9,
+	},
+	Seat = {
+		-- Sitting is a key press, not a touch: the nearest free seat within this many studs.
+		MaxDistance = 6,
+		Cooldown = 0.3,
+	},
+	MasterKey = {
+		-- Opens any STAFF ONLY door once. Each room from MinRoomIndex draws a ball; 1 to 9 is 10%.
+		MinRoomIndex = 3,
+		BagRedBalls = 1,
+		BagBlackBalls = 9,
+		-- Every wing hides one, and finding it there takes long enough to need a locker.
+		WingSearchSeconds = 3,
 	},
 	Wing = {
 		-- Rooms with a Spawns/WingDoor point draw a ball from this room on; a red one gets a wing.
@@ -107,10 +131,25 @@ local Config = {
 	},
 	Cleaner = {
 		Tick = 0.1,
-		-- Seconds after the first player enters, so there is time to hear it coming.
+		-- A visit: the warning sounds this many seconds after the first player enters (or after the
+		-- last visit ended), the Cleaner comes WarningSeconds later, roams, then leaves once it is
+		-- after nobody. Each phase has its own sound, so players know when to hide and when it is safe.
 		ArrivalDelayMin = 8,
 		ArrivalDelayMax = 15,
+		WarningSeconds = 3.5,
+		RoamSecondsMin = 20,
+		RoamSecondsMax = 30,
+		ReturnDelayMin = 20,
+		ReturnDelayMax = 35,
 		DespawnAfterEmpty = 6,
+		-- Heard by the players in the wing only, wherever they are in it.
+		WarningSoundId = "rbxassetid://9116603727",
+		WarningVolume = 2,
+		RoamSoundId = "rbxassetid://9119409849",
+		RoamVolume = 0.5,
+		RoamFadeSeconds = 1.5,
+		GoneSoundId = "rbxassetid://9114433195",
+		GoneVolume = 0.8,
 		PatrolSpeed = 7,
 		-- A player runs at 16, so it can be outrun for a while but not ignored.
 		ChaseSpeed = 14,
@@ -125,6 +164,10 @@ local Config = {
 		LockerStrayDistance = 8,
 		LockerExitDistance = 4,
 		LockerExitHeight = -1.3,
+		-- Sight is checked against the wing's geometry from this height above its floor.
+		EyeHeight = 4,
+		-- Close enough to a path point to count as on it.
+		PathReach = 1,
 	},
 	Keycard = {
 		-- Each room from MinRoomIndex draws a ball; a red one locks its main door. 3 to 7 is 30%.

@@ -9,6 +9,9 @@ local controllers = {
 	require(Controllers:WaitForChild("KeycardController") :: ModuleScript) :: any,
 	require(Controllers:WaitForChild("MalaiseController") :: ModuleScript) :: any,
 	require(Controllers:WaitForChild("FlashlightController") :: ModuleScript) :: any,
+	require(Controllers:WaitForChild("SeatController") :: ModuleScript) :: any,
+	require(Controllers:WaitForChild("PizzaController") :: ModuleScript) :: any,
+	require(Controllers:WaitForChild("CleanerController") :: ModuleScript) :: any,
 }
 
 for _, controller in controllers do

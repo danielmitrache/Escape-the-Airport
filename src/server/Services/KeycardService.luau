@@ -1,6 +1,7 @@
 --!strict
 -- STAFF ONLY doors: some rooms lock their main door and hide a keycard inside. The server decides
 -- which rooms and where, validates every pickup and door, and the client only displays the result.
+-- A rarer master key opens any locked door once; some rooms and every wing hide one.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,6 +9,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Keycard
+local MasterConfig = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).MasterKey
 local Services = script.Parent
 local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript) :: any
 local PowerService = require(Services:WaitForChild("PowerService") :: ModuleScript) :: any
@@ -23,27 +25,42 @@ type Lock = {
 	locked: boolean,
 }
 
+type Bag = {
+	rng: Random,
+	red: number,
+	black: number,
+	fullRed: number,
+	fullBlack: number,
+}
+
 local KeycardService = {}
 
 local cardPrefab: Model
+local masterPrefab: Model
 local kitPrefab: Model
 local pointRng: Random
-local bagRng: Random
-local redBalls = 0
-local blackBalls = 0
+local masterPointRng: Random
+local lockBag: Bag
+local masterBag: Bag
 local locks: { [number]: Lock } = {}
 local heldLock: { [Player]: Lock } = {}
+local heldMaster: { [Player]: boolean } = {}
 
-local function drawBall(): boolean
-	if redBalls + blackBalls == 0 then
-		redBalls = Config.BagRedBalls
-		blackBalls = Config.BagBlackBalls
+local function newBag(rng: Random, red: number, black: number): Bag
+	return { rng = rng, red = 0, black = 0, fullRed = red, fullBlack = black }
+end
+
+-- Drawing without replacement keeps the rate fair; the bag refills when empty.
+local function drawBall(bag: Bag): boolean
+	if bag.red + bag.black == 0 then
+		bag.red = bag.fullRed
+		bag.black = bag.fullBlack
 	end
-	if bagRng:NextInteger(1, redBalls + blackBalls) <= redBalls then
-		redBalls -= 1
+	if bag.rng:NextInteger(1, bag.red + bag.black) <= bag.red then
+		bag.red -= 1
 		return true
 	end
-	blackBalls -= 1
+	bag.black -= 1
 	return false
 end
 
@@ -63,6 +80,13 @@ local function getHiddenPoints(room: Model): { Attachment }
 	return points
 end
 
+-- A point sits where a battery could stand; these move a card to where it is really hidden.
+local function getHiddenCFrame(point: Attachment): CFrame
+	local drop = (point:GetAttribute("CardDrop") :: number?) or 0
+	local shift = (point:GetAttribute("CardShift") :: Vector3?) or Vector3.zero
+	return point.WorldCFrame * CFrame.new(shift.X, -drop, shift.Z)
+end
+
 local function isInReach(player: Player, part: BasePart): boolean
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -73,14 +97,46 @@ local function isInReach(player: Player, part: BasePart): boolean
 	return (root.Position - part.Position).Magnitude <= Config.MaxDistance
 end
 
+local function setupPrompt(card: Model, actionText: string, holdSeconds: number): ProximityPrompt
+	local part = card.PrimaryPart :: BasePart
+	local prompt = part:FindFirstChildOfClass("ProximityPrompt") :: ProximityPrompt
+	prompt.ActionText = actionText
+	prompt.HoldDuration = holdSeconds
+	return prompt
+end
+
+-- Where a dropped card lands: on the floor below, in the room or wing that floor belongs to.
+local function findDropSpot(root: BasePart): (CFrame?, Instance?)
+	local containers: { Instance } = {}
+	for _, name in { "Rooms", "Wings" } do
+		local folder = workspace:FindFirstChild(name)
+		if folder then
+			table.insert(containers, folder)
+		end
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = containers
+	local hit = workspace:Raycast(root.Position, Vector3.new(0, -Config.DropRayLength, 0), params)
+	if not hit then
+		return nil, nil
+	end
+	local owner: Instance? = hit.Instance
+	while owner and owner.Parent and not table.find(containers, owner.Parent) do
+		owner = owner.Parent
+	end
+	if not owner or not owner.Parent then
+		return nil, nil
+	end
+	return CFrame.new(hit.Position + Vector3.new(0, Config.DropHeight, 0)), owner
+end
+
+-- Keycards ---------------------------------------------------------------------------------------
+
 local spawnCard: (lock: Lock, cframe: CFrame, parent: Instance, actionText: string, holdSeconds: number) -> ()
 
 local function spawnHiddenCard(lock: Lock)
-	-- A point sits where a battery could stand; these move the card to where it is really hidden.
-	local drop = (lock.point:GetAttribute("CardDrop") :: number?) or 0
-	local shift = (lock.point:GetAttribute("CardShift") :: Vector3?) or Vector3.zero
-	local cframe = lock.point.WorldCFrame * CFrame.new(shift.X, -drop, shift.Z)
-	spawnCard(lock, cframe, lock.room, "Search", Config.SearchSeconds)
+	spawnCard(lock, getHiddenCFrame(lock.point), lock.room, "Search", Config.SearchSeconds)
 end
 
 local function takeCard(lock: Lock, player: Player)
@@ -102,11 +158,7 @@ end
 spawnCard = function(lock: Lock, cframe: CFrame, parent: Instance, actionText: string, holdSeconds: number)
 	local card = cardPrefab:Clone()
 	card:PivotTo(cframe)
-	local part = card.PrimaryPart :: BasePart
-	local prompt = part:FindFirstChildOfClass("ProximityPrompt") :: ProximityPrompt
-	prompt.ActionText = actionText
-	prompt.HoldDuration = holdSeconds
-	prompt.Triggered:Connect(function(player: Player)
+	setupPrompt(card, actionText, holdSeconds).Triggered:Connect(function(player: Player)
 		takeCard(lock, player)
 	end)
 	-- A dropped card can be deleted with an old room; losing it would block the run for good.
@@ -135,26 +187,81 @@ local function dropCard(player: Player, root: BasePart?)
 		return
 	end
 
-	local room = root and RoomService.GetRoomAt(root.Position)
-	if not root or not room then
+	local cframe, container = nil, nil
+	if root then
+		cframe, container = findDropSpot(root)
+	end
+	if not cframe or not container then
 		spawnHiddenCard(lock)
 		return
 	end
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Include
-	params.FilterDescendantsInstances = { room }
-	local hit = workspace:Raycast(root.Position, Vector3.new(0, -Config.DropRayLength, 0), params)
-	local floor = if hit then hit.Position else root.Position
-	spawnCard(lock, CFrame.new(floor + Vector3.new(0, Config.DropHeight, 0)), room, "Pick up", 0)
+	spawnCard(lock, cframe, container, "Pick up", 0)
 	print(`[KeycardService] {player.Name} dropped the keycard of room {lock.index}`)
+end
+
+-- Master keys ------------------------------------------------------------------------------------
+
+local function takeMasterKey(key: Model, player: Player)
+	-- One per player: the rest stay for the others.
+	if heldMaster[player] or not key.Parent then
+		return
+	end
+	local part = key.PrimaryPart
+	if not part or not isInReach(player, part) then
+		return
+	end
+	key:Destroy()
+	heldMaster[player] = true
+	player:SetAttribute("HasMasterKey", true)
+	print(`[KeycardService] {player.Name} took a master key`)
+end
+
+local function spawnMasterKey(cframe: CFrame, parent: Instance, actionText: string, holdSeconds: number)
+	local key = masterPrefab:Clone()
+	key:PivotTo(cframe)
+	setupPrompt(key, actionText, holdSeconds).Triggered:Connect(function(player: Player)
+		takeMasterKey(key, player)
+	end)
+	key.Parent = parent
+end
+
+-- A master key is a bonus, not a way forward: one lost with its room is simply gone.
+local function dropMasterKey(player: Player, root: BasePart?)
+	if not heldMaster[player] then
+		return
+	end
+	heldMaster[player] = nil
+	player:SetAttribute("HasMasterKey", false)
+	if not root then
+		return
+	end
+	local cframe, container = findDropSpot(root)
+	if cframe and container then
+		spawnMasterKey(cframe, container, "Pick up", 0)
+		print(`[KeycardService] {player.Name} dropped a master key`)
+	end
+end
+
+-- Every wing hides one, and searching for it takes a while.
+function KeycardService.PlaceWingMasterKey(wing: Model)
+	local point = (wing:FindFirstChild("Spawns") :: Folder):FindFirstChild("MasterKey") :: Attachment
+	spawnMasterKey(getHiddenCFrame(point), wing, "Search", MasterConfig.WingSearchSeconds)
+end
+
+-- Players and rooms ------------------------------------------------------------------------------
+
+local function dropEverything(player: Player, root: BasePart?)
+	dropCard(player, root)
+	dropMasterKey(player, root)
 end
 
 local function watchPlayer(player: Player)
 	player:SetAttribute("HasKeycard", false)
+	player:SetAttribute("HasMasterKey", false)
 	local function watchCharacter(character: Model)
 		local humanoid = character:WaitForChild("Humanoid") :: Humanoid
 		humanoid.Died:Connect(function()
-			dropCard(player, character:FindFirstChild("HumanoidRootPart") :: BasePart?)
+			dropEverything(player, character:FindFirstChild("HumanoidRootPart") :: BasePart?)
 		end)
 	end
 	player.CharacterAdded:Connect(watchCharacter)
@@ -186,51 +293,97 @@ local function lockRoom(room: Model, index: number)
 	spawnHiddenCard(lock)
 end
 
--- Every room draws, in order, so a seed always gives the same sequence.
+-- On a hidden point the room's keycard does not use; a room without one free gets none.
+local function hideMasterKey(room: Model)
+	local free: { Attachment } = {}
+	for _, point in getHiddenPoints(room) do
+		if point.Name ~= room:GetAttribute("KeycardPoint") then
+			table.insert(free, point)
+		end
+	end
+	if #free == 0 then
+		return
+	end
+	local point = free[masterPointRng:NextInteger(1, #free)]
+	room:SetAttribute("MasterKeyPoint", point.Name)
+	spawnMasterKey(getHiddenCFrame(point), room, "Search", Config.SearchSeconds)
+end
+
+-- Every room draws from both bags, in order, so a seed always gives the same sequence.
 local function onRoomGenerated(room: Model, index: number)
-	if index < Config.MinRoomIndex or not drawBall() then
-		return
+	if index >= Config.MinRoomIndex and drawBall(lockBag) then
+		if index >= Config.MinDarkLockedRoom or not PowerService.WillLoseLights(index) then
+			lockRoom(room, index)
+		end
 	end
-	if index < Config.MinDarkLockedRoom and PowerService.WillLoseLights(index) then
-		return
+	if index >= MasterConfig.MinRoomIndex and drawBall(masterBag) then
+		hideMasterKey(room)
 	end
-	lockRoom(room, index)
 end
 
 local function canOpenDoor(index: number, player: Player): boolean
 	local lock = locks[index]
-	return not lock or not lock.locked or heldLock[player] == lock
+	return not lock or not lock.locked or heldLock[player] == lock or heldMaster[player] == true
 end
 
 local function onDoorOpened(index: number, player: Player)
 	local lock = locks[index]
-	if not lock then
+	if not lock or not lock.locked then
 		return
 	end
 	lock.locked = false
 	lock.room:SetAttribute("Locked", false)
 	local led = lock.kit:FindFirstChild("LED") :: BasePart
 	led.Color = LED_OPEN
-	if heldLock[player] == lock then
-		heldLock[player] = nil
-		player:SetAttribute("HasKeycard", false)
+
+	-- The room's own keycard goes first; the master key only when it was the one that opened the door.
+	local how = "the keycard"
+	if heldLock[player] ~= lock and heldMaster[player] then
+		heldMaster[player] = nil
+		player:SetAttribute("HasMasterKey", false)
+		how = "a master key"
 	end
-	print(`[KeycardService] {player.Name} used the keycard on door {index}`)
+	-- The room's keycard is no longer needed, wherever it is.
+	local card = lock.card
+	if card then
+		lock.card = nil
+		card:Destroy()
+	end
+	for holder, held in heldLock do
+		if held == lock then
+			heldLock[holder] = nil
+			holder:SetAttribute("HasKeycard", false)
+		end
+	end
+	print(`[KeycardService] {player.Name} used {how} on door {index}`)
 end
 
 function KeycardService.Init()
-	cardPrefab = (ServerStorage:WaitForChild("Items") :: Folder):WaitForChild("Keycard") :: Model
+	local items = ServerStorage:WaitForChild("Items") :: Folder
+	cardPrefab = items:WaitForChild("Keycard") :: Model
+	masterPrefab = items:WaitForChild("MasterKey") :: Model
 	kitPrefab = ServerStorage:WaitForChild("LockedDoorKit") :: Model
 	assert(cardPrefab.PrimaryPart, "Items/Keycard: missing PrimaryPart")
+	assert(masterPrefab.PrimaryPart, "Items/MasterKey: missing PrimaryPart")
+	assert(
+		(masterPrefab.PrimaryPart :: BasePart):FindFirstChildOfClass("ProximityPrompt"),
+		"Items/MasterKey: PrimaryPart has no ProximityPrompt"
+	)
 	assert(kitPrefab.PrimaryPart and kitPrefab:FindFirstChild("LED"), "LockedDoorKit: needs a PrimaryPart and an LED")
 	for _, template in (ServerStorage:WaitForChild("Rooms") :: Folder):GetChildren() do
 		assert(#getHiddenPoints(template :: Model) > 0, `{template.Name}: needs a Hidden Item_* point for the keycard`)
 	end
+	for _, wing in (ServerStorage:WaitForChild("Wings") :: Folder):GetChildren() do
+		local point = (wing:FindFirstChild("Spawns") :: Folder):FindFirstChild("MasterKey")
+		assert(point and point:IsA("Attachment"), `{wing.Name}: needs a Spawns/MasterKey attachment`)
+	end
 
-	-- Own streams: locks and cards must not change which rooms a seed generates.
+	-- Own streams: locks and keys must not change which rooms a seed generates.
 	local seed = RoomService.GetSeed()
-	bagRng = Random.new(seed + 8)
+	lockBag = newBag(Random.new(seed + 8), Config.BagRedBalls, Config.BagBlackBalls)
 	pointRng = Random.new(seed + 9)
+	masterBag = newBag(Random.new(seed + 14), MasterConfig.BagRedBalls, MasterConfig.BagBlackBalls)
+	masterPointRng = Random.new(seed + 15)
 	RoomService.OnRoomGenerated(onRoomGenerated)
 	RoomService.SetDoorGuard(canOpenDoor)
 	RoomService.OnDoorOpened(onDoorOpened)
@@ -238,7 +391,7 @@ function KeycardService.Init()
 	Players.PlayerAdded:Connect(watchPlayer)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		local character = player.Character
-		dropCard(player, character and character:FindFirstChild("HumanoidRootPart") :: BasePart?)
+		dropEverything(player, character and character:FindFirstChild("HumanoidRootPart") :: BasePart?)
 	end)
 	for _, player in Players:GetPlayers() do
 		watchPlayer(player)

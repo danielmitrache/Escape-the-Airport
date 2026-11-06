@@ -14,6 +14,7 @@ local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript
 local BoardService = require(Services:WaitForChild("BoardService") :: ModuleScript) :: any
 local ItemService = require(Services:WaitForChild("ItemService") :: ModuleScript) :: any
 local CleanerService = require(Services:WaitForChild("CleanerService") :: ModuleScript) :: any
+local KeycardService = require(Services:WaitForChild("KeycardService") :: ModuleScript) :: any
 local Teleport = require(Services.Parent:WaitForChild("Util"):WaitForChild("Teleport") :: ModuleScript) :: any
 
 local WingService = {}
@@ -94,6 +95,7 @@ local function buildWing(room: Model, index: number, point: Attachment)
 	drip:Play()
 
 	ItemService.PlaceWingItems(wing)
+	KeycardService.PlaceWingMasterKey(wing)
 	CleanerService.SetupWing(wing, index)
 
 	local arrival = (wing:GetPivot() * CFrame.new(0, Config.ArrivalHeight, 0))

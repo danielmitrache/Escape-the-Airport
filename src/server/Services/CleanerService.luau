@@ -1,7 +1,13 @@
 --!strict
 -- The Cleaner and the lockers in the dark wings. It patrols a wing while someone is inside, chases
 -- what it sees or the flashlight it is drawn to, and ignores anyone hidden. All of it runs here;
--- clients just see the model move and hear its cart.
+-- clients just see the model move and hear its cart, and play each phase's sound.
+--
+-- It comes in visits: a warning sound, a few seconds to hide, then it roams for a while and leaves,
+-- and later it may come back. The wing's CleanerPhase attribute tells clients which phase it is.
+--
+-- It moves in straight lines. Where the wing's geometry blocks the way to its target, it follows the
+-- wing's Path_* points instead, which are laid out so each one can see the next.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17,13 +23,18 @@ local FlashlightService = require(Services:WaitForChild("FlashlightService") :: 
 
 type WingState = {
 	wing: Model,
+	sightParams: RaycastParams,
 	path: { Vector3 },
 	pathIndex: number,
 	pathStep: number,
+	-- False after a straight chase: it first walks back to a path point it can see.
+	onPath: boolean,
 	cleaner: Model?,
 	position: Vector3,
 	target: Player?,
-	spawnAt: number?,
+	-- Waiting (nothing yet), Warning (heard, not here), Roaming (here), Gone (left, may come back).
+	phase: string?,
+	phaseEndsAt: number?,
 	emptySince: number?,
 	pausedUntil: number,
 }
@@ -39,6 +50,7 @@ local prefab: Model
 local rng: Random
 local wings: { [number]: WingState } = {}
 local hiding: { [Player]: Hiding } = {}
+local lockerExits: { [BasePart]: CFrame } = {}
 
 local function flat(vector: Vector3): Vector3
 	return Vector3.new(vector.X, 0, vector.Z)
@@ -54,6 +66,32 @@ local function getAliveRoot(player: Player): BasePart?
 	return root
 end
 
+-- Positions on the path and the Cleaner's own are at floor level; sight starts at eye height.
+local function canSee(state: WingState, from: Vector3, to: Vector3): boolean
+	local eye = from + Vector3.new(0, Config.EyeHeight, 0)
+	return workspace:Raycast(eye, to - eye, state.sightParams) == nil
+end
+
+local function eyeLevel(position: Vector3): Vector3
+	return position + Vector3.new(0, Config.EyeHeight, 0)
+end
+
+local function nearestPathIndex(state: WingState, position: Vector3, mustSee: boolean): number
+	local best = 1
+	local bestDistance = math.huge
+	for i, point in state.path do
+		local distance = (flat(point) - flat(position)).Magnitude
+		if distance < bestDistance and (not mustSee or canSee(state, position, eyeLevel(point))) then
+			best = i
+			bestDistance = distance
+		end
+	end
+	if mustSee and bestDistance == math.huge then
+		return nearestPathIndex(state, position, false)
+	end
+	return best
+end
+
 local function leaveLocker(player: Player, placeOutside: boolean)
 	local spot = hiding[player]
 	if not spot then
@@ -65,13 +103,9 @@ local function leaveLocker(player: Player, placeOutside: boolean)
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root then
 		root.Anchored = false
-		if placeOutside then
-			-- Lockers stand against the side walls, so out means towards the middle of the wing.
-			local wall = spot.locker.Position
-			local wingModel = spot.locker:FindFirstAncestorOfClass("Model") :: Model
-			local sideways = if wall.X > wingModel:GetPivot().Position.X then -1 else 1
-			local character = player.Character :: Model
-			character:PivotTo(CFrame.new(wall + Vector3.new(sideways * Config.LockerExitDistance, Config.LockerExitHeight, 0)))
+		local exit = lockerExits[spot.locker]
+		if placeOutside and exit then
+			(player.Character :: Model):PivotTo(exit)
 		end
 	end
 end
@@ -133,8 +167,14 @@ local function despawn(state: WingState)
 		state.cleaner = nil
 	end
 	state.target = nil
-	state.spawnAt = nil
 	state.emptySince = nil
+end
+
+-- The wing's CleanerPhase attribute lets clients play each phase's sound.
+local function setPhase(state: WingState, phase: string?, seconds: number?)
+	state.phase = phase
+	state.phaseEndsAt = if seconds then os.clock() + seconds else nil
+	state.wing:SetAttribute("CleanerPhase", phase)
 end
 
 local function spawnCleaner(state: WingState)
@@ -142,6 +182,7 @@ local function spawnCleaner(state: WingState)
 	state.position = state.path[1]
 	state.pathIndex = 2
 	state.pathStep = 1
+	state.onPath = true
 	state.target = nil
 	cleaner:PivotTo(CFrame.new(state.position))
 	cleaner.Parent = state.wing
@@ -153,7 +194,8 @@ local function spawnCleaner(state: WingState)
 	print(`[CleanerService] The Cleaner entered {state.wing.Name}`)
 end
 
--- A lit flashlight draws it from far away; otherwise it needs you close by. Hidden players are safe.
+-- A lit flashlight draws it from far away, around corners too; otherwise it has to see you close by.
+-- Once after someone, it keeps after them a little further, even out of sight. Hidden players are safe.
 local function findTarget(state: WingState, inWing: { Player }): Player?
 	local best: Player? = nil
 	local bestDistance = math.huge
@@ -161,19 +203,50 @@ local function findTarget(state: WingState, inWing: { Player }): Player?
 		if player:GetAttribute("Hidden") ~= true then
 			local root = getAliveRoot(player) :: BasePart
 			local distance = (flat(root.Position) - flat(state.position)).Magnitude
-			local range = Config.SightRange
-			if player:GetAttribute("FlashlightOn") == true then
-				range = Config.FlashlightRange
-			elseif player == state.target then
-				range = Config.LoseRange
+			local noticed = false
+			if player:GetAttribute("FlashlightOn") == true and distance <= Config.FlashlightRange then
+				noticed = true
+			elseif player == state.target and distance <= Config.LoseRange then
+				noticed = true
+			elseif distance <= Config.SightRange then
+				noticed = canSee(state, state.position, root.Position)
 			end
-			if distance <= range and distance < bestDistance then
+			if noticed and distance < bestDistance then
 				best = player
 				bestDistance = distance
 			end
 		end
 	end
 	return best
+end
+
+-- Back and forth along the path.
+local function nextPatrolPoint(state: WingState): Vector3
+	local destination = state.path[state.pathIndex]
+	if (flat(destination) - flat(state.position)).Magnitude < Config.PathReach then
+		local nextIndex = state.pathIndex + state.pathStep
+		if nextIndex < 1 or nextIndex > #state.path then
+			state.pathStep = -state.pathStep
+			nextIndex = state.pathIndex + state.pathStep
+		end
+		state.pathIndex = nextIndex
+		destination = state.path[nextIndex]
+	end
+	return destination
+end
+
+-- Along the path, one point at a time, towards the point nearest the target.
+local function nextChasePoint(state: WingState, targetPosition: Vector3): Vector3
+	local destination = state.path[state.pathIndex]
+	if (flat(destination) - flat(state.position)).Magnitude < Config.PathReach then
+		local goal = nearestPathIndex(state, targetPosition, false)
+		if goal ~= state.pathIndex then
+			state.pathStep = if goal > state.pathIndex then 1 else -1
+			state.pathIndex += state.pathStep
+			destination = state.path[state.pathIndex]
+		end
+	end
+	return destination
 end
 
 local function stepCleaner(state: WingState, inWing: { Player }, seconds: number)
@@ -183,37 +256,41 @@ local function stepCleaner(state: WingState, inWing: { Player }, seconds: number
 	end
 	state.target = findTarget(state, inWing)
 
+	local target = state.target
+	local targetRoot = target and getAliveRoot(target)
 	local destination: Vector3
 	local speed: number
-	if state.target then
-		destination = flat((getAliveRoot(state.target) :: BasePart).Position)
+	if targetRoot and canSee(state, state.position, targetRoot.Position) then
+		destination = flat(targetRoot.Position)
 		speed = Config.ChaseSpeed
+		state.onPath = false
 	else
-		destination = state.path[state.pathIndex]
-		speed = Config.PatrolSpeed
-		if (flat(destination) - flat(state.position)).Magnitude < 1 then
-			local nextIndex = state.pathIndex + state.pathStep
-			if nextIndex < 1 or nextIndex > #state.path then
-				state.pathStep = -state.pathStep
-				nextIndex = state.pathIndex + state.pathStep
-			end
-			state.pathIndex = nextIndex
-			destination = state.path[nextIndex]
+		if not state.onPath then
+			state.pathIndex = nearestPathIndex(state, state.position, true)
+			state.onPath = true
+		end
+		if targetRoot then
+			destination = nextChasePoint(state, targetRoot.Position)
+			speed = Config.ChaseSpeed
+		else
+			destination = nextPatrolPoint(state)
+			speed = Config.PatrolSpeed
 		end
 	end
 
 	local floorY = state.position.Y
 	local offset = flat(destination) - flat(state.position)
 	local distance = offset.Magnitude
-	local direction = if distance > 0.01 then offset.Unit else Vector3.new(0, 0, -1)
-	local moved = flat(state.position) + direction * math.min(speed * seconds, distance)
+	local direction = if distance > 0.01 then offset.Unit else (cleaner:GetPivot().LookVector * Vector3.new(1, 0, 1))
+	if direction.Magnitude < 0.01 then
+		direction = Vector3.new(0, 0, -1)
+	end
+	local moved = flat(state.position) + direction.Unit * math.min(speed * seconds, distance)
 	state.position = Vector3.new(moved.X, floorY, moved.Z)
-	cleaner:PivotTo(CFrame.lookAt(state.position, state.position + direction))
+	cleaner:PivotTo(CFrame.lookAt(state.position, state.position + direction.Unit))
 
-	local target = state.target
-	if target then
-		local root = getAliveRoot(target) :: BasePart
-		if (flat(root.Position) - flat(state.position)).Magnitude <= Config.CatchRange then
+	if target and targetRoot then
+		if (flat(targetRoot.Position) - flat(state.position)).Magnitude <= Config.CatchRange then
 			state.target = nil
 			state.pausedUntil = os.clock() + Config.PauseAfterCatch
 			task.spawn(ExitService.SendBack, target, "was caught by The Cleaner")
@@ -228,21 +305,47 @@ local function step(seconds: number)
 		local inWing = playersIn(index)
 		if #inWing > 0 then
 			state.emptySince = nil
-			if state.cleaner then
+			local phase = state.phase
+			if phase == nil then
+				setPhase(state, "Waiting", rng:NextNumber(Config.ArrivalDelayMin, Config.ArrivalDelayMax))
+			elseif phase == "Roaming" then
 				stepCleaner(state, inWing, seconds)
-			elseif not state.spawnAt then
-				state.spawnAt = now + rng:NextNumber(Config.ArrivalDelayMin, Config.ArrivalDelayMax)
-			elseif now >= state.spawnAt then
-				state.spawnAt = nil
-				spawnCleaner(state)
+				-- It leaves only once it is after nobody, never in the middle of a chase.
+				if now >= (state.phaseEndsAt :: number) and state.target == nil and now >= state.pausedUntil then
+					despawn(state)
+					setPhase(state, "Gone", rng:NextNumber(Config.ReturnDelayMin, Config.ReturnDelayMax))
+					print(`[CleanerService] The Cleaner left {state.wing.Name}`)
+				end
+			elseif now >= (state.phaseEndsAt :: number) then
+				if phase == "Warning" then
+					spawnCleaner(state)
+					setPhase(state, "Roaming", rng:NextNumber(Config.RoamSecondsMin, Config.RoamSecondsMax))
+				else
+					setPhase(state, "Warning", Config.WarningSeconds)
+				end
 			end
-		elseif state.cleaner or state.spawnAt then
+		elseif state.phase ~= nil then
 			state.emptySince = state.emptySince or now
 			if now - (state.emptySince :: number) >= Config.DespawnAfterEmpty then
 				despawn(state)
+				setPhase(state, nil, nil)
 			end
 		end
 	end
+end
+
+-- Out of a locker means towards the open floor: the side facing the nearest path point.
+local function computeLockerExit(locker: BasePart, path: { Vector3 }): CFrame
+	local nearest = path[1]
+	for _, point in path do
+		if (flat(point) - flat(locker.Position)).Magnitude < (flat(nearest) - flat(locker.Position)).Magnitude then
+			nearest = point
+		end
+	end
+	local toward = flat(nearest) - flat(locker.Position)
+	local direction = if toward.Magnitude > 0.01 then toward.Unit else Vector3.new(0, 0, -1)
+	local position = locker.Position + direction * Config.LockerExitDistance + Vector3.new(0, Config.LockerExitHeight, 0)
+	return CFrame.lookAt(position, position + direction)
 end
 
 function CleanerService.SetupWing(wing: Model, index: number)
@@ -257,21 +360,33 @@ function CleanerService.SetupWing(wing: Model, index: number)
 	end
 	assert(#path >= 2, `{wing.Name}: needs Path_1, Path_2... points`)
 
+	-- Walls, racks and crates block its sight; players, items and lockers do not.
+	local sightParams = RaycastParams.new()
+	sightParams.FilterType = Enum.RaycastFilterType.Include
+	sightParams.FilterDescendantsInstances = { wing:FindFirstChild("Geometry") :: Folder }
+
 	wings[index] = {
 		wing = wing,
+		sightParams = sightParams,
 		path = path,
 		pathIndex = 2,
 		pathStep = 1,
+		onPath = true,
 		cleaner = nil,
 		position = path[1],
 		target = nil,
-		spawnAt = nil,
+		phase = nil,
+		phaseEndsAt = nil,
 		emptySince = nil,
 		pausedUntil = 0,
 	}
 
 	for _, locker in (wing:FindFirstChild("HidingSpots") :: Folder):GetChildren() do
 		local part = locker :: BasePart
+		lockerExits[part] = computeLockerExit(part, path)
+		part.Destroying:Connect(function()
+			lockerExits[part] = nil
+		end)
 		local prompt = part:FindFirstChildOfClass("ProximityPrompt") :: ProximityPrompt
 		prompt.Triggered:Connect(function(player: Player)
 			onLockerTriggered(player, part, prompt)
