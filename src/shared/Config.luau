@@ -85,9 +85,10 @@ local Config = {
 	},
 	Wing = {
 		-- Rooms with a Spawns/WingDoor point draw a ball from this room on; a red one gets a wing.
+		-- Those rooms are about 44% of all rooms, so 2 red to 7 black is about 10% of all rooms.
 		MinRoomIndex = 5,
-		BagRedBalls = 1,
-		BagBlackBalls = 2,
+		BagRedBalls = 2,
+		BagBlackBalls = 7,
 		-- Wings stand far from the route, in a row.
 		OriginX = 6000,
 		OriginY = 0,
@@ -211,6 +212,9 @@ local Config = {
 		FlickerStepMax = 0.14,
 		FlickerBurstMin = 2,
 		FlickerBurstMax = 6,
+		-- The lamp over a wing's door flickers more often than the ceiling.
+		WingLampRestMin = 0.4,
+		WingLampRestMax = 2.5,
 
 		RainSoundId = "rbxassetid://9112853972",
 		RainBackgroundVolume = 0.25,

@@ -105,6 +105,8 @@ local function buildWing(room: Model, index: number, point: Attachment)
 	local panel = door.PrimaryPart :: BasePart
 	local enterPrompt = panel:FindFirstChildOfClass("ProximityPrompt") :: ProximityPrompt
 	door.Parent = room
+	local buzz = (door:FindFirstChild("Lamp") :: BasePart):FindFirstChild("Buzz") :: Sound
+	buzz:Play()
 
 	enterPrompt.Triggered:Connect(function(player: Player)
 		if inTransition[player] or BoardService.IsRunEnded() or not isInReach(player, panel) then

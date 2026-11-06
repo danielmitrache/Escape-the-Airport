@@ -14,13 +14,14 @@ local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).A
 
 local LIGHT_TAG = "CeilingLight"
 local WINDOW_TAG = "RainWindow"
+local WING_LAMP_TAG = "WingLamp"
 local LIGHT_WAIT_SECONDS = 5
 local BLACK = Color3.new(0, 0, 0)
 local DEAD_COLOR = Color3.fromRGB(70, 74, 74)
 
 type Panel = {
 	panel: BasePart,
-	light: SurfaceLight,
+	light: Light,
 	material: Enum.Material,
 	color: Color3,
 	lit: boolean,
@@ -33,6 +34,8 @@ type Bounds = { center: CFrame, half: Vector3 }
 type Flicker = {
 	panel: Panel,
 	rng: Random,
+	restMin: number,
+	restMax: number,
 	nextChange: number,
 	stepsLeft: number,
 }
@@ -127,10 +130,36 @@ local function registerPanel(part: BasePart)
 		flickers[part] = {
 			panel = panel,
 			rng = rng,
+			restMin = Config.FlickerRestMin,
+			restMax = Config.FlickerRestMax,
 			nextChange = os.clock() + rng:NextNumber(0, Config.FlickerRestMax),
 			stepsLeft = 0,
 		}
 	end
+end
+
+-- The lamp over a wing's door always flickers, to draw the eye. It isn't a ceiling panel,
+-- so power cuts and the announcement's warning leave it alone.
+local function registerWingLamp(part: BasePart)
+	local light = part:WaitForChild("Light", LIGHT_WAIT_SECONDS) :: Light?
+	if not light or not part:IsDescendantOf(workspace) then
+		return
+	end
+	flickers[part] = {
+		panel = {
+			panel = part,
+			light = light,
+			material = part.Material,
+			color = part.Color,
+			lit = true,
+			suppressed = false,
+		},
+		rng = randomFromPosition(part.Position),
+		restMin = Config.WingLampRestMin,
+		restMax = Config.WingLampRestMax,
+		nextChange = os.clock() + Config.WingLampRestMin,
+		stepsLeft = 0,
+	}
 end
 
 local function markDark(room: Instance)
@@ -279,7 +308,7 @@ local function stepFlicker(flicker: Flicker, now: number)
 	flicker.stepsLeft -= 1
 	setPanelLit(flicker.panel, flicker.stepsLeft % 2 == 0)
 	if flicker.stepsLeft == 0 then
-		flicker.nextChange = now + rng:NextNumber(Config.FlickerRestMin, Config.FlickerRestMax)
+		flicker.nextChange = now + rng:NextNumber(flicker.restMin, flicker.restMax)
 	else
 		flicker.nextChange = now + rng:NextNumber(Config.FlickerStepMin, Config.FlickerStepMax)
 	end
@@ -443,6 +472,9 @@ function AtmosphereController.Start()
 	end)
 	watchTag(WINDOW_TAG, registerWindow, function(window: BasePart)
 		windows[window] = nil
+	end)
+	watchTag(WING_LAMP_TAG, registerWingLamp, function(lamp: BasePart)
+		flickers[lamp] = nil
 	end)
 
 	makeGlobalSound("RainBackground", Config.RainSoundId, Config.RainBackgroundVolume, true):Play()
