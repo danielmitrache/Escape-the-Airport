@@ -138,6 +138,67 @@ local function spawnProps(state: RoomState, room: Model)
 	folder.Parent = room
 end
 
+-- Whether furniture stands over this patch of floor (the room must already be in the workspace).
+local function isFloorClear(room: Model, area: CFrame, size: Vector3): boolean
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { room }
+	local box = area * CFrame.new(0, 1.6, 0)
+	for _, part in workspace:GetPartBoundsInBox(box, Vector3.new(size.X, 3, size.Z), params) do
+		if part.CanCollide and part.Transparency < 0.9 then
+			return false
+		end
+	end
+	return true
+end
+
+-- Some rooms get worn rugs on the floor, where no furniture stands. Their own random stream (seed
+-- and room index), so a seed still generates the same rooms as before. Flat and non-colliding.
+local function spawnRugs(run: Run, room: Model, index: number)
+	local floor = room:FindFirstChild("Floor", true)
+	local template = tostring(room:GetAttribute("Template"))
+	if run.tutorial or not floor or not floor:IsA("BasePart") or string.match(template, "^Restrooms") then
+		return
+	end
+	local rng = Random.new(run.seed * 31 + index)
+	if rng:NextNumber() > Config.RugChance then
+		return
+	end
+	local top = floor.CFrame * CFrame.new(0, floor.Size.Y / 2, 0)
+	for _ = 1, rng:NextInteger(1, Config.RugMaxPerRoom) do
+		local rug = Instance.new("Part")
+		rug.Name = "Rug"
+		rug.Anchored = true
+		rug.CanCollide = false
+		rug.CanQuery = false
+		rug.CanTouch = false
+		rug.CastShadow = false
+		rug.Material = Enum.Material.Carpet
+		rug.MaterialVariant = Config.RugVariant
+		local shade = rng:NextNumber(0.62, 0.95)
+		rug.Color = Color3.new(shade, shade * rng:NextNumber(0.9, 1), shade * rng:NextNumber(0.85, 1))
+		local size = Vector3.new(rng:NextNumber(6, 14), 0.06, rng:NextNumber(5, 11))
+		rug.Size = size
+		-- Inside the middle of the floor, so it never runs under a wall.
+		local reachX = math.max(0, floor.Size.X / 2 - size.Magnitude / 2 - 2)
+		local reachZ = math.max(0, floor.Size.Z / 2 - size.Magnitude / 2 - 2)
+		for _ = 1, 8 do
+			local yaw = math.rad(rng:NextInteger(0, 3) * 90 + rng:NextNumber(-8, 8))
+			local area = top
+				* CFrame.new(rng:NextNumber(-reachX, reachX), 0.035, rng:NextNumber(-reachZ, reachZ))
+				* CFrame.Angles(0, yaw, 0)
+			if isFloorClear(room, area, size) then
+				rug.CFrame = area
+				rug.Parent = room
+				break
+			end
+		end
+		if not rug.Parent then
+			rug:Destroy()
+		end
+	end
+end
+
 -- The view through the windows: tiles appear around the path, outside the room models.
 local function ensureTarmac(run: Run, position: Vector3)
 	local state = getState(run)
@@ -273,6 +334,7 @@ local function generateNext(run: Run): boolean
 					callback(room, index, run)
 				end
 				room.Parent = run.rooms
+				spawnRugs(run, room, index)
 				ensureTarmac(run, target.Position)
 
 				state.rooms[index] = room

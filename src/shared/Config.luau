@@ -11,6 +11,10 @@ local Config = {
 		RepeatWindow = 3,
 		-- Chance that a Spawns/Prop_* point gets a prop.
 		PropChance = 0.6,
+		-- Share of rooms (not restrooms) with worn rugs on the floor, and how many at most.
+		RugChance = 0.4,
+		RugMaxPerRoom = 2,
+		RugVariant = "PH_Carpet",
 		TarmacTileSize = 512,
 		-- Top of the tarmac, relative to the run's origin; sits under room floors.
 		TarmacTopY = -1,
@@ -89,8 +93,9 @@ local Config = {
 			{ MinGate = 51, Weights = { 12, 25, 32, 21, 8, 1.9, 0.1 } },
 			{ MinGate = 81, Weights = { 5, 18, 32, 27, 13, 4.5, 0.5 } },
 		},
-		-- Share of rooms with a suitcase, from this room on. Every dark wing has one.
-		RoomChance = 0.2,
+		-- One suitcase in every RoomsPerSuitcase rooms from MinRoomIndex on, in a random room of each
+		-- stretch. Every dark wing has one besides.
+		RoomsPerSuitcase = 3,
 		MinRoomIndex = 2,
 		MaxCarried = 3,
 		-- Each carried suitcase takes this much off the walk speed.

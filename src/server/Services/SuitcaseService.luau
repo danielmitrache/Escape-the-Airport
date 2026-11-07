@@ -196,41 +196,79 @@ local function byName(a: Instance, b: Instance): boolean
 	return a.Name < b.Name
 end
 
--- In plain sight: an Item_* point that is not hidden, nor taken by a keycard or a master key.
+-- A Prop_* point on the floor that no prop took (props are placed before this runs).
+local function isFreeFloorPoint(room: Model, point: Attachment): boolean
+	local props = room:FindFirstChild("Props")
+	for _, prop in (if props then props:GetChildren() else {}) do
+		if prop:IsA("Model") and (prop:GetPivot().Position - point.WorldPosition).Magnitude < 1 then
+			return false
+		end
+	end
+	return true
+end
+
+-- In plain sight: an Item_* point that is not hidden, nor taken by a keycard or a master key. When a
+-- room has none left, a free floor spot where a prop could have stood. Returns whether one was placed.
 -- The rarity is rolled by depth unless one is given.
-local function placeInRoom(room: Model, index: number, run, rarity: string?)
+local function placeInRoom(room: Model, index: number, run, rarity: string?): boolean
 	local state = run.data.Suitcases
 	local points: { Attachment } = {}
+	local floorPoints: { Attachment } = {}
 	local children = (room:FindFirstChild("Spawns") :: Folder):GetChildren()
 	table.sort(children, byName)
 	for _, child in children do
+		if not child:IsA("Attachment") then
+			continue
+		end
 		if
-			child:IsA("Attachment")
-			and string.match(child.Name, "^Item_")
+			string.match(child.Name, "^Item_")
 			and child:GetAttribute("Hidden") ~= true
 			and child:GetAttribute("AllowsBattery") ~= false
 			and child.Name ~= room:GetAttribute("KeycardPoint")
 			and child.Name ~= room:GetAttribute("MasterKeyPoint")
 		then
 			table.insert(points, child)
+		elseif string.match(child.Name, "^Prop_") and isFreeFloorPoint(room, child) then
+			table.insert(floorPoints, child)
 		end
 	end
-	if #points == 0 then
-		return
+	local spot: CFrame
+	if #points > 0 then
+		local point = points[state.pointRng:NextInteger(1, #points)]
+		room:SetAttribute("SuitcasePoint", point.Name)
+		-- Item points sit above the surface they belong to.
+		spot = point.WorldCFrame * CFrame.new(0, -PizzaConfig.PointHeight, 0)
+	elseif #floorPoints > 0 then
+		local point = floorPoints[state.pointRng:NextInteger(1, #floorPoints)]
+		room:SetAttribute("SuitcasePoint", point.Name)
+		spot = point.WorldCFrame
+	else
+		return false
 	end
-	local point = points[state.pointRng:NextInteger(1, #points)]
-	room:SetAttribute("SuitcasePoint", point.Name)
-	-- Item points sit above the surface they belong to.
-	local spot = point.WorldCFrame * CFrame.new(0, -PizzaConfig.PointHeight, 0)
 	local yaw = CFrame.Angles(0, state.pointRng:NextNumber() * 2 * math.pi, 0)
 	spawnSuitcase(room, CFrame.new(spot.Position) * yaw, rarity or rollRarity(state.rng, index, 0), index, run)
+	return true
 end
 
+-- One suitcase in every RoomsPerSuitcase rooms, in a room of the stretch picked at random; if that
+-- room has no place for it, it goes in the next one that does.
 local function onRoomGenerated(room: Model, index: number, run)
-	if run.tutorial or index < Config.MinRoomIndex or run.data.Suitcases.rng:NextNumber() >= Config.RoomChance then
+	if run.tutorial or index < Config.MinRoomIndex then
 		return
 	end
-	placeInRoom(room, index, run, nil)
+	local state = run.data.Suitcases
+	local offset = index - Config.MinRoomIndex
+	local stretch = offset // Config.RoomsPerSuitcase
+	if stretch ~= state.stretch then
+		state.stretch = stretch
+		state.pickedOffset = state.rng:NextInteger(0, Config.RoomsPerSuitcase - 1)
+	end
+	if offset % Config.RoomsPerSuitcase == state.pickedOffset then
+		state.owed += 1
+	end
+	if state.owed > 0 and placeInRoom(room, index, run, nil) then
+		state.owed -= 1
+	end
 end
 
 -- The tutorial's suitcase, of a set rarity (TutorialService).
@@ -283,7 +321,14 @@ function SuitcaseService.Init()
 
 	RunService.OnRunCreated(function(run)
 		-- Own streams: suitcases must not change which rooms a seed generates.
-		run.data.Suitcases = { rng = Random.new(run.seed + 18), pointRng = Random.new(run.seed + 19) }
+		run.data.Suitcases = {
+			rng = Random.new(run.seed + 18),
+			pointRng = Random.new(run.seed + 19),
+			-- Which stretch of rooms the pick is for, the room it picked, and suitcases still to place.
+			stretch = -1,
+			pickedOffset = 0,
+			owed = 0,
+		}
 	end)
 	RunService.OnPlayerLeftRun(onPlayerLeftRun)
 	RoomService.OnRoomGenerated(onRoomGenerated)

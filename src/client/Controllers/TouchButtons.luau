@@ -49,8 +49,9 @@ local function layout()
 	local buttonSize = math.floor(size * SCALE)
 	for _, entry in entries do
 		local offset = SLOTS[entry.slot] * size
-		local x = math.clamp(center.X + offset.X - buttonSize / 2, MARGIN, viewport.X - buttonSize - MARGIN)
-		local y = math.clamp(center.Y + offset.Y - buttonSize / 2, MARGIN, viewport.Y - buttonSize - MARGIN)
+		-- While the game loads the viewport can be tiny; the upper bound must not fall below the lower.
+		local x = math.clamp(center.X + offset.X - buttonSize / 2, MARGIN, math.max(MARGIN, viewport.X - buttonSize - MARGIN))
+		local y = math.clamp(center.Y + offset.Y - buttonSize / 2, MARGIN, math.max(MARGIN, viewport.Y - buttonSize - MARGIN))
 		entry.button.Size = UDim2.fromOffset(buttonSize, buttonSize)
 		entry.button.Position = UDim2.fromOffset(x, y)
 	end
