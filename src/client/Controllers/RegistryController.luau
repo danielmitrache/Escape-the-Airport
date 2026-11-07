@@ -15,6 +15,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AllConfig = require(Shared:WaitForChild("Config") :: ModuleScript) :: any
@@ -27,7 +28,13 @@ local IN_CELL = Color3.fromRGB(110, 230, 120)
 local DEPARTED = Color3.fromRGB(150, 156, 172)
 -- The window's design size; it is scaled down to fit smaller screens.
 local DESIGN = Vector2.new(1040, 620)
-local FIT_MARGIN = 24
+local FIT_MARGIN = 12
+-- On a phone or tablet the window fills nearly the whole screen.
+local TOUCH_MARGIN = 6
+local TOUCH_MAX_SCALE = 1.3
+-- Narrower on touch, so everything in it comes out bigger: four cards a row instead of five.
+local TOUCH_WIDTH = 880
+local MIN_HEIGHT = 360
 local SPIN_SPEED = 0.6
 local HOVER = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
@@ -45,7 +52,7 @@ local player: Player
 local gui: ScreenGui
 local window: Frame
 local catalog: Frame
-local detail: Frame
+local detail: ScrollingFrame
 local entries: { Entry } = {}
 local cards: { [string]: GuiButton } = {}
 local registry: any = {}
@@ -144,6 +151,9 @@ local function showGhost(view: ViewportFrame, name: string, known: boolean): (Ca
 	return camera, target, distance
 end
 
+-- The window is laid out at DESIGN size. It is scaled to the screen's width (up to 1, or up to
+-- TOUCH_MAX_SCALE on a touch screen, where it should fill nearly all of it), and its height is
+-- whatever then fits, never under MIN_HEIGHT: the catalog and the ghost's page scroll inside.
 local function fitWindow()
 	local scale = window:FindFirstChild("FitScale") :: UIScale?
 	if not scale then
@@ -153,11 +163,17 @@ local function fitWindow()
 		scale = newScale
 	end
 	local viewport = workspace.CurrentCamera.ViewportSize
-	;(scale :: UIScale).Scale = math.min(
-		1,
-		(viewport.X - FIT_MARGIN) / DESIGN.X,
-		(viewport.Y - GuiService:GetGuiInset().Y - FIT_MARGIN) / DESIGN.Y
-	)
+	local touch = UserInputService.TouchEnabled
+	local margin = if touch then TOUCH_MARGIN else FIT_MARGIN
+	local designWidth = if touch then TOUCH_WIDTH else DESIGN.X
+	local width = viewport.X - 2 * margin
+	local height = viewport.Y - GuiService:GetGuiInset().Y - 2 * margin
+	local s = math.min(if touch then TOUCH_MAX_SCALE else 1, width / designWidth)
+	-- Too short at that scale: shrink until the minimum height fits.
+	s = math.min(s, height / MIN_HEIGHT)
+	local designHeight = math.clamp(height / s, MIN_HEIGHT, if touch then math.huge else DESIGN.Y)
+	;(scale :: UIScale).Scale = s
+	window.Size = UDim2.fromOffset(designWidth, math.floor(designHeight))
 end
 
 local function setValue(frame: Instance, key: string, text: string, color: Color3?)
@@ -214,6 +230,7 @@ end
 
 local function openDetail(entry: Entry)
 	openEntry = entry
+	detail.CanvasPosition = Vector2.zero
 	catalog.Visible = false
 	detail.Visible = true
 	local data = registry[entry.name]
@@ -379,7 +396,7 @@ function RegistryController.Start()
 	gui = (player:WaitForChild("PlayerGui") :: PlayerGui):WaitForChild("RegistryHUD") :: ScreenGui
 	window = gui:WaitForChild("Window") :: Frame
 	catalog = window:WaitForChild("Catalog") :: Frame
-	detail = window:WaitForChild("Detail") :: Frame
+	detail = window:WaitForChild("Detail") :: ScrollingFrame
 	local grid = catalog:WaitForChild("Grid")
 	local template = grid:WaitForChild("CardTemplate") :: TextButton
 	buildEntries()

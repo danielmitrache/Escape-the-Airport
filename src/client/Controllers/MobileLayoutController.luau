@@ -46,6 +46,45 @@ local function place(gui: Instance, rows: { [string]: number }, right: boolean)
 	end
 end
 
+-- The run's board line ("GATE 12") sits top centre, on the same row as the Miles chip, which on a
+-- phone it runs into. It moves down to the stacks' first row, between them, as wide as fits; on a
+-- screen too narrow for that, under both stacks. Its text shrinks rather than overflowing.
+local BOARD_MAX_WIDTH = 440
+local BOARD_MIN_WIDTH = 200
+local STACK_WIDTH = 190
+local STACK_ROWS = 5
+
+local function fitBoard(gui: Instance)
+	local label = gui:FindFirstChild("BoardText") :: TextLabel?
+	if not label then
+		return
+	end
+	local constraint = label:FindFirstChildOfClass("UITextSizeConstraint")
+	if not constraint then
+		local newConstraint = Instance.new("UITextSizeConstraint")
+		newConstraint.MaxTextSize = label.TextSize
+		newConstraint.MinTextSize = 9
+		newConstraint.Parent = label
+	end
+	label.TextScaled = true
+	local function refresh()
+		local viewport = workspace.CurrentCamera.ViewportSize
+		local top = TOP + (if gui:IsA("ScreenGui") and gui.IgnoreGuiInset then GuiService:GetGuiInset().Y else 0)
+		-- Free width between the left and the right stack, with the 8px gap on both sides.
+		local between = viewport.X - 2 * (SIDE + STACK_WIDTH + 8)
+		label.AnchorPoint = Vector2.new(0.5, 0)
+		if between >= BOARD_MIN_WIDTH then
+			label.Size = UDim2.fromOffset(math.min(BOARD_MAX_WIDTH, between), label.Size.Y.Offset)
+			label.Position = UDim2.new(0.5, 0, 0, top)
+		else
+			label.Size = UDim2.fromOffset(math.min(BOARD_MAX_WIDTH, viewport.X - 2 * SIDE), label.Size.Y.Offset)
+			label.Position = UDim2.new(0.5, 0, 0, top + STACK_ROWS * LINE)
+		end
+	end
+	refresh()
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(refresh)
+end
+
 local function fit(gui: Instance, windowName: string)
 	local window = gui:FindFirstChild(windowName) :: GuiObject?
 	if not window then
@@ -108,6 +147,9 @@ local function apply(gui: Instance)
 	end
 	if FIT[gui.Name] then
 		fit(gui, FIT[gui.Name])
+	end
+	if gui.Name == "BoardHUD" then
+		fitBoard(gui)
 	end
 end
 
