@@ -30,6 +30,7 @@ local controllers = {
 	load("SoundCueController"),
 	load("TutorialController"),
 	load("MenuMouseController"),
+	load("HudChipController"),
 	load("MobileLayoutController"),
 }
 -- The Queue (M8); off with Config.Queue.Enabled.

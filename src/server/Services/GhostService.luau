@@ -34,6 +34,11 @@ export type GhostData = {
 	mutation: string,
 	destination: string,
 	gate: number,
+	-- One of a kind (rolled at hatching; ghosts saved before these existed get them on load).
+	id: string?,
+	height: number?,
+	weight: number?,
+	year: number?,
 }
 
 local GhostService = {}
@@ -90,14 +95,44 @@ function GhostService.Roll(rarity: string, gate: number): GhostData
 	end)
 	local rareDestination = rng:NextNumber() < Config.RareDestinationChance * depthBonus
 	local destinations = if rareDestination then Config.RareDestinations else Config.Destinations
-	return {
+	return GhostService.FillSpecimen({
 		type = types[rng:NextInteger(1, #types)].Name,
 		rarity = rarity,
 		era = Config.Eras[rng:NextInteger(1, #Config.Eras)].Name,
 		mutation = mutation.Name,
 		destination = destinations[rng:NextInteger(1, #destinations)],
 		gate = gate,
-	}
+	})
+end
+
+local function getEra(name: string): any
+	for _, era in Config.Eras do
+		if era.Name == name then
+			return era
+		end
+	end
+	return Config.Eras[1]
+end
+
+-- What makes this ghost one of a kind: an ID, a height, a weight and the year it started waiting.
+-- Only the missing ones are rolled, so a saved ghost keeps its own.
+function GhostService.FillSpecimen(data: GhostData): GhostData
+	local scale = findType(data.rarity, data.type).Scale or 1
+	if data.id == nil then
+		data.id = string.format("%06d", rng:NextInteger(0, 999999))
+	end
+	if data.height == nil then
+		data.height = math.floor(rng:NextNumber(Config.HeightCm[1], Config.HeightCm[2]) * scale + 0.5)
+	end
+	if data.weight == nil then
+		local metres = (data.height :: number) / 100
+		data.weight = math.floor(metres * metres * rng:NextNumber(Config.BodyMassIndex[1], Config.BodyMassIndex[2]) + 0.5)
+	end
+	if data.year == nil then
+		local years = getEra(data.era).Years
+		data.year = rng:NextInteger(years[1], years[2])
+	end
+	return data
 end
 
 -- Miles per second: the rarity's rate, times the mutation's bonus, times the rare destination's.
@@ -119,16 +154,11 @@ function GhostService.ReadData(model: Instance): GhostData
 		mutation = model:GetAttribute("mutation") :: string,
 		destination = model:GetAttribute("destination") :: string,
 		gate = (model:GetAttribute("gate") :: number?) or 1,
+		id = model:GetAttribute("id") :: string?,
+		height = model:GetAttribute("height") :: number?,
+		weight = model:GetAttribute("weight") :: number?,
+		year = model:GetAttribute("year") :: number?,
 	}
-end
-
-local function getEra(name: string): any
-	for _, era in Config.Eras do
-		if era.Name == name then
-			return era
-		end
-	end
-	return Config.Eras[1]
 end
 
 local function bodyColor(data: GhostData): Color3
@@ -171,7 +201,7 @@ local function addTag(model: Model, data: GhostData)
 	details.TextScaled = true
 	details.TextColor3 = Color3.fromRGB(230, 230, 220)
 	details.TextStrokeTransparency = 0.5
-	local parts = { data.era }
+	local parts = if data.id then { `#{data.id}`, data.era } else { data.era }
 	if data.mutation ~= "None" then
 		table.insert(parts, string.upper(data.mutation))
 	end
@@ -406,7 +436,7 @@ local function addSpectacle(model: Model, data: GhostData, color: Color3)
 end
 
 -- Builds the ghost and stands it on the pad, facing the aisle.
-function GhostService.Spawn(data: GhostData, stand: CFrame, parent: Instance, owner: Player): Model
+function GhostService.Spawn(data: GhostData, stand: CFrame, parent: Instance, owner: Player?): Model
 	local entry = findType(data.rarity, data.type)
 	local scale = entry.Scale or 1
 	local color = bodyColor(data)
@@ -468,7 +498,9 @@ function GhostService.Spawn(data: GhostData, stand: CFrame, parent: Instance, ow
 	for key, value in data do
 		model:SetAttribute(key, value)
 	end
-	model:SetAttribute("OwnerUserId", owner.UserId)
+	if owner then
+		model:SetAttribute("OwnerUserId", owner.UserId)
+	end
 	addTag(model, data)
 	addMutationEffect(model, data)
 	addSpectacle(model, data, color)
@@ -482,5 +514,38 @@ function GhostService.Spawn(data: GhostData, stand: CFrame, parent: Instance, ow
 	model.Parent = parent
 	return model
 end
+
+
+-- One still model of every ghost type in ReplicatedStorage/GhostPreviews, for the Registry's
+-- pictures: plain (Modern, no mutation), without a tag, posed as they spawn, all anchored.
+local function buildPreviews()
+	local folder = Instance.new("Folder")
+	folder.Name = "GhostPreviews"
+	for rarity, types in Config.Types do
+		for _, entry in types do
+			local model = GhostService.Spawn({
+				type = entry.Name,
+				rarity = rarity,
+				era = "Modern",
+				mutation = "None",
+				destination = "",
+				gate = 1,
+			}, CFrame.new(), folder, nil)
+			CollectionService:RemoveTag(model, GHOST_TAG)
+			local tag = model:FindFirstChild("GhostTag", true)
+			if tag then
+				tag:Destroy()
+			end
+			for _, part in model:GetDescendants() do
+				if part:IsA("BasePart") then
+					part.Anchored = true
+				end
+			end
+		end
+	end
+	folder.Parent = ReplicatedStorage
+end
+
+task.defer(buildPreviews)
 
 return GhostService

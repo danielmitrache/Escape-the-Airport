@@ -11,8 +11,10 @@ local UserInputService = game:GetService("UserInputService")
 
 local MobileLayoutController = {}
 
-local TOP = 44
-local LINE = 20
+-- Below the Miles chip (12 + 32) and an 8px gap.
+local TOP = 52
+-- One row per chip (24) plus the 8px gap between HUD elements.
+local LINE = 32
 local SIDE = 16
 
 -- [ScreenGui] = { [child] = row from the top, in lines }
@@ -26,7 +28,8 @@ local RIGHT: { [string]: { [string]: number } } = {
 	SuitcaseHUD = { List = 4 },
 }
 -- Windows that are scaled down when the screen is smaller than they are.
-local FIT = { RegistryHUD = "Window", ShopHUD = "Window", GhostChoiceHUD = "Window" }
+-- (The Registry fits itself: RegistryController.)
+local FIT = { ShopHUD = "Window", GhostChoiceHUD = "Window" }
 local FIT_MARGIN = 16
 
 local playerGui: PlayerGui

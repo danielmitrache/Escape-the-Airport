@@ -455,6 +455,10 @@ function HatchService.Export(player: Player): any
 				Mutation = ghostData.mutation,
 				Destination = ghostData.destination,
 				Gate = ghostData.gate,
+				Id = ghostData.id,
+				Height = ghostData.height,
+				Weight = ghostData.weight,
+				Year = ghostData.year,
 			}
 		end
 	end
@@ -489,14 +493,18 @@ function HatchService.Import(player: Player, data: any)
 	for name, entry in data.Ghosts or {} do
 		local pad = pads:FindFirstChild(name) :: BasePart?
 		if pad then
-			HatchService.PlaceGhost(cell, pad, {
+			HatchService.PlaceGhost(cell, pad, GhostService.FillSpecimen({
 				type = entry.Type,
 				rarity = entry.Rarity,
 				era = entry.Era,
 				mutation = entry.Mutation,
 				destination = entry.Destination,
 				gate = entry.Gate or 1,
-			}, player)
+				id = entry.Id,
+				height = entry.Height,
+				weight = entry.Weight,
+				year = entry.Year,
+			}), player)
 		end
 	end
 	HatchService.RefreshRate(cell)

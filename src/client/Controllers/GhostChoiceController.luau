@@ -13,6 +13,9 @@ local IDLE = Color3.fromRGB(36, 38, 44)
 
 local function describe(data: any): string
 	local parts = { string.upper(data.rarity or "?") }
+	if data.id then
+		table.insert(parts, 1, `#{data.id}`)
+	end
 	if data.mutation and data.mutation ~= "None" then
 		table.insert(parts, string.upper(data.mutation))
 	end

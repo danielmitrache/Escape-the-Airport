@@ -227,37 +227,47 @@ local Config = {
 		ReadyColor = Color3.fromRGB(110, 230, 120),
 	},
 	Ghosts = {
-		-- By rarity: the passengers who never left. Color is the body; Scale shrinks the small ones.
+		-- By rarity: the passengers who never left. Color is the body; Scale shrinks the small ones;
+		-- Note is the Registry's line about them.
 		Types = {
 			Common = {
-				{ Name = "The Napper", Color = Color3.fromRGB(140, 120, 230) },
-				{ Name = "Backpacker", Color = Color3.fromRGB(200, 160, 70) },
-				{ Name = "Lost Kid", Color = Color3.fromRGB(90, 170, 240), Scale = 0.72 },
+				{ Name = "The Napper", Color = Color3.fromRGB(140, 120, 230), Note = "Fell asleep at the gate. Never heard the boarding call." },
+				{ Name = "Backpacker", Color = Color3.fromRGB(200, 160, 70), Note = "Forty countries on the bag. This airport is the last one." },
+				{ Name = "Lost Kid", Color = Color3.fromRGB(90, 170, 240), Scale = 0.72, Note = "Was told to wait right here. Still is." },
 			},
 			Uncommon = {
-				{ Name = "Businessman", Color = Color3.fromRGB(120, 130, 150) },
-				{ Name = "The Surfer", Color = Color3.fromRGB(255, 160, 90) },
+				{ Name = "Businessman", Color = Color3.fromRGB(120, 130, 150), Note = "Missed the meeting. Missed every meeting since." },
+				{ Name = "The Surfer", Color = Color3.fromRGB(255, 160, 90), Note = "Waiting for a flight to a wave that is long gone." },
 			},
 			Rare = {
-				{ Name = "Influencer", Color = Color3.fromRGB(255, 130, 200) },
-				{ Name = "Flight Attendant", Color = Color3.fromRGB(110, 140, 220) },
+				{ Name = "Influencer", Color = Color3.fromRGB(255, 130, 200), Note = "Posting from the lounge. Nobody has seen the posts." },
+				{ Name = "Flight Attendant", Color = Color3.fromRGB(110, 140, 220), Note = "Still checking that the seatbelts are fastened." },
 			},
 			Epic = {
-				{ Name = "Pilot", Color = Color3.fromRGB(200, 215, 240) },
-				{ Name = "The DJ", Color = Color3.fromRGB(170, 110, 255) },
+				{ Name = "Pilot", Color = Color3.fromRGB(200, 215, 240), Note = "Cleared for take-off. The tower never answered." },
+				{ Name = "The DJ", Color = Color3.fromRGB(170, 110, 255), Note = "Plays the same boarding chime on loop. Forever." },
 			},
-			Legendary = { { Name = "The Cleaner", Color = Color3.fromRGB(110, 200, 190), Scale = 1.15 } },
-			Mythic = { { Name = "Final Call", Color = Color3.fromRGB(255, 200, 90) } },
-			Secret = { { Name = "Still Waiting", Color = Color3.fromRGB(120, 220, 130) } },
+			Legendary = {
+				{ Name = "The Cleaner", Color = Color3.fromRGB(110, 200, 190), Scale = 1.15, Note = "Kept the terminal spotless. Kept it, and kept it." },
+			},
+			Mythic = { { Name = "Final Call", Color = Color3.fromRGB(255, 200, 90), Note = "The last announcement, given a body." } },
+			Secret = { { Name = "Still Waiting", Color = Color3.fromRGB(120, 220, 130), Note = "Ordered a pizza to Gate 0. It is on its way." } },
 		},
-		-- Each era tints the body towards its colour by this much.
+		-- Each era tints the body towards its colour by this much. Years: when a ghost of that era
+		-- started waiting, rolled per ghost and shown in the Registry.
 		Eras = {
-			{ Name = "1960s", Tint = Color3.fromRGB(230, 200, 150) },
-			{ Name = "1980s", Tint = Color3.fromRGB(255, 120, 200) },
-			{ Name = "Y2K", Tint = Color3.fromRGB(140, 220, 255) },
-			{ Name = "Modern", Tint = Color3.fromRGB(235, 235, 235) },
+			{ Name = "1960s", Tint = Color3.fromRGB(230, 200, 150), Years = { 1960, 1969 } },
+			{ Name = "1980s", Tint = Color3.fromRGB(255, 120, 200), Years = { 1980, 1989 } },
+			{ Name = "Y2K", Tint = Color3.fromRGB(140, 220, 255), Years = { 1998, 2004 } },
+			{ Name = "Modern", Tint = Color3.fromRGB(235, 235, 235), Years = { 2015, 2025 } },
 		},
 		EraTint = 0.2,
+		-- Every ghost is one of a kind: an ID (000000-999999, not guaranteed unique), a height in cm
+		-- (times its type's Scale) and a weight from a body mass index range, rolled at hatching.
+		HeightCm = { 152, 198 },
+		BodyMassIndex = { 18, 31 },
+		-- The Registry keeps this many of the latest ghosts of each type.
+		RegistrySpecimens = 25,
 		-- Weights; deeper suitcases make the rare ones likelier: each non-normal weight is multiplied
 		-- by 1 + gate / DepthFactor.
 		Mutations = {

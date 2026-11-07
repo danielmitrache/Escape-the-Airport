@@ -86,10 +86,52 @@ local RENAMED_DESTINATIONS: { [string]: string } = {
 	["BUCHAREST"] = "DUBAI",
 }
 
+-- The Registry's card for one ghost, newest first, at most Ghosts.RegistrySpecimens per type.
+local function addSpecimen(entry: any, ghost: any)
+	entry.Specimens = entry.Specimens or {}
+	for _, specimen in entry.Specimens do
+		if specimen.Id == ghost.id then
+			return
+		end
+	end
+	table.insert(entry.Specimens, 1, {
+		Id = ghost.id,
+		Height = ghost.height,
+		Weight = ghost.weight,
+		Year = ghost.year,
+		Era = ghost.era,
+		Mutation = ghost.mutation,
+		Destination = ghost.destination,
+		Gate = ghost.gate,
+		Rate = GhostService.GetRate(ghost),
+		At = os.time(),
+	})
+	while #entry.Specimens > AllConfig.Ghosts.RegistrySpecimens do
+		table.remove(entry.Specimens)
+	end
+end
+
 local function migrate(data: any)
 	for _, ghost in data.Cell.Ghosts do
 		ghost.Type = RENAMED[ghost.Type] or ghost.Type
 		ghost.Destination = RENAMED_DESTINATIONS[ghost.Destination] or ghost.Destination
+		-- Ghosts saved before they were one of a kind get an ID, a height, a weight and a year, and a
+		-- card in the Registry.
+		if ghost.Id == nil then
+			local filled = GhostService.FillSpecimen({
+				type = ghost.Type,
+				rarity = ghost.Rarity,
+				era = ghost.Era,
+				mutation = ghost.Mutation,
+				destination = ghost.Destination,
+				gate = ghost.Gate or 1,
+			})
+			ghost.Id, ghost.Height, ghost.Weight, ghost.Year = filled.id, filled.height, filled.weight, filled.year
+			local entry = data.Registry[ghost.Type]
+			if entry then
+				addSpecimen(entry, filled)
+			end
+		end
 	end
 	for _, entry in data.Registry do
 		local found = entry.Destinations
@@ -138,6 +180,7 @@ local function recordDiscovery(player: Player, ghost: any, pad: BasePart?)
 	entry.Eras[ghost.era] = true
 	entry.Mutations[ghost.mutation] = true
 	entry.Destinations[ghost.destination] = true
+	addSpecimen(entry, ghost)
 	publishRegistry(player)
 	local payload = table.clone(ghost)
 	payload.rate = GhostService.GetRate(ghost)
