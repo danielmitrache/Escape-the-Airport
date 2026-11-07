@@ -110,6 +110,11 @@ local function attachToBack(player: Player, item: Carried, slot: number)
 	local handle = model.PrimaryPart :: BasePart
 	model:PivotTo(torso.CFrame * CFrame.new(CARRY_OFFSETS[slot] or CARRY_OFFSETS[1]))
 	for _, part in model:GetDescendants() do
+		-- Labels stay drawn in first person while the bag itself is hidden, so seated players saw
+		-- floating text from the bags on their back.
+		if part:IsA("SurfaceGui") then
+			part.Enabled = false
+		end
 		if part:IsA("BasePart") then
 			part.Anchored = false
 			part.CanCollide = false

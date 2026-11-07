@@ -326,6 +326,7 @@ function HatchService.PlaceGhost(cell: Model, pad: BasePart, data: any, owner: P
 	local root = ghost.PrimaryPart :: BasePart
 	local prompt = addSellPrompt(root, `{string.upper(data.type)} ({data.rarity})`, HatchService.GetGhostPrice(data))
 	prompt.UIOffset = Vector2.zero
+	prompt.MaxActivationDistance = SellConfig.GhostPromptDistance
 	prompt.Triggered:Connect(function(who: Player)
 		onSellGhost(who, cell, pad, ghost)
 	end)

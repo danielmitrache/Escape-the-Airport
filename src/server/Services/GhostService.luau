@@ -148,10 +148,10 @@ local function addTag(model: Model, data: GhostData)
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "GhostTag"
 	-- Sized in studs, so neighbours' tags do not run into each other.
-	gui.Size = UDim2.fromScale(4.5, 1.2)
-	gui.StudsOffset = Vector3.new(0, 2, 0)
+	gui.Size = UDim2.fromScale(3.4, 0.9)
+	gui.StudsOffset = Vector3.new(0, 1.6, 0)
 	-- Only up close: from afar, a full cell's tags would pile up.
-	gui.MaxDistance = 22
+	gui.MaxDistance = 14
 	gui.LightInfluence = 0
 	gui.Parent = head
 	local name = Instance.new("TextLabel")

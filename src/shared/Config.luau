@@ -197,6 +197,8 @@ local Config = {
 		-- Held, so nothing is sold by accident; on R, beside the Hatch prompt (E).
 		HoldSeconds = 1.2,
 		KeyCode = Enum.KeyCode.R,
+		-- A ghost's prompt only shows up close, so by the luggage rack only the suitcases' prompts do.
+		GhostPromptDistance = 4,
 	},
 	Hatch = {
 		-- Seconds in a hatching machine, by rarity (GDD). The timer runs on server time.
