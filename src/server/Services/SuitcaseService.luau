@@ -55,14 +55,34 @@ local function getRarity(name: string): any
 end
 
 -- The depth row for a gate, optionally a few rows deeper.
-local function rollRarity(rng: Random, gate: number, rowsDeeper: number): string
+-- The Lucky Charm upgrade of the luckiest player in the run (0 when nobody has it): read from the
+-- player's Upgrade_Luck level and Config.Shop, so this does not need ShopService.
+local function runLuck(run): number
+	local perLevel = 0
+	for _, product in AllConfig.Shop.Products do
+		if product.Id == "Luck" then
+			perLevel = product.PerLevel
+		end
+	end
+	local luck = 0
+	for _, player in run.players or {} do
+		luck = math.max(luck, ((player:GetAttribute("Upgrade_Luck") :: number?) or 0) * perLevel)
+	end
+	return luck
+end
+
+-- Luck makes every rarity from LuckFrom up that many times likelier (0.2 = 20% likelier).
+local function rollRarity(rng: Random, gate: number, rowsDeeper: number, luck: number?): string
 	local row = 1
 	for i, entry in Config.Depth do
 		if gate >= entry.MinGate then
 			row = i
 		end
 	end
-	local weights = Config.Depth[math.min(row + rowsDeeper, #Config.Depth)].Weights
+	local weights = table.clone(Config.Depth[math.min(row + rowsDeeper, #Config.Depth)].Weights)
+	for i = Config.LuckFrom, #weights do
+		weights[i] *= 1 + (luck or 0)
+	end
 	local total = 0
 	for _, weight in weights do
 		total += weight
@@ -246,7 +266,8 @@ local function placeInRoom(room: Model, index: number, run, rarity: string?): bo
 		return false
 	end
 	local yaw = CFrame.Angles(0, state.pointRng:NextNumber() * 2 * math.pi, 0)
-	spawnSuitcase(room, CFrame.new(spot.Position) * yaw, rarity or rollRarity(state.rng, index, 0), index, run)
+	local rolled = rarity or rollRarity(state.rng, index, 0, runLuck(run))
+	spawnSuitcase(room, CFrame.new(spot.Position) * yaw, rolled, index, run)
 	return true
 end
 
@@ -281,7 +302,7 @@ function SuitcaseService.PlaceWingSuitcase(wing: Model, index: number, run)
 	local point = (wing:FindFirstChild("Spawns") :: Folder):FindFirstChild("Suitcase") :: Attachment
 	local state = run.data.Suitcases
 	local yaw = CFrame.Angles(0, state.pointRng:NextNumber() * 2 * math.pi, 0)
-	spawnSuitcase(wing, CFrame.new(point.WorldPosition) * yaw, rollRarity(state.rng, index, 1), index, run)
+	spawnSuitcase(wing, CFrame.new(point.WorldPosition) * yaw, rollRarity(state.rng, index, 1, runLuck(run)), index, run)
 end
 
 local function onPlayerLeftRun(_run, player: Player, kind: string)

@@ -66,6 +66,10 @@ local function showResult()
 	if lost > 0 then
 		text ..= ` · {lost} lost`
 	end
+	local miles = (player:GetAttribute("LastRunMiles") :: number?) or 0
+	if miles > 0 then
+		text ..= ` · +{miles} ✈`
+	end
 	if player:GetAttribute("LastRunRecord") == true then
 		text ..= " · NEW RECORD!"
 	end

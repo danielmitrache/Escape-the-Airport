@@ -5,7 +5,10 @@
 --   generate, id, n   -> generates that run's rooms up to n; returns how many it has
 --   destroy, id       -> removes it
 --   report            -> one line per run: slot, origin, rooms, wings, gate
+--   enter             -> the first player into a run, as through the terminal gate
+--   finish, kind      -> the first player out of their run ("Extracted" or "Fainted")
 
+local Players = game:GetService("Players")
 local RunServiceRoblox = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
@@ -60,6 +63,17 @@ function RunTester.Init()
 			end
 		elseif command == "report" then
 			return report()
+		elseif command == "enter" then
+			-- The first player into a run, as through the terminal gate.
+			local player = Players:GetPlayers()[1]
+			return player ~= nil and RunService.Enter(player)
+		elseif command == "finish" then
+			-- The first player out of their run: "Extracted" or "Fainted".
+			local player = Players:GetPlayers()[1]
+			if player and RunService.GetRun(player) then
+				RunService.End(player, (id :: any) or "Extracted", "left through RunTester")
+				return true
+			end
 		end
 		return nil
 	end

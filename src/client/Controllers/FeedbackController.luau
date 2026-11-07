@@ -12,6 +12,7 @@ local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AllConfig = require(Shared:WaitForChild("Config") :: ModuleScript) :: any
+local RunUtil = require(Shared:WaitForChild("RunUtil") :: ModuleScript) :: any
 local Config = AllConfig.Feedback
 
 local GOLD = Color3.fromRGB(255, 205, 60)
@@ -623,6 +624,37 @@ handlers.Sold = function(payload)
 	end
 end
 
+
+-- Every run pays Miles for the gates reached; heard once the player is back in the hangar.
+handlers.RunEnd = function(payload)
+	local miles = payload.miles or 0
+	if miles <= 0 then
+		return
+	end
+	task.wait(AllConfig.Runs.FadeSeconds * 2 + AllConfig.Runs.BlackSeconds + 0.3)
+	FeedbackController.PlaySound(Config.CoinSoundId, 0.7, 1.05)
+	local verb = if payload.kind == "Extracted" then "REACHED" else "GOT TO"
+	FeedbackController.Toast(`+{FeedbackController.FormatNumber(miles)} MILES · {verb} GATE {payload.gate or 0}`, GOLD)
+end
+
+-- Every few gates, how deep the run has got.
+handlers.Milestone = function(payload)
+	FeedbackController.PlaySound(Config.ReadySoundId, 0.55, 1 + math.min((payload.gate or 0) / 100, 0.4))
+	FeedbackController.Banner(`GATE {payload.gate}`, payload.subtitle, GOLD:Lerp(WHITE, 0.25), 0.9)
+end
+
+-- A suitcase in the player's cell has hatched: a reason to head back. In the hangar the machine
+-- itself chimes (HatchController), so only the line is added.
+handlers.HatchReady = function(payload)
+	local rarity = payload.rarity or "Common"
+	local color = FeedbackController.GetRarityColor(rarity)
+	if RunUtil.GetMyRunId() ~= nil then
+		FeedbackController.PlaySound(Config.ReadySoundId, 0.6)
+		FeedbackController.Toast(`{string.upper(rarity)} SUITCASE HATCHED · a ghost waits in your cell`, color)
+	else
+		FeedbackController.Toast(`{string.upper(rarity)} SUITCASE HATCHED · release it!`, color)
+	end
+end
 handlers.Record = function(payload)
 	FeedbackController.PlaySound(Config.RecordSoundId, 0.8)
 	FeedbackController.Banner("NEW RECORD!", `GATE {payload.gate} · your best was GATE {payload.previous}`, GOLD, 1.3)

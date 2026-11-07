@@ -2,9 +2,13 @@
 -- The deepest gate each player has reached (BestGate on the Player, saved by DataService). The
 -- first time a run goes past the record held when it started, the player hears of it (Record
 -- feedback), and the hangar's result card says so (LastRunRecord). The very first run sets the
--- record quietly: there is nothing to beat yet.
+-- record quietly: there is nothing to beat yet. Every Runs.MilestoneEvery gates the run also says
+-- how deep it has got and what getting out would pay (Milestone feedback).
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local RunsConfig = (require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config") :: ModuleScript) :: any).Runs
 
 local Services = script.Parent
 local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) :: any
@@ -12,7 +16,7 @@ local Feedback = require(Services.Parent:WaitForChild("Util"):WaitForChild("Feed
 
 local RecordService = {}
 
-type Watch = { start: number, announced: boolean, connection: RBXScriptConnection }
+type Watch = { start: number, announced: boolean, milestone: number, connection: RBXScriptConnection }
 local watches: { [Player]: Watch } = {}
 
 local function getBest(player: Player): number
@@ -25,8 +29,16 @@ local function onGate(player: Player, watch: Watch, gate: number)
 	end
 	if not watch.announced and watch.start > 0 and gate > watch.start then
 		watch.announced = true
+		watch.milestone = gate
 		Feedback.Send(player, "Record", { gate = gate, previous = watch.start })
 		print(`[RecordService] {player.Name}: new record, gate {gate} (was {watch.start})`)
+	elseif gate > watch.milestone and gate % RunsConfig.MilestoneEvery == 0 then
+		-- Every few gates, how deep the run is and what getting out now would pay.
+		watch.milestone = gate
+		Feedback.Send(player, "Milestone", {
+			gate = gate,
+			subtitle = `{gate * RunsConfig.MilesPerGate} MILES IF YOU GET OUT NOW`,
+		})
 	end
 end
 
@@ -41,7 +53,7 @@ end
 function RecordService.Init()
 	RunService.OnPlayerEnteredRun(function(run, player: Player)
 		stop(player)
-		local watch: Watch = { start = getBest(player), announced = false, connection = nil :: any }
+		local watch: Watch = { start = getBest(player), announced = false, milestone = 0, connection = nil :: any }
 		watch.connection = run.state:GetAttributeChangedSignal("Gate"):Connect(function()
 			onGate(player, watch, RunService.GetGate(run))
 		end)

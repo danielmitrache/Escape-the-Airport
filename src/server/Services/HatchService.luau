@@ -73,12 +73,23 @@ local function now(): number
 	return workspace:GetServerTimeNow()
 end
 
+-- The Faster Hatching upgrade: the share of the time it takes off, from the player's
+-- Upgrade_HatchSpeed level and Config.Shop (no need for ShopService).
+local function hatchSpeed(player: Player): number
+	for _, product in AllConfig.Shop.Products do
+		if product.Id == "HatchSpeed" then
+			return math.min(0.9, ((player:GetAttribute("Upgrade_HatchSpeed") :: number?) or 0) * product.PerLevel)
+		end
+	end
+	return 0
+end
+
 local function getSeconds(rarity: string, player: Player): number
 	-- The tutorial's hatch is quick, whatever the rarity.
 	if player:GetAttribute("TutorialStep") == "Hatch" then
 		return AllConfig.Tutorial.HatchSeconds
 	end
-	local seconds = Config.Seconds[rarity] or Config.Seconds.Common
+	local seconds = (Config.Seconds[rarity] or Config.Seconds.Common) * (1 - hatchSpeed(player))
 	return if RunServiceRoblox:IsStudio() then seconds / Config.StudioTimeScale else seconds
 end
 
@@ -613,6 +624,11 @@ function HatchService.Start()
 						local rarity = machine:GetAttribute("Suitcase") :: string
 						local gate = machine:GetAttribute("SuitcaseGate") :: number
 						setMachine(machine :: BasePart, "Ready", { rarity = rarity, gate = gate }, readyAt)
+						-- The owner hears of it wherever they are, even deep in a run.
+						local owner = Players:GetPlayerByUserId((cell:GetAttribute("OwnerUserId") :: number?) or 0)
+						if owner then
+							Feedback.Send(owner, "HatchReady", { rarity = rarity })
+						end
 					end
 				end
 			end

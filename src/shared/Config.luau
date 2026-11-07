@@ -44,6 +44,12 @@ local Config = {
 		-- Arrival in room 1: into the room from its Entrance, and above its floor.
 		ArrivalDepth = 6,
 		ArrivalHeight = 3,
+		-- Every run pays this many Miles per gate reached: all of it through EXIT, this share after
+		-- fainting, so no run is wasted.
+		MilesPerGate = 15,
+		FaintMilesShare = 0.5,
+		-- Every this many gates, a run says how deep it has got.
+		MilestoneEvery = 5,
 	},
 	Hangar = {
 		-- Server-side limit for the terminal gate, above the prompt's own range to tolerate latency.
@@ -96,6 +102,8 @@ local Config = {
 		-- One suitcase in every RoomsPerSuitcase rooms from MinRoomIndex on, in a random room of each
 		-- stretch. Every dark wing has one besides.
 		RoomsPerSuitcase = 3,
+		-- The Lucky Charm upgrade makes every rarity from this one (3 = Rare) up likelier.
+		LuckFrom = 3,
 		MinRoomIndex = 2,
 		MaxCarried = 3,
 		-- Each carried suitcase takes this much off the walk speed.
@@ -151,6 +159,20 @@ local Config = {
 				Effect = "Start each run with a master key",
 				PerLevel = 1,
 				Prices = { 60000 },
+			},
+			{
+				Id = "HatchSpeed",
+				Name = "FASTER HATCHING",
+				Effect = "Suitcases hatch %d%% faster",
+				PerLevel = 0.08,
+				Prices = { 2500, 10000, 40000, 150000, 500000 },
+			},
+			{
+				Id = "Luck",
+				Name = "LUCKY CHARM",
+				Effect = "Rare and rarer suitcases are %d%% likelier",
+				PerLevel = 0.2,
+				Prices = { 5000, 20000, 80000, 300000, 1000000 },
 			},
 		},
 		-- Server-side limit: buying only at the desk.
@@ -517,9 +539,9 @@ local Config = {
 	},
 	Announcement = {
 		-- The first one comes this many seconds after this door becomes the current one.
-		MinRoomIndex = 8,
-		FirstDelayMin = 30,
-		FirstDelayMax = 60,
+		MinRoomIndex = 5,
+		FirstDelayMin = 20,
+		FirstDelayMax = 35,
 		-- Seconds from the end of one announcement to the start of the next.
 		IntervalMin = 60,
 		IntervalMax = 120,

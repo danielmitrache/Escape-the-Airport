@@ -226,13 +226,21 @@ function RunService.End(player: Player, kind: EndKind, reason: string)
 	end
 	local gate = RunService.GetGate(run)
 	print(`[RunService] {player.Name} {reason} at gate {gate} ({kind})`)
-	Feedback.Send(player, "RunEnd", { kind = kind, gate = gate })
+	-- Every run pays: Miles for each gate reached, all of them through EXIT, a share after fainting.
+	-- Nothing for leaving the game.
+	local share = if kind == "Extracted" then 1 elseif kind == "Fainted" then Config.FaintMilesShare else 0
+	local earned = math.floor(gate * Config.MilesPerGate * share)
+	if earned > 0 then
+		player:SetAttribute("Miles", ((player:GetAttribute("Miles") :: number?) or 0) + earned)
+	end
+	Feedback.Send(player, "RunEnd", { kind = kind, gate = gate, miles = earned })
 	withBlackout(player, function()
 		local character = player.Character
 		local arrival = getHangarArrival(player)
 		if character and arrival and getAliveRoot(player) then
 			Teleport.To(character, arrival)
 		end
+		player:SetAttribute("LastRunMiles", earned)
 		player:SetAttribute("LastRunResult", kind)
 		player:SetAttribute("LastRunGate", gate)
 		detach(player, kind)
