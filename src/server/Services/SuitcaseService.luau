@@ -189,11 +189,9 @@ local function byName(a: Instance, b: Instance): boolean
 end
 
 -- In plain sight: an Item_* point that is not hidden, nor taken by a keycard or a master key.
-local function onRoomGenerated(room: Model, index: number, run)
+-- The rarity is rolled by depth unless one is given.
+local function placeInRoom(room: Model, index: number, run, rarity: string?)
 	local state = run.data.Suitcases
-	if index < Config.MinRoomIndex or state.rng:NextNumber() >= Config.RoomChance then
-		return
-	end
 	local points: { Attachment } = {}
 	local children = (room:FindFirstChild("Spawns") :: Folder):GetChildren()
 	table.sort(children, byName)
@@ -217,7 +215,19 @@ local function onRoomGenerated(room: Model, index: number, run)
 	-- Item points sit above the surface they belong to.
 	local spot = point.WorldCFrame * CFrame.new(0, -PizzaConfig.PointHeight, 0)
 	local yaw = CFrame.Angles(0, state.pointRng:NextNumber() * 2 * math.pi, 0)
-	spawnSuitcase(room, CFrame.new(spot.Position) * yaw, rollRarity(state.rng, index, 0), index, run)
+	spawnSuitcase(room, CFrame.new(spot.Position) * yaw, rarity or rollRarity(state.rng, index, 0), index, run)
+end
+
+local function onRoomGenerated(room: Model, index: number, run)
+	if run.tutorial or index < Config.MinRoomIndex or run.data.Suitcases.rng:NextNumber() >= Config.RoomChance then
+		return
+	end
+	placeInRoom(room, index, run, nil)
+end
+
+-- The tutorial's suitcase, of a set rarity (TutorialService).
+function SuitcaseService.PlaceInRoom(room: Model, index: number, run, rarity: string)
+	placeInRoom(room, index, run, rarity)
 end
 
 -- Every dark wing hides one, and it tends to be rarer than the rooms around it.

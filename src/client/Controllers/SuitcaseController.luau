@@ -16,6 +16,7 @@ local RunUtil = require(Shared:WaitForChild("RunUtil") :: ModuleScript) :: any
 local Feedback = require(script.Parent:WaitForChild("FeedbackController") :: ModuleScript) :: any
 
 local PROMPT_NAME = "TakeSuitcase"
+local FULL_COLOR = Color3.fromRGB(255, 160, 70)
 local SPOT_INTERVAL = 0.25
 local BEAM_HEIGHT = 26
 
@@ -23,6 +24,7 @@ local SuitcaseController = {}
 
 local player: Player
 local title: TextLabel
+local titleColor = Color3.new(1, 1, 1)
 local items: { TextLabel } = {}
 local prompts: { [ProximityPrompt]: boolean } = {}
 -- Suitcases lying in runs that are rare enough to be spotted, and whether they have been.
@@ -33,7 +35,10 @@ local function refresh()
 	local count = (player:GetAttribute("SuitcaseCount") :: number?) or 0
 	local names = string.split((player:GetAttribute("CarriedSuitcases") :: string?) or "", ",")
 	title.Visible = count > 0
-	title.Text = `SUITCASES {count}/{Config.MaxCarried}`
+	-- In first person the suitcases on the back are out of sight: the HUD says what they cost.
+	local slow = string.format("%g", count * Config.SlowPerSuitcase)
+	title.Text = `SUITCASES {count}/{Config.MaxCarried} · -{slow} SPEED`
+	title.TextColor3 = if count >= Config.MaxCarried then FULL_COLOR else titleColor
 	for i, label in items do
 		local name = names[i]
 		local shown = i <= count and name ~= nil and name ~= ""
@@ -176,6 +181,7 @@ function SuitcaseController.Start()
 	player = Players.LocalPlayer
 	local list = (player:WaitForChild("PlayerGui") :: PlayerGui):WaitForChild("SuitcaseHUD"):WaitForChild("List")
 	title = list:WaitForChild("Title") :: TextLabel
+	titleColor = title.TextColor3
 	for i = 1, Config.MaxCarried do
 		items[i] = list:WaitForChild(`Item{i}`) :: TextLabel
 	end

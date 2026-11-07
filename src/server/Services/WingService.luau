@@ -154,7 +154,7 @@ end
 
 local function onRoomGenerated(room: Model, index: number, run)
 	local point = (room:FindFirstChild("Spawns") :: Folder):FindFirstChild("WingDoor") :: Attachment?
-	if point and index >= Config.MinRoomIndex and drawBall(run.data.Wings) then
+	if point and not run.tutorial and index >= Config.MinRoomIndex and drawBall(run.data.Wings) then
 		buildWing(room, index, point, run)
 	end
 end

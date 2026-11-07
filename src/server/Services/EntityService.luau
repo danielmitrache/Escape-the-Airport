@@ -62,6 +62,9 @@ local function waitWhileRunning(run, seconds: number)
 end
 
 local function cycle(run, rng: Random)
+	if run.tutorial then
+		return
+	end
 	while not run.ended and RoomService.GetCurrentDoor(run) < Config.MinRoomIndex do
 		task.wait(1)
 	end

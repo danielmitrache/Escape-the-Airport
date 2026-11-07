@@ -100,6 +100,12 @@ local function setupPrompt(card: Model, actionText: string, holdSeconds: number)
 	local prompt = part:FindFirstChildOfClass("ProximityPrompt") :: ProximityPrompt
 	prompt.ActionText = actionText
 	prompt.HoldDuration = holdSeconds
+	-- A hidden card sits low, inside furniture: a little more reach than the prefab's, and never
+	-- hidden behind another prompt on the same key (a battery, a slice) that is nearer the centre of
+	-- the view, which made the player aim right at the box to see it.
+	prompt.MaxActivationDistance = Config.PromptDistance
+	prompt.Exclusivity = Enum.ProximityPromptExclusivity.AlwaysShow
+	prompt.RequiresLineOfSight = false
 	return prompt
 end
 
@@ -299,6 +305,17 @@ local function lockRoom(room: Model, index: number, run)
 	spawnHiddenCard(lock)
 end
 
+-- The tutorial locks its own room (TutorialService).
+KeycardService.LockRoom = function(room: Model, index: number, run)
+	lockRoom(room, index, run)
+end
+
+-- Where a locked room's keycard is now, if it is lying somewhere (not held, not used).
+function KeycardService.GetCardPart(run, index: number): BasePart?
+	local lock = run.data.Keycards.locks[index]
+	return lock and lock.card and lock.card.PrimaryPart
+end
+
 -- On a hidden point the room's keycard does not use; a room without one free gets none.
 local function hideMasterKey(room: Model, run)
 	local free: { Attachment } = {}
@@ -317,6 +334,9 @@ end
 
 -- Every room draws from both bags, in order, so a seed always gives the same sequence.
 local function onRoomGenerated(room: Model, index: number, run)
+	if run.tutorial then
+		return
+	end
 	local state = run.data.Keycards
 	if index >= Config.MinRoomIndex and drawBall(state.lockBag) then
 		if index >= Config.MinDarkLockedRoom or not PowerService.WillLoseLights(run, index) then

@@ -134,7 +134,10 @@ function ShopService.Init()
 		lastBuy[player] = nil
 	end)
 	-- What a run starts with: packed lunch (pizza slices) and a spare master key.
-	RunService.OnPlayerEnteredRun(function(_run, player: Player)
+	RunService.OnPlayerEnteredRun(function(run, player: Player)
+		if run.tutorial then
+			return
+		end
 		local slices = getLevel(player, "StartPizza")
 		if slices > 0 then
 			player:SetAttribute("PizzaCount", slices)

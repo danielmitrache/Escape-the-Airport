@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local TouchButtons = require(script.Parent:WaitForChild("TouchButtons") :: ModuleScript) :: any
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Seat
 
 local ACTION = "Sit"
@@ -48,8 +49,10 @@ function SeatController.Start()
 			remote:FireServer()
 		end
 		return Enum.ContextActionResult.Sink
-	end, true, Enum.KeyCode.Q)
-	ContextActionService:SetTitle(ACTION, "Sit")
+	end, false, Enum.KeyCode.Q)
+	TouchButtons.Add("Sit", 3, function()
+		remote:FireServer()
+	end)
 
 	task.spawn(function()
 		while true do

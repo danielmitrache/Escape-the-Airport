@@ -13,6 +13,7 @@ local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).F
 local FeedbackConfig = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Feedback
 local RunUtil = require(Shared:WaitForChild("RunUtil") :: ModuleScript) :: any
 local Feedback = require(script.Parent:WaitForChild("FeedbackController") :: ModuleScript) :: any
+local TouchButtons = require(script.Parent:WaitForChild("TouchButtons") :: ModuleScript) :: any
 
 local ACTION = "ToggleFlashlight"
 local NORMAL_COLOR = Color3.fromRGB(245, 190, 70)
@@ -68,21 +69,24 @@ function FlashlightController.Start()
 	player:GetAttributeChangedSignal("FlashlightBattery"):Connect(refreshHud)
 	refreshHud()
 
+	local function toggle()
+		remote:FireServer()
+		-- The click plays here, on the key press, not when the server's answer comes back: that
+		-- round trip is late enough to hear. Same limits as the server (in a run, its cooldown).
+		local now = os.clock()
+		if RunUtil.GetMyRunId() ~= nil and now - lastClick >= Config.ToggleCooldown then
+			lastClick = now
+			local on = player:GetAttribute("FlashlightOn") ~= true
+			Feedback.PlaySound(FeedbackConfig.FlashlightSoundId, FeedbackConfig.FlashlightVolume, if on then 1.1 else 0.9)
+		end
+	end
 	ContextActionService:BindAction(ACTION, function(_, state: Enum.UserInputState)
 		if state == Enum.UserInputState.Begin then
-			remote:FireServer()
-			-- The click plays here, on the key press, not when the server's answer comes back: that
-			-- round trip is late enough to hear. Same limits as the server (in a run, its cooldown).
-			local now = os.clock()
-			if RunUtil.GetMyRunId() ~= nil and now - lastClick >= Config.ToggleCooldown then
-				lastClick = now
-				local on = player:GetAttribute("FlashlightOn") ~= true
-				Feedback.PlaySound(FeedbackConfig.FlashlightSoundId, FeedbackConfig.FlashlightVolume, if on then 1.1 else 0.9)
-			end
+			toggle()
 		end
 		return Enum.ContextActionResult.Sink
-	end, true, Enum.KeyCode.F)
-	ContextActionService:SetTitle(ACTION, "Light")
+	end, false, Enum.KeyCode.F)
+	TouchButtons.Add("Light", 1, toggle)
 
 	RunService.RenderStepped:Connect(updateLight)
 end

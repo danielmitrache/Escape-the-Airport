@@ -188,6 +188,9 @@ end
 
 -- At most one battery per room, whatever the number of points. A keycard has priority on its point.
 local function onRoomGenerated(room: Model, index: number, run)
+	if run.tutorial then
+		return
+	end
 	placeSlices(room, run)
 	local rng: Random = run.data.Items.rng
 	local chance: number = if PowerService.WillLoseLights(run, index + 1) then Config.ChanceBeforeDark else Config.Chance

@@ -32,6 +32,8 @@ local TEMPLATE = {
 	Registry = {},
 	-- The deepest gate ever reached (RecordService).
 	BestGate = 0,
+	-- The first-time tutorial's step (TutorialService); "" until decided, "Done" once over.
+	Tutorial = "",
 	LastSeen = 0,
 }
 
@@ -52,6 +54,10 @@ local function snapshot(player: Player)
 	profile.Data.Upgrades = shop.Upgrades
 	profile.Data.Cell = HatchService.Export(player)
 	profile.Data.BestGate = math.max(profile.Data.BestGate or 0, (player:GetAttribute("BestGate") :: number?) or 0)
+	local step = player:GetAttribute("TutorialStep") :: string?
+	if step then
+		profile.Data.Tutorial = step
+	end
 	profile.Data.LastSeen = os.time()
 end
 
@@ -169,6 +175,12 @@ local function onPlayerAdded(player: Player)
 	ShopService.Import(player, { Miles = data.Miles, Upgrades = data.Upgrades })
 	HatchService.Import(player, data.Cell)
 	player:SetAttribute("BestGate", math.max(data.BestGate or 0, (player:GetAttribute("BestGate") :: number?) or 0))
+	-- Profiles from before the tutorial, with progress in them, have nothing to learn.
+	if data.Tutorial == "" then
+		local played = (data.BestGate or 0) > 0 or next(data.Registry) ~= nil or (data.Miles or 0) > 0 or next(data.Cell.Ghosts) ~= nil
+		data.Tutorial = if played then "Done" else "Terminal"
+	end
+	player:SetAttribute("TutorialStep", data.Tutorial)
 	-- Ghosts kept working while the player was away.
 	if data.LastSeen > 0 then
 		local away = math.clamp(os.time() - data.LastSeen, 0, Config.OfflineProductionHours * 3600)

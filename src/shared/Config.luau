@@ -153,6 +153,32 @@ local Config = {
 		-- Studio only: "/miles 1000" in chat gives Miles.
 		DebugCommand = "/miles",
 	},
+	-- The first-time tutorial: one fixed run, then the hatch, guided by arrows on the floor.
+	Tutorial = {
+		-- The run's rooms, in order: nothing; lights out (flashlight); STAFF ONLY with the keycard
+		-- and a rare suitcase; a short corridor with EXIT. Its last door never opens.
+		Rooms = { "Corridor_A", "WaitingRoom_A", "Security_A", "Corridor_B" },
+		Seed = 20261107,
+		DarkRoom = 2,
+		LockedRoom = 3,
+		SuitcaseRoom = 3,
+		SuitcaseRarity = "Rare",
+		ExitRoom = 4,
+		-- The tutorial's hatch, whatever the rarity.
+		HatchSeconds = 10,
+		CheckInterval = 0.25,
+		-- Arrows (client): spacing along the path, how many at most, and their colour.
+		ArrowSpacing = 3.5,
+		-- How far ahead of the player the trail starts: further in a run, where the camera is at the
+		-- eyes (first person) and the nearest arrows would sit under it.
+		ArrowStart = 3.5,
+		ArrowStartInRun = 6,
+		MaxArrows = 30,
+		ArrowColor = Color3.fromRGB(70, 225, 255),
+		PathInterval = 0.6,
+		-- Studio only: "/tutorial" in chat starts it again.
+		DebugCommand = "/tutorial",
+	},
 	-- Selling, in the owner's cell: a suitcase off the rack, or a ghost off its pad, for Miles.
 	Sell = {
 		-- Suitcases, by rarity.
@@ -292,8 +318,11 @@ local Config = {
 		MuffleFrom = 40,
 		MuffleHighGain = -40,
 		MuffleMidGain = -14,
-		SwayFrom = 50,
-		SwayDegrees = 1.2,
+		-- In first person (the whole run) the sway is felt more: it starts later, builds slowly (squared)
+		-- and is weaker on touch screens, where it sickens sooner.
+		SwayFrom = 65,
+		SwayDegrees = 1,
+		SwayTouchFactor = 0.6,
 		SwaySpeed = 0.9,
 	},
 	Pizza = {
@@ -436,6 +465,8 @@ local Config = {
 		-- A room can be both locked and dark only from this room on.
 		MinDarkLockedRoom = 10,
 		SearchSeconds = 1.5,
+		-- How close the keycard's and master key's prompts show (the server allows MaxDistance).
+		PromptDistance = 8,
 		-- Server-side limit, above the prompt's own range to tolerate latency.
 		MaxDistance = 14,
 		-- A dropped card rests this far above the floor found by a ray of this length.

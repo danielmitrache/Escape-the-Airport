@@ -32,6 +32,9 @@
         },
         "Feedback": {
           "$className": "RemoteEvent"
+        },
+        "TutorialSkip": {
+          "$className": "RemoteEvent"
         }
       }
     },

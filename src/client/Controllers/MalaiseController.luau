@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
+local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Malaise
@@ -80,7 +81,8 @@ function MalaiseController.Start()
 		equalizer.HighGain = Config.MuffleHighGain * muffle
 		equalizer.MidGain = Config.MuffleMidGain * muffle
 
-		local sway = strength(shown, Config.SwayFrom)
+		local touchFactor = if UserInputService.TouchEnabled then Config.SwayTouchFactor else 1
+		local sway = strength(shown, Config.SwayFrom) ^ 2 * touchFactor
 		if sway > 0 then
 			local now = os.clock()
 			local amount = math.rad(Config.SwayDegrees) * sway

@@ -178,7 +178,10 @@ function ShopController.Start()
 			remote:FireServer(product.Id)
 		end)
 	end
-	;(window:WaitForChild("Close") :: TextButton).Activated:Connect(function()
+	local close = window:WaitForChild("Close") :: TextButton
+	-- While the window is open, the mouse is free even in first person (it would be locked to the centre).
+	close.Modal = true
+	close.Activated:Connect(function()
 		setOpen(false)
 	end)
 

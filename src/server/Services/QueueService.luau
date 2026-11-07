@@ -258,7 +258,7 @@ end
 
 local function onRoomGenerated(room: Model, index: number, run: any)
 	local state = run.data.Queue :: RunState?
-	if not state or index < Config.MinRoomIndex then
+	if not state or run.tutorial or index < Config.MinRoomIndex then
 		return
 	end
 	local points = getQueuePoints(room)

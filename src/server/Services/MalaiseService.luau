@@ -45,7 +45,8 @@ local function stepPlayer(player: Player, seconds: number)
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local run = RunService.GetRun(player)
-	if not run or not humanoid or humanoid.Health <= 0 or not root then
+	-- Nothing presses in the tutorial.
+	if not run or run.tutorial or not humanoid or humanoid.Health <= 0 or not root then
 		return
 	end
 	if player:GetAttribute("ExitBlackout") == true then

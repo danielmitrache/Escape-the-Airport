@@ -28,6 +28,9 @@ local controllers = {
 	load("GhostChoiceController"),
 	load("NametagController"),
 	load("SoundCueController"),
+	load("TutorialController"),
+	load("MenuMouseController"),
+	load("MobileLayoutController"),
 }
 -- The Queue (M8); off with Config.Queue.Enabled.
 if Config.Queue.Enabled then

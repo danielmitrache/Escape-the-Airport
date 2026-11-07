@@ -50,11 +50,11 @@ local function onExitTriggered(player: Player, panel: BasePart, run, roomIndex: 
 	RunService.End(player, "Extracted", `took EXIT in room {roomIndex}`)
 end
 
-local function placeExitDoor(room: Model, index: number, run)
-	if room:GetAttribute("HasExitDoor") ~= true or index < Config.MinRoomIndex then
+local function placeExitDoor(room: Model, index: number, run, forced: boolean?)
+	if room:GetAttribute("HasExitDoor") ~= true or (run.tutorial and not forced) then
 		return
 	end
-	if run.data.Exit.placementRng:NextNumber() > Config.Chance then
+	if not forced and (index < Config.MinRoomIndex or run.data.Exit.placementRng:NextNumber() > Config.Chance) then
 		return
 	end
 	local point = (room:FindFirstChild("Spawns") :: Folder):FindFirstChild("ExitDoor") :: Attachment
@@ -66,6 +66,11 @@ local function placeExitDoor(room: Model, index: number, run)
 		onExitTriggered(player, panel, run, index)
 	end)
 	door.Parent = room
+end
+
+-- The tutorial's EXIT is always there (TutorialService).
+function ExitService.PlaceDoor(room: Model, index: number, run)
+	placeExitDoor(room, index, run, true)
 end
 
 function ExitService.Init()

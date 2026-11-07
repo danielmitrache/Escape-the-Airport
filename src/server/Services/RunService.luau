@@ -33,6 +33,8 @@ export type Run = {
 	state: Configuration,
 	players: { Player },
 	ended: boolean,
+	-- The first-time tutorial (Config.Tutorial): fixed rooms, nothing random in them.
+	tutorial: boolean,
 	-- Per-service state, keyed by service name.
 	data: { [string]: any },
 }
@@ -53,6 +55,7 @@ local endingCallbacks: { (run: Run) -> () } = {}
 local playerLeftCallbacks: { (run: Run, player: Player, kind: EndKind) -> () } = {}
 local playerEnteredCallbacks: { (run: Run, player: Player) -> () } = {}
 local arrivalProvider: ((player: Player) -> CFrame?)? = nil
+local tutorialProvider: ((player: Player) -> boolean)? = nil
 
 local function getAliveRoot(player: Player): BasePart?
 	local character = player.Character
@@ -80,7 +83,7 @@ local function newFolder(name: string, parent: Instance): Folder
 	return folder
 end
 
-local function create(): Run?
+local function create(tutorial: boolean?): Run?
 	local slot = freeSlot()
 	if not slot then
 		return nil
@@ -96,7 +99,7 @@ local function create(): Run?
 	local run: Run = {
 		id = id,
 		slot = slot,
-		seed = RoomConfig.Seed or Random.new():NextInteger(1, 2 ^ 31 - 1),
+		seed = if tutorial then AllConfig.Tutorial.Seed else RoomConfig.Seed or Random.new():NextInteger(1, 2 ^ 31 - 1),
 		origin = CFrame.new(0, slot * Config.SpacingY, 0),
 		folder = folder,
 		rooms = newFolder("Rooms", folder),
@@ -105,6 +108,7 @@ local function create(): Run?
 		state = state,
 		players = {},
 		ended = false,
+		tutorial = tutorial == true,
 		data = {},
 	}
 	slots[slot] = run
@@ -189,7 +193,7 @@ function RunService.Enter(player: Player): boolean
 	if playerRuns[player] or inTransition[player] or not getAliveRoot(player) then
 		return false
 	end
-	local run = create()
+	local run = create(tutorialProvider ~= nil and tutorialProvider(player))
 	if not run then
 		warn(`[RunService] no free run slot for {player.Name}`)
 		return false
@@ -298,6 +302,11 @@ end
 -- A player arrived in room 1 of a run (what they start with goes on here).
 function RunService.OnPlayerEnteredRun(callback: (run: Run, player: Player) -> ())
 	table.insert(playerEnteredCallbacks, callback)
+end
+
+-- Whether a player's next run is the tutorial's (TutorialService).
+function RunService.SetTutorialProvider(provider: (player: Player) -> boolean)
+	tutorialProvider = provider
 end
 
 -- Where a player arrives back in the hangar; the hangar's SpawnLocation when this gives nothing.

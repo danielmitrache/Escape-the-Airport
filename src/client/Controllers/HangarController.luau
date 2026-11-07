@@ -1,7 +1,8 @@
 --!strict
 -- The hangar side of the client: the run's HUD (Malaise, flashlight, keycards, pizza) only shows
--- inside a run, and coming back shows how the run ended. Lighting and the storm's loudness are
--- AtmosphereController's. The server owns RunId, LastRunResult and LastRunGate.
+-- inside a run, the camera is locked in first person there, and coming back shows how the run
+-- ended. Lighting and the storm's loudness are AtmosphereController's. The server owns RunId,
+-- LastRunResult and LastRunGate.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -97,6 +98,31 @@ function HangarController.Start()
 	player = Players.LocalPlayer
 	playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
 	local wasInRun = false
+	-- First person in the terminal, free zoom in the hangar. RunId changes behind the black screen
+	-- of the trip, so the switch is not seen.
+	local savedZoom: number? = nil
+	local defaultMinZoom = player.CameraMinZoomDistance
+	local function applyCamera()
+		local inRun = player:GetAttribute("RunId") ~= nil
+		if inRun and player.CameraMode ~= Enum.CameraMode.LockFirstPerson then
+			local camera = workspace.CurrentCamera
+			savedZoom = (camera.CFrame.Position - camera.Focus.Position).Magnitude
+			player.CameraMode = Enum.CameraMode.LockFirstPerson
+		elseif not inRun and player.CameraMode == Enum.CameraMode.LockFirstPerson then
+			player.CameraMode = Enum.CameraMode.Classic
+			-- Back to the zoom the player had in the hangar, not stuck at the head.
+			local zoom = savedZoom
+			if zoom and zoom > defaultMinZoom + 1 then
+				player.CameraMinZoomDistance = math.min(zoom, player.CameraMaxZoomDistance)
+				task.delay(0.1, function()
+					player.CameraMinZoomDistance = defaultMinZoom
+				end)
+			end
+		end
+	end
+	player:GetAttributeChangedSignal("RunId"):Connect(applyCamera)
+	applyCamera()
+
 	RunUtil.WatchMyRun(function(run: Instance?)
 		setRunHud(run ~= nil)
 		-- Back from a run, not just joined.

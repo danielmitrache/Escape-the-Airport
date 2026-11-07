@@ -73,7 +73,11 @@ local function now(): number
 	return workspace:GetServerTimeNow()
 end
 
-local function getSeconds(rarity: string): number
+local function getSeconds(rarity: string, player: Player): number
+	-- The tutorial's hatch is quick, whatever the rarity.
+	if player:GetAttribute("TutorialStep") == "Hatch" then
+		return AllConfig.Tutorial.HatchSeconds
+	end
 	local seconds = Config.Seconds[rarity] or Config.Seconds.Common
 	return if RunServiceRoblox:IsStudio() then seconds / Config.StudioTimeScale else seconds
 end
@@ -169,7 +173,7 @@ local function onHatch(player: Player, cell: Model, spot: Attachment, model: Mod
 	local top = machine:FindFirstChild("Top") :: Attachment
 	placeModel(suitcase.rarity, top.WorldCFrame, machine)
 	Feedback.Broadcast("HatchStart", { rarity = suitcase.rarity, from = from, machine = machine, owner = player })
-	setMachine(machine, "Running", suitcase, now() + getSeconds(suitcase.rarity))
+	setMachine(machine, "Running", suitcase, now() + getSeconds(suitcase.rarity, player))
 	print(`[HatchService] {player.Name} put a {suitcase.rarity} suitcase in {machine.Name}`)
 end
 

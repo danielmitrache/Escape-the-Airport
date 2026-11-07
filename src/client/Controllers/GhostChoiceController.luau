@@ -28,6 +28,8 @@ function GhostChoiceController.Start()
 	local template = list:WaitForChild("RowTemplate") :: TextButton
 	local letGo = window:WaitForChild("LetGo") :: TextButton
 	local cancel = window:WaitForChild("Cancel") :: TextButton
+	-- While the window is open, the mouse is free even in first person (it would be locked to the centre).
+	cancel.Modal = true
 	local remote = (ReplicatedStorage:WaitForChild("Remotes") :: Folder):WaitForChild("GhostChoice") :: RemoteEvent
 
 	local machine: string? = nil

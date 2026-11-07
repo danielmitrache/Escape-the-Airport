@@ -38,7 +38,8 @@ end
 -- Known before the room exists, so the room ahead of it can get a better chance of a battery.
 -- Each room draws once, in order, so a seed always gives the same sequence.
 function PowerService.WillLoseLights(run, index: number): boolean
-	if index < Config.MinRoomIndex then
+	-- The tutorial's dark room is TutorialService's.
+	if index < Config.MinRoomIndex or run.tutorial then
 		return false
 	end
 	local state: PowerState = run.data.Power

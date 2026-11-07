@@ -9,6 +9,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Rooms
+local TutorialConfig = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Tutorial
 
 -- RunService's Run; kept loose here, as RunService requires this module.
 type Run = any
@@ -36,6 +37,7 @@ type RoomState = {
 local RoomService = {}
 
 local templates: { Model } = {}
+local templatesByName: { [string]: Model } = {}
 local propsRoot: Folder
 -- Relative to a run's origin.
 local startOffset: CFrame
@@ -209,6 +211,7 @@ local function sealEntrance(room: Model)
 end
 
 local onDoorTriggered: (run: Run, index: number, player: Player) -> ()
+local isDeadEnd: (run: Run, index: number) -> boolean
 
 -- Returns false when no room type fits; the caller retries on the next door press.
 local function generateNext(run: Run): boolean
@@ -217,8 +220,10 @@ local function generateNext(run: Run): boolean
 	local previous = state.rooms[state.lastGenerated]
 	local target: CFrame = if previous then getExit(previous).CFrame else state.startCFrame
 
+	-- The tutorial's run has its rooms written down.
+	local fixed = if run.tutorial then templatesByName[TutorialConfig.Rooms[index]] else nil
 	for _, variety in { true, false } do
-		local candidates = getCandidates(state, index, variety)
+		local candidates = if fixed then { fixed } else getCandidates(state, index, variety)
 		for _ = 1, Config.MaxPlacementAttempts do
 			if #candidates == 0 then
 				break
@@ -234,7 +239,10 @@ local function generateNext(run: Run): boolean
 				room:SetAttribute("RoomIndex", index)
 				room:SetAttribute("Template", template.Name)
 				local prompt = getPrompt(room)
-				prompt.Enabled = index == state.currentDoor
+				-- No line of sight: on phones the camera sits behind the player, and its ray to the door's
+				-- centre hits the frame, so the prompt never showed. Only the current door's is on anyway.
+				prompt.RequiresLineOfSight = false
+				prompt.Enabled = index == state.currentDoor and not isDeadEnd(run, index)
 				local openSound = Instance.new("Sound")
 				openSound.Name = "OpenSound"
 				openSound.SoundId = Config.DoorOpenSoundId
@@ -274,7 +282,15 @@ local function generateNext(run: Run): boolean
 	return false
 end
 
+-- The tutorial's last room: its door stays shut, and nothing is generated past it.
+isDeadEnd = function(run: Run, index: number): boolean
+	return run.tutorial and index >= #TutorialConfig.Rooms
+end
+
 local function generateUpTo(run: Run, index: number)
+	if run.tutorial then
+		index = math.min(index, #TutorialConfig.Rooms)
+	end
 	while getState(run).lastGenerated < index do
 		if not generateNext(run) then
 			return
@@ -395,7 +411,7 @@ onDoorTriggered = function(run: Run, index: number, player: Player)
 	end
 
 	state.currentDoor = index + 1
-	getPrompt(state.rooms[state.currentDoor]).Enabled = true
+	getPrompt(state.rooms[state.currentDoor]).Enabled = not isDeadEnd(run, state.currentDoor)
 	local openSound = getPanel(room):FindFirstChild("OpenSound") :: Sound?
 	if openSound then
 		openSound:Play()
@@ -491,6 +507,7 @@ function RoomService.Init()
 		if child:IsA("Model") then
 			validateTemplate(child)
 			table.insert(templates, child)
+			templatesByName[child.Name] = child
 		end
 	end
 	assert(#templates > 0, "ServerStorage/Rooms has no room models")
