@@ -14,11 +14,14 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AllConfig = require(Shared:WaitForChild("Config") :: ModuleScript) :: any
 local Config = AllConfig.Hatch
 local SuitcaseConfig = AllConfig.Suitcases
+local SellConfig = AllConfig.Sell
 local Services = script.Parent
 local HangarService = require(Services:WaitForChild("HangarService") :: ModuleScript) :: any
 local GhostService = require(Services:WaitForChild("GhostService") :: ModuleScript) :: any
+local Feedback = require(Services.Parent:WaitForChild("Util"):WaitForChild("Feedback") :: ModuleScript) :: any
 
 local HATCH_PROMPT = "HatchPrompt"
+local SELL_PROMPT = "SellPrompt"
 local RELEASE_PROMPT = "ReleasePrompt"
 
 export type Suitcase = {
@@ -29,7 +32,7 @@ export type Suitcase = {
 local HatchService = {}
 
 local templates: { [string]: Model } = {}
-local releasedCallbacks: { (player: Player, data: any) -> () } = {}
+local releasedCallbacks: { (player: Player, data: any, pad: BasePart?) -> () } = {}
 -- A ghost rolled for a Ready machine, waiting for its owner to choose where it goes.
 local pendingGhosts: { [BasePart]: any } = {}
 local choiceRemote: RemoteEvent
@@ -159,11 +162,13 @@ local function onHatch(player: Player, cell: Model, spot: Attachment, model: Mod
 		rarity = spot:GetAttribute("Suitcase") :: string,
 		gate = spot:GetAttribute("SuitcaseGate") :: number,
 	}
+	local from = handle.Position
 	model:Destroy()
 	spot:SetAttribute("Suitcase", nil)
 	spot:SetAttribute("SuitcaseGate", nil)
 	local top = machine:FindFirstChild("Top") :: Attachment
 	placeModel(suitcase.rarity, top.WorldCFrame, machine)
+	Feedback.Broadcast("HatchStart", { rarity = suitcase.rarity, from = from, machine = machine, owner = player })
 	setMachine(machine, "Running", suitcase, now() + getSeconds(suitcase.rarity))
 	print(`[HatchService] {player.Name} put a {suitcase.rarity} suitcase in {machine.Name}`)
 end
@@ -189,7 +194,7 @@ local function finishRelease(player: Player, cell: Model, machine: BasePart, dat
 	HatchService.RefreshRate(cell)
 	print(`[HatchService] {player.Name} released {data.type} ({data.rarity}, {data.era}, {data.mutation}, → {data.destination})`)
 	for _, callback in releasedCallbacks do
-		callback(player, data)
+		callback(player, data, pad)
 	end
 end
 
@@ -252,15 +257,78 @@ local function onChoice(player: Player, machineName: unknown, choice: unknown)
 end
 
 -- A ghost on a pad, facing the aisle like the cell itself.
+-- Selling -----------------------------------------------------------------------------------------
+-- Only the cell's owner, close enough; the price is the server's, from Config.Sell.
+
+function HatchService.GetSuitcasePrice(rarity: string): number
+	return SellConfig.SuitcasePrices[rarity] or SellConfig.SuitcasePrices.Common
+end
+
+function HatchService.GetGhostPrice(data: any): number
+	return math.floor(GhostService.GetRate(data) * SellConfig.GhostSecondsOfProduction)
+end
+
+local function addSellPrompt(part: BasePart, objectText: string, price: number): ProximityPrompt
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = SELL_PROMPT
+	prompt.ActionText = `Sell for {price} Miles`
+	prompt.ObjectText = objectText
+	prompt.KeyboardKeyCode = SellConfig.KeyCode
+	prompt.GamepadKeyCode = Enum.KeyCode.ButtonY
+	prompt.HoldDuration = SellConfig.HoldSeconds
+	prompt.MaxActivationDistance = 9
+	prompt.RequiresLineOfSight = false
+	-- Below the other prompt on the same thing, rather than on top of it.
+	prompt.UIOffset = Vector2.new(0, 80)
+	prompt.Parent = part
+	return prompt
+end
+
+local function payOut(player: Player, amount: number, what: string, rarity: string, position: Vector3)
+	player:SetAttribute("Miles", ((player:GetAttribute("Miles") :: number?) or 0) + amount)
+	Feedback.Send(player, "Sold", { what = what, rarity = rarity, amount = amount, position = position })
+	print(`[HatchService] {player.Name} sold {what} ({rarity}) for {amount} Miles`)
+end
+
+local function onSellSuitcase(player: Player, cell: Model, spot: Attachment, model: Model)
+	local handle = model.PrimaryPart
+	local rarity = spot:GetAttribute("Suitcase") :: string?
+	if not model.Parent or not handle or not rarity or not canUse(player, cell, handle) then
+		return
+	end
+	local position = handle.Position
+	model:Destroy()
+	spot:SetAttribute("Suitcase", nil)
+	spot:SetAttribute("SuitcaseGate", nil)
+	payOut(player, HatchService.GetSuitcasePrice(rarity), `a {rarity} suitcase`, rarity, position)
+end
+
+local function onSellGhost(player: Player, cell: Model, pad: BasePart, ghost: Model)
+	if ghost.Parent ~= pad or not canUse(player, cell, pad) then
+		return
+	end
+	local data = GhostService.ReadData(ghost)
+	local position = pad.Position
+	ghost:Destroy()
+	HatchService.RefreshRate(cell)
+	payOut(player, HatchService.GetGhostPrice(data), string.upper(data.type), data.rarity, position)
+end
+
 function HatchService.PlaceGhost(cell: Model, pad: BasePart, data: any, owner: Player)
 	local stand = pad:FindFirstChild("Stand") :: Attachment
 	local aisle = (cell.PrimaryPart :: BasePart).CFrame.LookVector
 	local ghost = GhostService.Spawn(data, CFrame.lookAt(stand.WorldPosition, stand.WorldPosition + aisle), pad, owner)
 	ghost.Name = "Ghost"
+	local root = ghost.PrimaryPart :: BasePart
+	local prompt = addSellPrompt(root, `{string.upper(data.type)} ({data.rarity})`, HatchService.GetGhostPrice(data))
+	prompt.UIOffset = Vector2.zero
+	prompt.Triggered:Connect(function(who: Player)
+		onSellGhost(who, cell, pad, ghost)
+	end)
 end
 
--- A ghost came out of a suitcase (for the registry).
-function HatchService.OnGhostReleased(callback: (player: Player, data: any) -> ())
+-- A ghost came out of a suitcase (for the registry); pad is where it stands, nil if it was let go.
+function HatchService.OnGhostReleased(callback: (player: Player, data: any, pad: BasePart?) -> ())
 	table.insert(releasedCallbacks, callback)
 end
 
@@ -280,6 +348,10 @@ local function placeOnRack(cell: Model, spot: Attachment, suitcase: Suitcase)
 	prompt.Parent = model.PrimaryPart
 	prompt.Triggered:Connect(function(who: Player)
 		onHatch(who, cell, spot, model)
+	end)
+	local sell = addSellPrompt(model.PrimaryPart :: BasePart, `{suitcase.rarity} suitcase`, HatchService.GetSuitcasePrice(suitcase.rarity))
+	sell.Triggered:Connect(function(who: Player)
+		onSellSuitcase(who, cell, spot, model)
 	end)
 end
 
@@ -460,6 +532,7 @@ local function collect(cell: Model, hit: BasePart)
 	end
 	cell:SetAttribute("Unclaimed", unclaimed - whole)
 	player:SetAttribute("Miles", ((player:GetAttribute("Miles") :: number?) or 0) + whole)
+	Feedback.Broadcast("Collect", { amount = whole, collector = cell:FindFirstChild("Collector"), owner = player })
 end
 
 function HatchService.Init()

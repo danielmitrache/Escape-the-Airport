@@ -15,6 +15,7 @@ local PowerService = require(Services:WaitForChild("PowerService") :: ModuleScri
 local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) :: any
 local FlashlightService = require(Services:WaitForChild("FlashlightService") :: ModuleScript) :: any
 local MalaiseService = require(Services:WaitForChild("MalaiseService") :: ModuleScript) :: any
+local Feedback = require(Services.Parent:WaitForChild("Util"):WaitForChild("Feedback") :: ModuleScript) :: any
 
 local TAKE_PROMPT_NAME = "TakePrompt"
 
@@ -40,6 +41,7 @@ local function spawnBattery(room: Model, point: Attachment)
 	local prompt = part:FindFirstChildOfClass("ProximityPrompt") :: ProximityPrompt
 	prompt.Triggered:Connect(function(player: Player)
 		if battery.Parent and isInReach(player, part) and FlashlightService.AddBattery(player, Config.Amount) then
+			Feedback.Send(player, "Pickup", { item = "Battery", position = part.Position })
 			battery:Destroy()
 		end
 	end)
@@ -62,6 +64,7 @@ local function spawnSlice(room: Model, position: Vector3, pizzaRng: Random)
 	local eatPrompt = part:FindFirstChildOfClass("ProximityPrompt") :: ProximityPrompt
 	eatPrompt.Triggered:Connect(function(player: Player)
 		if slice.Parent and isInReach(player, part) and MalaiseService.Relieve(player, PizzaConfig.Relief) then
+			Feedback.Send(player, "Pickup", { item = "PizzaEaten", position = part.Position })
 			slice:Destroy()
 		end
 	end)
@@ -78,6 +81,7 @@ local function spawnSlice(room: Model, position: Vector3, pizzaRng: Random)
 	takePrompt.Triggered:Connect(function(player: Player)
 		local count = getCarriedPizza(player)
 		if slice.Parent and isInReach(player, part) and count < PizzaConfig.MaxCarried then
+			Feedback.Send(player, "Pickup", { item = "Pizza", position = part.Position })
 			slice:Destroy()
 			player:SetAttribute("PizzaCount", count + 1)
 		end
@@ -102,6 +106,7 @@ local function onEatPizza(player: Player)
 	end
 	if MalaiseService.Relieve(player, PizzaConfig.Relief) then
 		player:SetAttribute("PizzaCount", count - 1)
+		Feedback.Send(player, "Pickup", { item = "PizzaEaten" })
 	end
 end
 

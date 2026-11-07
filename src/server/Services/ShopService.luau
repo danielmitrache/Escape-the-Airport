@@ -15,6 +15,7 @@ local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).S
 local Movement = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("Movement") :: ModuleScript) :: any
 local RunService = require(script.Parent:WaitForChild("RunService") :: ModuleScript) :: any
 local KeycardService = require(script.Parent:WaitForChild("KeycardService") :: ModuleScript) :: any
+local Feedback = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("Feedback") :: ModuleScript) :: any
 
 local ShopService = {}
 
@@ -61,11 +62,17 @@ local function onBuy(player: Player, id: unknown)
 	local level = getLevel(player, id)
 	local price = product.Prices[level + 1]
 	local miles = (player:GetAttribute("Miles") :: number?) or 0
-	if not price or miles < price then
+	if not price then
+		Feedback.Send(player, "PurchaseFailed", { id = id, reason = "MAX LEVEL" })
+		return
+	end
+	if miles < price then
+		Feedback.Send(player, "PurchaseFailed", { id = id, reason = `NEED {math.ceil(price - miles)} MORE MILES` })
 		return
 	end
 	player:SetAttribute("Miles", miles - price)
 	player:SetAttribute(`Upgrade_{id}`, level + 1)
+	Feedback.Send(player, "Purchase", { id = id, name = product.Name, level = level + 1, max = #product.Prices })
 	applyEffects(player)
 	print(`[ShopService] {player.Name} bought {id} level {level + 1} for {price} Miles`)
 end

@@ -29,6 +29,9 @@
         },
         "GhostChoice": {
           "$className": "RemoteEvent"
+        },
+        "Feedback": {
+          "$className": "RemoteEvent"
         }
       }
     },

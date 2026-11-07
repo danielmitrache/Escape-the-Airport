@@ -15,6 +15,7 @@ local Services = script.Parent
 local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript) :: any
 local PowerService = require(Services:WaitForChild("PowerService") :: ModuleScript) :: any
 local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) :: any
+local Feedback = require(Services.Parent:WaitForChild("Util"):WaitForChild("Feedback") :: ModuleScript) :: any
 
 local LED_OPEN = Color3.fromRGB(70, 220, 90)
 
@@ -139,6 +140,7 @@ local function takeCard(lock: Lock, player: Player)
 	if not part or not isInReach(player, part) then
 		return
 	end
+	Feedback.Send(player, "Pickup", { item = "Keycard", position = part.Position })
 	lock.card = nil
 	card:Destroy()
 	heldLock[player] = lock
@@ -201,6 +203,7 @@ local function takeMasterKey(key: Model, player: Player)
 	if not part or not isInReach(player, part) then
 		return
 	end
+	Feedback.Send(player, "Pickup", { item = "MasterKey", position = part.Position })
 	key:Destroy()
 	heldMaster[player] = true
 	player:SetAttribute("HasMasterKey", true)

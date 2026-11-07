@@ -153,6 +153,24 @@ local Config = {
 		-- Studio only: "/miles 1000" in chat gives Miles.
 		DebugCommand = "/miles",
 	},
+	-- Selling, in the owner's cell: a suitcase off the rack, or a ghost off its pad, for Miles.
+	Sell = {
+		-- Suitcases, by rarity.
+		SuitcasePrices = {
+			Common = 50,
+			Uncommon = 150,
+			Rare = 500,
+			Epic = 1500,
+			Legendary = 5000,
+			Mythic = 15000,
+			Secret = 40000,
+		},
+		-- A ghost sells for this many seconds of what it makes (its Miles per second).
+		GhostSecondsOfProduction = 300,
+		-- Held, so nothing is sold by accident; on R, beside the Hatch prompt (E).
+		HoldSeconds = 1.2,
+		KeyCode = Enum.KeyCode.R,
+	},
 	Hatch = {
 		-- Seconds in a hatching machine, by rarity (GDD). The timer runs on server time.
 		Seconds = {
@@ -538,6 +556,60 @@ local Config = {
 		WarningFlickerMin = 0.002,
 		WarningFlickerMax = 0.04,
 		WarningRecoverChance = 0.25,
+		-- Arriving in a run: the first room's lights come on this long after the black screen lifts,
+		-- spread over PowerUpSpread seconds, with a breaker clunk and a power-up hum.
+		PowerUpDelay = 0.35,
+		PowerUpSpread = 0.4,
+		PowerUpSoundIds = { "rbxassetid://9126028623", "rbxassetid://9117888197" },
+		PowerUpVolume = 0.7,
+	},
+	-- Visual and sound feedback (client only, from Remotes/Feedback). Rarer is louder and bigger.
+	Feedback = {
+		-- By rarity: Sound (+ Sting on top), particles in a burst, light flash range, banner size
+		-- (0 = small toast), screen shake and white flash, and whether the whole server hears of it.
+		Tiers = {
+			Common = { Sound = "rbxassetid://4612374209", Volume = 0.5, Burst = 12, Flash = 0, Banner = 0, Shake = 0, ScreenFlash = 0, Server = false },
+			Uncommon = { Sound = "rbxassetid://4612374209", Volume = 0.6, Pitch = 1.15, Burst = 20, Flash = 8, Banner = 0, Shake = 0, ScreenFlash = 0, Server = false },
+			Rare = { Sound = "rbxassetid://9116394545", Volume = 0.7, Burst = 35, Flash = 12, Banner = 1, Shake = 0, ScreenFlash = 0, Server = false },
+			Epic = { Sound = "rbxassetid://9116395089", Volume = 0.8, Burst = 60, Flash = 16, Banner = 1.2, Shake = 0.15, ScreenFlash = 0.25, Server = false },
+			Legendary = { Sound = "rbxassetid://9116395424", Sting = "rbxassetid://1848016523", Volume = 0.9, Burst = 100, Flash = 22, Banner = 1.4, Shake = 0.3, ScreenFlash = 0.4, Server = true },
+			Mythic = { Sound = "rbxassetid://9125635650", Sting = "rbxassetid://1848016523", Volume = 1, Burst = 150, Flash = 28, Banner = 1.6, Shake = 0.45, ScreenFlash = 0.55, Server = true },
+			Secret = { Sound = "rbxassetid://9125635650", Sting = "rbxassetid://1848016523", Volume = 1, Pitch = 0.85, Burst = 200, Flash = 32, Banner = 1.8, Shake = 0.6, ScreenFlash = 0.7, Server = true },
+		},
+		-- Suitcases lying in a run: sparkles from this rarity on, a beam of light from Beam on, and a
+		-- sting the first time one of these is in view (and in sight) within SpotDistance.
+		SparkleFrom = "Rare",
+		BeamFrom = "Epic",
+		SpotFrom = "Epic",
+		SpotDistance = 45,
+		SpotSoundId = "rbxassetid://9116395085",
+		PickupSoundId = "rbxassetid://2575934454",
+		CoinSoundId = "rbxassetid://1169806635",
+		PurchaseSoundId = "rbxassetid://4612374036",
+		ErrorSoundId = "rbxassetid://91501650514390",
+		RecordSoundId = "rbxassetid://1848016523",
+		HatchSoundId = "rbxassetid://9125635650",
+		ReadySoundId = "rbxassetid://9116394876",
+		NewGhostSoundId = "rbxassetid://9045122780",
+		-- Moments (SoundCueController): the flashlight's switch (heard by players nearby, from the
+		-- head), arriving in a run, stepping into a dark wing, and the two ways a run ends.
+		FlashlightSoundId = "rbxassetid://9070807695",
+		FlashlightVolume = 1,
+		RunStartSoundIds = { "rbxassetid://1840084286", "rbxassetid://134785366676981" },
+		RunStartVolume = 0.6,
+		WingSoundId = "rbxassetid://125909120236588",
+		WingVolume = 0.7,
+		ExtractedSoundId = "rbxassetid://77836720354344",
+		ExtractedVolume = 0.8,
+		FaintedSoundIds = { "rbxassetid://9119872797", "rbxassetid://115055593775910" },
+		FaintedVolume = 0.8,
+		-- Hangar music: a playlist in turn, faded out in the terminal.
+		LobbyMusicIds = { "rbxassetid://119910164021534", "rbxassetid://93478562208995" },
+		LobbyMusicVolume = 0.25,
+		LobbyMusicFade = 1.5,
+		-- The Miles per second sign above every occupied cell.
+		RateSignHeight = 19,
+		RateSignDistance = 400,
 	},
 }
 

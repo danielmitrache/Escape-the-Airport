@@ -10,6 +10,9 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Flashlight
+local FeedbackConfig = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Feedback
+local RunUtil = require(Shared:WaitForChild("RunUtil") :: ModuleScript) :: any
+local Feedback = require(script.Parent:WaitForChild("FeedbackController") :: ModuleScript) :: any
 
 local ACTION = "ToggleFlashlight"
 local NORMAL_COLOR = Color3.fromRGB(245, 190, 70)
@@ -18,6 +21,7 @@ local LOW_COLOR = Color3.fromRGB(205, 60, 50)
 local FlashlightController = {}
 
 local player: Player
+local lastClick = 0
 local nextDip = 0
 local rng = Random.new()
 
@@ -67,6 +71,14 @@ function FlashlightController.Start()
 	ContextActionService:BindAction(ACTION, function(_, state: Enum.UserInputState)
 		if state == Enum.UserInputState.Begin then
 			remote:FireServer()
+			-- The click plays here, on the key press, not when the server's answer comes back: that
+			-- round trip is late enough to hear. Same limits as the server (in a run, its cooldown).
+			local now = os.clock()
+			if RunUtil.GetMyRunId() ~= nil and now - lastClick >= Config.ToggleCooldown then
+				lastClick = now
+				local on = player:GetAttribute("FlashlightOn") ~= true
+				Feedback.PlaySound(FeedbackConfig.FlashlightSoundId, FeedbackConfig.FlashlightVolume, if on then 1.1 else 0.9)
+			end
 		end
 		return Enum.ContextActionResult.Sink
 	end, true, Enum.KeyCode.F)

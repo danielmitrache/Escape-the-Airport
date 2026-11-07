@@ -29,6 +29,7 @@ local services = {
 	load("HangarService"),
 	load("HatchService"),
 	load("ShopService"),
+	load("RecordService"),
 	load("DataService"),
 }
 -- The Queue (M8); off with Config.Queue.Enabled.

@@ -14,11 +14,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunServiceRoblox = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Data
+local AllConfig = require(Shared:WaitForChild("Config") :: ModuleScript) :: any
+local Config = AllConfig.Data
 local Services = script.Parent
 local ShopService = require(Services:WaitForChild("ShopService") :: ModuleScript) :: any
 local HatchService = require(Services:WaitForChild("HatchService") :: ModuleScript) :: any
+local GhostService = require(Services:WaitForChild("GhostService") :: ModuleScript) :: any
 local ProfileStore = require(Services.Parent:WaitForChild("Vendor"):WaitForChild("ProfileStore") :: ModuleScript) :: any
+local Feedback = require(Services.Parent:WaitForChild("Util"):WaitForChild("Feedback") :: ModuleScript) :: any
 
 local TEMPLATE = {
 	Version = 1,
@@ -27,6 +30,8 @@ local TEMPLATE = {
 	Cell = { Rack = {}, Machines = {}, Ghosts = {}, Unclaimed = 0 },
 	-- [ghost type] = { Count, Eras = {[era] = true}, Mutations = {...}, Destinations = {...} }
 	Registry = {},
+	-- The deepest gate ever reached (RecordService).
+	BestGate = 0,
 	LastSeen = 0,
 }
 
@@ -46,6 +51,7 @@ local function snapshot(player: Player)
 	profile.Data.Miles = shop.Miles
 	profile.Data.Upgrades = shop.Upgrades
 	profile.Data.Cell = HatchService.Export(player)
+	profile.Data.BestGate = math.max(profile.Data.BestGate or 0, (player:GetAttribute("BestGate") :: number?) or 0)
 	profile.Data.LastSeen = os.time()
 end
 
@@ -92,13 +98,14 @@ local function migrate(data: any)
 	end
 end
 
-local function recordDiscovery(player: Player, ghost: any)
+local function recordDiscovery(player: Player, ghost: any, pad: BasePart?)
 	local profile = profiles[player]
 	if not profile then
 		return
 	end
 	local registry = profile.Data.Registry
 	local entry = registry[ghost.type]
+	local isNew = entry == nil
 	if not entry then
 		entry = { Count = 0, Eras = {}, Mutations = {}, Destinations = {} }
 		registry[ghost.type] = entry
@@ -108,6 +115,16 @@ local function recordDiscovery(player: Player, ghost: any)
 	entry.Mutations[ghost.mutation] = true
 	entry.Destinations[ghost.destination] = true
 	publishRegistry(player)
+	local payload = table.clone(ghost)
+	payload.rate = GhostService.GetRate(ghost)
+	Feedback.Broadcast("Ghost", { data = payload, isNew = isNew, count = entry.Count, pad = pad, owner = player })
+	if AllConfig.Feedback.Tiers[ghost.rarity] and AllConfig.Feedback.Tiers[ghost.rarity].Server then
+		Feedback.Broadcast("Announce", {
+			text = `{player.DisplayName} hatched {if isNew then "a NEW " else ""}{string.upper(ghost.rarity)} ghost: {string.upper(ghost.type)}`,
+			rarity = ghost.rarity,
+			owner = player,
+		})
+	end
 end
 
 local function waitForCell(player: Player): boolean
@@ -151,6 +168,7 @@ local function onPlayerAdded(player: Player)
 	local data = profile.Data
 	ShopService.Import(player, { Miles = data.Miles, Upgrades = data.Upgrades })
 	HatchService.Import(player, data.Cell)
+	player:SetAttribute("BestGate", math.max(data.BestGate or 0, (player:GetAttribute("BestGate") :: number?) or 0))
 	-- Ghosts kept working while the player was away.
 	if data.LastSeen > 0 then
 		local away = math.clamp(os.time() - data.LastSeen, 0, Config.OfflineProductionHours * 3600)

@@ -65,6 +65,9 @@ local function showResult()
 	if lost > 0 then
 		text ..= ` · {lost} lost`
 	end
+	if player:GetAttribute("LastRunRecord") == true then
+		text ..= " · NEW RECORD!"
+	end
 	detail.Text = text
 	card.BackgroundTransparency = 0.15
 	title.TextTransparency = 0

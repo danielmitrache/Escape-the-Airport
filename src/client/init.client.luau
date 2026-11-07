@@ -9,6 +9,7 @@ local function load(name: string): any
 end
 
 local controllers = {
+	load("FeedbackController"),
 	load("BoardUIController"),
 	load("ExitFadeController"),
 	load("AtmosphereController"),
@@ -26,6 +27,7 @@ local controllers = {
 	load("RegistryController"),
 	load("GhostChoiceController"),
 	load("NametagController"),
+	load("SoundCueController"),
 }
 -- The Queue (M8); off with Config.Queue.Enabled.
 if Config.Queue.Enabled then

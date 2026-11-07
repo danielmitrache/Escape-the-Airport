@@ -17,6 +17,7 @@ local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript
 local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) :: any
 local HatchService = require(Services:WaitForChild("HatchService") :: ModuleScript) :: any
 local Movement = require(Services.Parent:WaitForChild("Util"):WaitForChild("Movement") :: ModuleScript) :: any
+local Feedback = require(Services.Parent:WaitForChild("Util"):WaitForChild("Feedback") :: ModuleScript) :: any
 
 local PROMPT_NAME = "TakeSuitcase"
 local CARRY_SCALE = 0.6
@@ -146,11 +147,17 @@ local function take(player: Player, model: Model, rarity: string, gate: number, 
 	then
 		return
 	end
+	local position = handle.Position
 	model:Destroy()
 	local item: Carried = { rarity = rarity, gate = gate, model = nil }
 	table.insert(list, item)
 	carried[player] = list
 	attachToBack(player, item, #list)
+	Feedback.Send(player, "Suitcase", { rarity = rarity, position = position })
+	local tier = AllConfig.Feedback.Tiers[rarity]
+	if tier and tier.Server then
+		Feedback.Broadcast("Announce", { text = `{player.DisplayName} found a {string.upper(rarity)} suitcase at GATE {gate}`, rarity = rarity, owner = player })
+	end
 	refreshAttributes(player)
 	print(`[SuitcaseService] {player.Name} took a {rarity} suitcase at gate {gate}`)
 end

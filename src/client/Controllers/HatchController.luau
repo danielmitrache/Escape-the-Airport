@@ -6,10 +6,16 @@
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local AllConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config") :: ModuleScript) :: any
+local FeedbackConfig = AllConfig.Feedback
+local Feedback = require(script.Parent:WaitForChild("FeedbackController") :: ModuleScript) :: any
 
 local GHOST_TAG = "Ghost"
-local OWN_PROMPTS = { HatchPrompt = true, ReleasePrompt = true }
+local OWN_PROMPTS = { HatchPrompt = true, ReleasePrompt = true, SellPrompt = true }
 local FLOAT_HEIGHT = 0.35
 local FLOAT_SPEED = 1.4
 local DISPLAY_INTERVAL = 0.25
@@ -163,6 +169,71 @@ local function watchPrompt(prompt: Instance)
 	apply()
 end
 
+-- A sign high over every occupied cell, for the whole hangar: whose it is and its Miles per second.
+local function getRateSign(cell: Instance): BillboardGui?
+	local floor = (cell :: Model).PrimaryPart
+	if not floor then
+		return nil
+	end
+	local sign = floor:FindFirstChild("RateSign") :: BillboardGui?
+	if sign then
+		return sign
+	end
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "RateSign"
+	gui.Size = UDim2.fromScale(18, 4.5)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, FeedbackConfig.RateSignHeight, 0)
+	gui.MaxDistance = FeedbackConfig.RateSignDistance
+	gui.LightInfluence = 0
+	gui.Adornee = floor
+	local owner = Instance.new("TextLabel")
+	owner.Name = "Owner"
+	owner.Size = UDim2.fromScale(1, 0.38)
+	owner.BackgroundTransparency = 1
+	owner.Font = Enum.Font.GothamBold
+	owner.TextScaled = true
+	owner.TextColor3 = Color3.fromRGB(235, 235, 225)
+	owner.TextStrokeTransparency = 0.3
+	owner.Parent = gui
+	local rate = Instance.new("TextLabel")
+	rate.Name = "Rate"
+	rate.Position = UDim2.fromScale(0, 0.38)
+	rate.Size = UDim2.fromScale(1, 0.62)
+	rate.BackgroundTransparency = 1
+	rate.Font = Enum.Font.GothamBlack
+	rate.TextScaled = true
+	rate.TextColor3 = Color3.fromRGB(255, 205, 60)
+	rate.TextStrokeTransparency = 0.2
+	rate.Parent = gui
+	gui.Parent = floor
+	return gui
+end
+
+local function refreshRateSign(cell: Instance)
+	local sign = getRateSign(cell)
+	if not sign then
+		return
+	end
+	local name = cell:GetAttribute("OwnerName") :: string?
+	sign.Enabled = name ~= nil
+	if name then
+		local rate = (cell:GetAttribute("MilesRate") :: number?) or 0
+		local owner = sign:FindFirstChild("Owner") :: TextLabel
+		local label = sign:FindFirstChild("Rate") :: TextLabel
+		owner.Text = string.upper(name)
+		local shown = if rate % 1 == 0 then Feedback.FormatNumber(rate) else string.format("%.1f", rate)
+		local text = `✈ {shown} MILES/S`
+		if label.Text ~= text then
+			label.Text = text
+			-- A change pops, so the hangar sees a cell grow.
+			local scale = label:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
+			scale.Parent = label
+			scale.Scale = 1.3
+			TweenService:Create(scale, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+		end
+	end
+end
+
 -- The collector shows what piled up and how fast it grows.
 local function refreshCollectors(hangar: Instance)
 	local cells = hangar:FindFirstChild("Cells")
@@ -170,12 +241,37 @@ local function refreshCollectors(hangar: Instance)
 		return
 	end
 	for _, cell in cells:GetChildren() do
+		refreshRateSign(cell)
 		local collector = cell:FindFirstChild("Collector")
 		local label = collector and collector:FindFirstChildWhichIsA("TextLabel", true)
 		if label then
 			local unclaimed = math.floor((cell:GetAttribute("Unclaimed") :: number?) or 0)
 			local rate = (cell:GetAttribute("MilesRate") :: number?) or 0
 			label.Text = if rate > 0 then `{unclaimed}\n+{rate}/s` else "MILES"
+		end
+	end
+end
+
+-- Machines as last seen, to catch the moment one becomes Ready; Ready ones pulse.
+local machineStates: { [BasePart]: string } = {}
+local readyMachines: { [BasePart]: boolean } = {}
+
+local function noteState(machine: BasePart, state: string?)
+	local previous = machineStates[machine]
+	machineStates[machine] = state or "Empty"
+	readyMachines[machine] = if state == "Ready" then true else nil
+	if state == "Ready" and previous == "Running" then
+		local rarity = (machine:GetAttribute("Suitcase") :: string?) or "Common"
+		local color = Feedback.GetRarityColor(rarity)
+		Feedback.Burst(machine.Position + Vector3.new(0, 2, 0), color, 30, 12)
+		if isMine(machine) then
+			Feedback.PlaySound(FeedbackConfig.ReadySoundId, 0.8, nil, machine)
+			Feedback.Toast(`{string.upper(rarity)} GHOST READY — go release it`, color)
+		end
+	elseif state ~= "Ready" and previous == "Ready" then
+		local ring = machine:FindFirstChild("Ring") :: BasePart?
+		if ring then
+			ring.Color = if state == "Running" then AllConfig.Hatch.RunningColor else AllConfig.Hatch.IdleColor
 		end
 	end
 end
@@ -188,8 +284,9 @@ local function refreshDisplays(hangar: Instance)
 			local display = machine:FindFirstChild("Display")
 			local gui = display and display:FindFirstChild("TimerGui")
 			local label = gui and gui:FindFirstChild("Text") :: TextLabel?
+			local state = machine:GetAttribute("State")
+			noteState(machine, state :: string?)
 			if label then
-				local state = machine:GetAttribute("State")
 				if state == "Running" then
 					label.Text = formatTime(((machine:GetAttribute("ReadyAt") :: number?) or time) - time)
 					label.TextColor3 = Color3.fromRGB(140, 190, 255)
@@ -254,6 +351,14 @@ function HatchController.Start()
 	end
 	RunService.RenderStepped:Connect(function()
 		local t = os.clock()
+		-- Ready machines breathe, so a finished one is seen from across the cell.
+		local pulse = (math.sin(t * 5) + 1) / 2
+		for machine in readyMachines do
+			local ring = machine:FindFirstChild("Ring") :: BasePart?
+			if ring and machine.Parent then
+				ring.Color = AllConfig.Hatch.ReadyColor:Lerp(Color3.new(1, 1, 1), pulse * 0.7)
+			end
+		end
 		for ghost, state in ghosts do
 			if ghost.Parent then
 				local lift = if state.drop > 0

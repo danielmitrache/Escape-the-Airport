@@ -17,6 +17,7 @@ local RoomConfig = AllConfig.Rooms
 local Services = script.Parent
 local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript) :: any
 local Teleport = require(Services.Parent:WaitForChild("Util"):WaitForChild("Teleport") :: ModuleScript) :: any
+local Feedback = require(Services.Parent:WaitForChild("Util"):WaitForChild("Feedback") :: ModuleScript) :: any
 
 export type Run = {
 	id: number,
@@ -221,6 +222,7 @@ function RunService.End(player: Player, kind: EndKind, reason: string)
 	end
 	local gate = RunService.GetGate(run)
 	print(`[RunService] {player.Name} {reason} at gate {gate} ({kind})`)
+	Feedback.Send(player, "RunEnd", { kind = kind, gate = gate })
 	withBlackout(player, function()
 		local character = player.Character
 		local arrival = getHangarArrival(player)
@@ -314,6 +316,7 @@ function RunService.Init()
 		humanoid.Died:Connect(function()
 			if playerRuns[player] and not inTransition[player] then
 				print(`[RunService] {player.Name} died at gate {RunService.GetGate(playerRuns[player])} (Fainted)`)
+				Feedback.Send(player, "RunEnd", { kind = "Fainted", gate = RunService.GetGate(playerRuns[player]) })
 				player:SetAttribute("LastRunResult", "Fainted")
 				player:SetAttribute("LastRunGate", RunService.GetGate(playerRuns[player]))
 				detach(player, "Fainted")

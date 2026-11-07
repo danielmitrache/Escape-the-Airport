@@ -29,6 +29,8 @@ type Panel = {
 	lit: boolean,
 	-- The neon still looks on, but the light it casts is off.
 	suppressed: boolean,
+	-- Off until the first room of a new run powers up.
+	held: boolean,
 }
 
 type Bounds = { center: CFrame, half: Vector3 }
@@ -56,6 +58,8 @@ local baseOutdoorAmbient: Color3
 local baseAtmosphere = { density = 0, haze = 0 }
 local baseGrading = { saturation = 0, contrast = 0, tint = Color3.new(1, 1, 1) }
 local globalSounds: { Sound } = {}
+-- The first room of the local player's new run, kept dark until it powers up.
+local heldRoom: Instance? = nil
 -- No run: the player is in the hangar.
 local inHangar = true
 local stutterRng = Random.new()
@@ -65,7 +69,7 @@ local warningSeconds = 1
 local warningRng = Random.new()
 
 local function applyPanel(panel: Panel)
-	local on = panel.lit and not waveActive
+	local on = panel.lit and not waveActive and not panel.held
 	panel.light.Enabled = on and not panel.suppressed
 	panel.panel.Material = if on then panel.material else Enum.Material.SmoothPlastic
 	panel.panel.Color = if on then panel.color else DEAD_COLOR
@@ -122,6 +126,7 @@ local function registerPanel(part: BasePart)
 		color = part.Color,
 		lit = true,
 		suppressed = false,
+		held = heldRoom ~= nil and part:IsDescendantOf(heldRoom),
 	}
 	local rng = randomFromPosition(part.Position)
 	local roll = rng:NextNumber()
@@ -394,6 +399,61 @@ local function registerWindow(window: BasePart)
 	rain.Parent = window
 end
 
+-- Arriving in a run: the first room stays dark behind the black screen, then its lights come on
+-- with a clunk and a hum, each panel stuttering a little before it holds.
+local function powerUp(run: Instance)
+	local rooms = run:WaitForChild("Rooms", 5)
+	local first = rooms and rooms:WaitForChild("Room_1", 5)
+	if not first then
+		return
+	end
+	heldRoom = first
+	for _, panel in panels do
+		if panel.panel:IsDescendantOf(first) then
+			panel.held = true
+			applyPanel(panel)
+		end
+	end
+	local player = Players.LocalPlayer
+	local deadline = os.clock() + 5
+	while player:GetAttribute("ExitBlackout") == true and os.clock() < deadline do
+		task.wait(0.05)
+	end
+	task.wait(Config.PowerUpDelay)
+	if heldRoom ~= first then
+		return
+	end
+	heldRoom = nil
+	for _, id in Config.PowerUpSoundIds do
+		local sound = Instance.new("Sound")
+		sound.SoundId = id
+		sound.Volume = Config.PowerUpVolume
+		sound.Parent = SoundService
+		sound.Ended:Connect(function()
+			sound:Destroy()
+		end)
+		sound:Play()
+	end
+	local rng = Random.new()
+	for _, panel in panels do
+		if panel.held then
+			task.spawn(function()
+				task.wait(rng:NextNumber(0, Config.PowerUpSpread))
+				for _ = 1, rng:NextInteger(1, 2) do
+					panel.held = false
+					applyPanel(panel)
+					task.wait(rng:NextNumber(0.04, 0.1))
+					panel.held = true
+					applyPanel(panel)
+					task.wait(rng:NextNumber(0.05, 0.15))
+				end
+				panel.held = false
+				applyPanel(panel)
+			end)
+		end
+	end
+end
+
 local function makeGlobalSound(name: string, soundId: string, volume: number, looped: boolean): Sound
 	local sound = Instance.new("Sound")
 	sound.Name = name
@@ -547,8 +607,12 @@ function AtmosphereController.Start()
 	task.spawn(runThunder, thunders)
 
 	RunUtil.WatchMyRun(function(run: Instance?)
+		local fromHangar = inHangar
 		inHangar = run == nil
 		applyLocation()
+		if run and fromHangar then
+			task.spawn(powerUp, run)
+		end
 	end)
 
 	task.spawn(function()
