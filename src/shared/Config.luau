@@ -51,15 +51,16 @@ local Config = {
 		InTerminalFormat = "IN TERMINAL — GATE %d",
 		StatusInterval = 0.5,
 		-- Applied locally while the player is in the hangar; the airport's values are Lighting's own.
+		-- Warm and soft: amber fill instead of white, less contrast, a little haze to blur hard edges.
 		Lighting = {
-			Ambient = Color3.fromRGB(138, 134, 126),
-			OutdoorAmbient = Color3.fromRGB(140, 136, 130),
-			Brightness = 3,
-			AtmosphereDensity = 0.08,
-			AtmosphereHaze = 0.3,
-			Saturation = 0.08,
-			Contrast = 0.06,
-			TintColor = Color3.fromRGB(255, 250, 242),
+			Ambient = Color3.fromRGB(150, 128, 104),
+			OutdoorAmbient = Color3.fromRGB(150, 132, 112),
+			Brightness = 2.2,
+			AtmosphereDensity = 0.12,
+			AtmosphereHaze = 0.8,
+			Saturation = 0.12,
+			Contrast = -0.04,
+			TintColor = Color3.fromRGB(255, 236, 212),
 		},
 		-- The storm only reaches the hangar through the roof.
 		RainVolume = 0.08,

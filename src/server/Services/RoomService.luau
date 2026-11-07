@@ -186,10 +186,23 @@ local function overlapsExistingRooms(state: RoomState, room: Model): boolean
 	return #workspace:GetPartBoundsInBox(center, shrunk, state.overlapParams) > 0
 end
 
+-- The whole door goes: its panel and the details on it (windows, push plates...). Each part's own
+-- look is kept in an attribute, so a door that closes again comes back as it was.
 local function setDoorOpen(room: Model, open: boolean)
 	local panel = getPanel(room)
 	panel.CanCollide = not open
-	panel.Transparency = if open then 1 else 0
+	for _, part in (room:FindFirstChild("Door") :: Model):GetDescendants() do
+		if part:IsA("BasePart") then
+			local closed = part:GetAttribute("ClosedTransparency") :: number?
+			if closed == nil then
+				closed = part.Transparency
+				part:SetAttribute("ClosedTransparency", closed)
+			end
+			part.Transparency = if open then 1 else closed
+		elseif part:IsA("SurfaceGui") then
+			part.Enabled = not open
+		end
+	end
 	getPrompt(room).Enabled = false
 end
 

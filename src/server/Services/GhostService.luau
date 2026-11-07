@@ -16,6 +16,16 @@ local SuitcaseConfig = AllConfig.Suitcases
 local Costumes = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("GhostCostumes") :: ModuleScript) :: any
 
 local GHOST_TAG = "Ghost"
+local COLLISION_GROUP = "Ghosts"
+
+-- Players walk through ghosts: their group collides with nothing, registered once, as the module loads.
+local PhysicsService = game:GetService("PhysicsService")
+if not PhysicsService:IsCollisionGroupRegistered(COLLISION_GROUP) then
+	PhysicsService:RegisterCollisionGroup(COLLISION_GROUP)
+end
+for _, group in PhysicsService:GetRegisteredCollisionGroups() do
+	PhysicsService:CollisionGroupSetCollidable(COLLISION_GROUP, group.name, false)
+end
 
 export type GhostData = {
 	type: string,
@@ -259,6 +269,142 @@ local function addMutationEffect(model: Model, data: GhostData)
 	end
 end
 
+local function rarityRank(name: string): number
+	for i, rarity in SuitcaseConfig.Rarities do
+		if rarity.Name == name then
+			return i
+		end
+	end
+	return 1
+end
+
+-- The rig comes with a dynamic head, which does not draw at all once it is see-through. It is hidden
+-- and a classic head, welded to it, takes its place: it turns with the neck like the old one.
+local function addClassicHead(model: Model, color: Color3)
+	local head = model:FindFirstChild("Head") :: BasePart?
+	if not head then
+		return
+	end
+	for _, child in head:GetChildren() do
+		if child:IsA("FaceControls") or child:IsA("WrapTarget") or child:IsA("Decal") then
+			child:Destroy()
+		end
+	end
+	head.Transparency = 1
+	local classic = Instance.new("Part")
+	classic.Name = "GhostHead"
+	classic.Size = Vector3.new(1.2, 1.2, 1.2) * (head.Size.Y / 1.18)
+	classic.CFrame = head.CFrame
+	classic.Color = color
+	classic.Material = Config.Material
+	classic.Transparency = Config.Transparency
+	classic.CanCollide = false
+	classic.CanQuery = false
+	classic.CanTouch = false
+	classic.CastShadow = false
+	classic.Massless = true
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.Head
+	mesh.Scale = Vector3.new(1.25, 1.25, 1.25)
+	mesh.Parent = classic
+	local face = Instance.new("Decal")
+	face.Name = "Face"
+	face.Texture = "rbxasset://textures/face.png"
+	face.Face = Enum.NormalId.Front
+	face.Transparency = 0.2
+	face.Parent = classic
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = head
+	weld.Part1 = classic
+	weld.Parent = classic
+	classic.Parent = model
+end
+
+-- What makes a ghost a ghost: legs fading into nothing, mist drifting off it, a faint light, and
+-- from Rare up an outline and eyes that glow, in the rarity's colour.
+local function addSpectacle(model: Model, data: GhostData, color: Color3)
+	local glow = rarityColor(data.rarity)
+	local rank = rarityRank(data.rarity)
+	local fade = { LeftUpperLeg = 0.5, RightUpperLeg = 0.5, LeftLowerLeg = 0.7, RightLowerLeg = 0.7, LeftFoot = 0.88, RightFoot = 0.88 }
+	for name, transparency in fade do
+		local part = model:FindFirstChild(name) :: BasePart?
+		if part then
+			part.Transparency = math.max(part.Transparency, transparency)
+		end
+	end
+	local torso = model:FindFirstChild("UpperTorso") :: BasePart?
+	local lower = model:FindFirstChild("LowerTorso") :: BasePart?
+	if lower then
+		local mist = Instance.new("ParticleEmitter")
+		mist.Name = "Mist"
+		mist.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		mist.Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.4))
+		mist.LightEmission = 0.4
+		mist.Rate = 3 + rank
+		mist.Lifetime = NumberRange.new(1.5, 2.5)
+		mist.Speed = NumberRange.new(0.2, 0.6)
+		mist.Acceleration = Vector3.new(0, -0.6, 0)
+		mist.SpreadAngle = Vector2.new(40, 40)
+		mist.EmissionDirection = Enum.NormalId.Bottom
+		mist.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 2) })
+		mist.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.75), NumberSequenceKeypoint.new(1, 1) })
+		mist.Parent = lower
+	end
+	if torso then
+		local light = Instance.new("PointLight")
+		light.Name = "GhostLight"
+		light.Color = glow
+		light.Range = 5 + rank
+		light.Brightness = 0.6 + rank * 0.15
+		light.Parent = torso
+		if rank >= 4 then
+			local motes = Instance.new("ParticleEmitter")
+			motes.Name = "Motes"
+			motes.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+			motes.Color = ColorSequence.new(glow)
+			motes.LightEmission = 1
+			motes.Rate = rank * 1.5
+			motes.Lifetime = NumberRange.new(1, 2)
+			motes.Speed = NumberRange.new(0.3, 1)
+			motes.SpreadAngle = Vector2.new(180, 180)
+			motes.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.3, 0.2), NumberSequenceKeypoint.new(1, 0) })
+			motes.Parent = torso
+		end
+	end
+	if rank >= 3 then
+		local outline = Instance.new("Highlight")
+		outline.Name = "Outline"
+		outline.FillTransparency = 0.85
+		outline.FillColor = glow
+		outline.OutlineColor = glow
+		outline.OutlineTransparency = if rank >= 5 then 0 else 0.35
+		outline.DepthMode = Enum.HighlightDepthMode.Occluded
+		outline.Parent = model
+		local head = model:FindFirstChild("GhostHead") :: BasePart?
+		if head then
+			for _, side in { -1, 1 } do
+				local eye = Instance.new("Part")
+				eye.Name = "Eye"
+				eye.Shape = Enum.PartType.Ball
+				eye.Size = Vector3.new(0.16, 0.16, 0.16) * (head.Size.Y / 1.2)
+				eye.Material = Enum.Material.Neon
+				eye.Color = glow
+				eye.CanCollide = false
+				eye.CanQuery = false
+				eye.CanTouch = false
+				eye.CastShadow = false
+				eye.Massless = true
+				eye.CFrame = head.CFrame * CFrame.new(side * 0.2 * head.Size.X, 0.12 * head.Size.Y, -0.5 * head.Size.Z)
+				local weld = Instance.new("WeldConstraint")
+				weld.Part0 = head
+				weld.Part1 = eye
+				weld.Parent = eye
+				eye.Parent = model
+			end
+		end
+	end
+end
+
 -- Builds the ghost and stands it on the pad, facing the aisle.
 function GhostService.Spawn(data: GhostData, stand: CFrame, parent: Instance, owner: Player): Model
 	local entry = findType(data.rarity, data.type)
@@ -305,6 +451,15 @@ function GhostService.Spawn(data: GhostData, stand: CFrame, parent: Instance, ow
 			end
 		end
 	end
+	-- A ghost is never in anyone's way, whatever its Humanoid would like to switch on.
+	humanoid.EvaluateStateMachine = false
+	humanoid.RequiresNeck = false
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.CollisionGroup = COLLISION_GROUP
+		end
+	end
+	addClassicHead(model, color)
 	addCostume(model, data.type, scale)
 	-- Feet on the pad: the rig's pivot is its root, which stands HipHeight plus half its own height up.
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
@@ -316,6 +471,13 @@ function GhostService.Spawn(data: GhostData, stand: CFrame, parent: Instance, ow
 	model:SetAttribute("OwnerUserId", owner.UserId)
 	addTag(model, data)
 	addMutationEffect(model, data)
+	addSpectacle(model, data, color)
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.CanCollide = false
+			part.CollisionGroup = COLLISION_GROUP
+		end
+	end
 	CollectionService:AddTag(model, GHOST_TAG)
 	model.Parent = parent
 	return model

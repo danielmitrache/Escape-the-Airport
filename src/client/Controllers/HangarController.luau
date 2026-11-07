@@ -94,9 +94,37 @@ local function showResult()
 	end)
 end
 
+-- The hangar's clock keeps the player's own time: the one place where time still moves.
+local function runClock()
+	local hangar = workspace:WaitForChild("Hangar", 30)
+	if not hangar then
+		return
+	end
+	local face: Instance? = nil
+	for _, d in hangar:GetDescendants() do
+		if d:IsA("BasePart") and d:GetAttribute("LiveClock") then
+			face = d
+			break
+		end
+	end
+	local dial = face and face:FindFirstChild("Dial")
+	local hour = dial and dial:FindFirstChild("Hour") :: Frame?
+	local minute = dial and dial:FindFirstChild("Minute") :: Frame?
+	if not hour or not minute then
+		return
+	end
+	while true do
+		local now = os.date("*t")
+		minute.Rotation = now.min * 6 + now.sec * 0.1
+		hour.Rotation = (now.hour % 12) * 30 + now.min * 0.5
+		task.wait(1)
+	end
+end
+
 function HangarController.Start()
 	player = Players.LocalPlayer
 	playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
+	task.spawn(runClock)
 	local wasInRun = false
 	-- First person in the terminal, free zoom in the hangar. RunId changes behind the black screen
 	-- of the trip, so the switch is not seen.
