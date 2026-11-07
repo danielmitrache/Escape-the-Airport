@@ -1,88 +1,124 @@
 --!strict
 -- Phones and tablets: the run's HUD lives in the bottom corners on a computer, which on a touch
 -- screen is under the thumbstick (left) and the jump and action buttons (right). There, the two
--- stacks move to the top corners instead, under the Miles counter and the tutorial's Skip button.
--- Windows bigger than the screen (the Registry) are scaled down to fit, and key hints in brackets
--- ("[F] FLASHLIGHT") are dropped: there are no keys. Nothing changes on a computer.
+-- stacks move to the very top corners, compact: each chip only as wide as its text, an empty one
+-- takes no room, and the Miles counter is hidden during a run so the left stack can start at the
+-- top. The board line ("GATE 12") sits top centre, between them. Windows bigger than the screen
+-- are scaled down to fit (the Registry fits itself), and key hints in brackets ("[F] FLASHLIGHT")
+-- are dropped: there are no keys. Nothing changes on a computer.
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+
+local RunUtil = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("RunUtil") :: ModuleScript) :: any
 
 local MobileLayoutController = {}
 
--- Below the Miles chip (12 + 32) and an 8px gap.
-local TOP = 52
--- One row per chip (24) plus the 8px gap between HUD elements.
-local LINE = 32
-local SIDE = 16
+-- Just under Roblox's top bar.
+local TOP = 6
+local SIDE = 10
+local GAP = 4
+local CHIP_HEIGHT = 20
+local CHIP_TEXT = 12
+local CHIP_PADDING = 6
+local BAR_WIDTH = 110
+local BAR_HEIGHT = 8
 
--- [ScreenGui] = { [child] = row from the top, in lines }
-local LEFT: { [string]: { [string]: number } } = {
-	MalaiseHUD = { Label = 0, Bar = 1 },
-	PizzaHUD = { Label = 2 },
+-- Each corner, top to bottom: { ScreenGui, child }.
+local LEFT = {
+	{ "MalaiseHUD", "Label" },
+	{ "MalaiseHUD", "Bar" },
+	{ "PizzaHUD", "Label" },
 }
-local RIGHT: { [string]: { [string]: number } } = {
-	FlashlightHUD = { Label = 0, Bar = 1 },
-	KeycardHUD = { Label = 2, MasterLabel = 3 },
-	SuitcaseHUD = { List = 4 },
+local RIGHT = {
+	{ "FlashlightHUD", "Label" },
+	{ "FlashlightHUD", "Bar" },
+	{ "KeycardHUD", "Label" },
+	{ "KeycardHUD", "MasterLabel" },
+	{ "SuitcaseHUD", "List" },
 }
--- Windows that are scaled down when the screen is smaller than they are.
--- (The Registry fits itself: RegistryController.)
 local FIT = { ShopHUD = "Window", GhostChoiceHUD = "Window" }
 local FIT_MARGIN = 16
 
 local playerGui: PlayerGui
+local layoutQueued = false
 
-local function place(gui: Instance, rows: { [string]: number }, right: boolean)
-	-- Rows are counted below the top bar; a GUI that ignores the inset starts above it.
-	local top = TOP + (if gui:IsA("ScreenGui") and gui.IgnoreGuiInset then GuiService:GetGuiInset().Y else 0)
-	for name, row in rows do
-		local child = gui:FindFirstChild(name) :: GuiObject?
-		if child then
+local function find(guiName: string, childName: string): (ScreenGui?, GuiObject?)
+	local gui = playerGui:FindFirstChild(guiName) :: ScreenGui?
+	return gui, gui and gui:FindFirstChild(childName) :: GuiObject?
+end
+
+-- A chip as small as its text.
+local function compact(label: GuiObject)
+	if not label:IsA("TextLabel") or label:GetAttribute("Compact") then
+		return
+	end
+	label:SetAttribute("Compact", true)
+	label.TextScaled = false
+	label.TextSize = CHIP_TEXT
+	label.AutomaticSize = Enum.AutomaticSize.X
+	label.Size = UDim2.fromOffset(0, CHIP_HEIGHT)
+	local padding = label:FindFirstChildOfClass("UIPadding")
+	if padding then
+		padding.PaddingLeft = UDim.new(0, CHIP_PADDING)
+		padding.PaddingRight = UDim.new(0, CHIP_PADDING)
+	end
+	label:GetPropertyChangedSignal("Text"):Connect(function()
+		MobileLayoutController.Queue()
+	end)
+end
+
+local function stack(items: { { string } }, right: boolean)
+	local y = TOP
+	for _, item in items do
+		local gui, child = find(item[1], item[2])
+		if gui and child then
+			local top = y + (if gui.IgnoreGuiInset then GuiService:GetGuiInset().Y else 0)
+			local height: number
+			if child:IsA("TextLabel") then
+				compact(child)
+				height = CHIP_HEIGHT
+			elseif item[2] == "Bar" then
+				child.Size = UDim2.fromOffset(BAR_WIDTH, BAR_HEIGHT)
+				height = BAR_HEIGHT
+			else
+				height = child.AbsoluteSize.Y
+			end
 			child.AnchorPoint = Vector2.new(if right then 1 else 0, 0)
-			child.Position = UDim2.new(if right then 1 else 0, if right then -SIDE else SIDE, 0, top + row * LINE)
+			child.Position = UDim2.new(if right then 1 else 0, if right then -SIDE else SIDE, 0, top)
+			-- An empty chip takes no room.
+			local empty = child:IsA("TextLabel") and child.Text == ""
+			if not empty then
+				y += height + GAP
+			end
 		end
 	end
 end
 
--- The run's board line ("GATE 12") sits top centre, on the same row as the Miles chip, which on a
--- phone it runs into. It moves down to the stacks' first row, between them, as wide as fits; on a
--- screen too narrow for that, under both stacks. Its text shrinks rather than overflowing.
-local BOARD_MAX_WIDTH = 440
-local BOARD_MIN_WIDTH = 200
-local STACK_WIDTH = 190
-local STACK_ROWS = 5
-
-local function fitBoard(gui: Instance)
-	local label = gui:FindFirstChild("BoardText") :: TextLabel?
-	if not label then
+local function placeBoard()
+	local gui, label = find("BoardHUD", "BoardText")
+	if not gui or not label then
 		return
 	end
-	local constraint = label:FindFirstChildOfClass("UITextSizeConstraint")
-	if not constraint then
-		local newConstraint = Instance.new("UITextSizeConstraint")
-		newConstraint.MaxTextSize = label.TextSize
-		newConstraint.MinTextSize = 9
-		newConstraint.Parent = label
+	compact(label)
+	label.AnchorPoint = Vector2.new(0.5, 0)
+	label.Position = UDim2.new(0.5, 0, 0, TOP + (if gui.IgnoreGuiInset then GuiService:GetGuiInset().Y else 0))
+end
+
+local function layout()
+	layoutQueued = false
+	stack(LEFT, false)
+	stack(RIGHT, true)
+	placeBoard()
+end
+
+function MobileLayoutController.Queue()
+	if not layoutQueued then
+		layoutQueued = true
+		task.defer(layout)
 	end
-	label.TextScaled = true
-	local function refresh()
-		local viewport = workspace.CurrentCamera.ViewportSize
-		local top = TOP + (if gui:IsA("ScreenGui") and gui.IgnoreGuiInset then GuiService:GetGuiInset().Y else 0)
-		-- Free width between the left and the right stack, with the 8px gap on both sides.
-		local between = viewport.X - 2 * (SIDE + STACK_WIDTH + 8)
-		label.AnchorPoint = Vector2.new(0.5, 0)
-		if between >= BOARD_MIN_WIDTH then
-			label.Size = UDim2.fromOffset(math.min(BOARD_MAX_WIDTH, between), label.Size.Y.Offset)
-			label.Position = UDim2.new(0.5, 0, 0, top)
-		else
-			label.Size = UDim2.fromOffset(math.min(BOARD_MAX_WIDTH, viewport.X - 2 * SIDE), label.Size.Y.Offset)
-			label.Position = UDim2.new(0.5, 0, 0, top + STACK_ROWS * LINE)
-		end
-	end
-	refresh()
-	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(refresh)
 end
 
 local function fit(gui: Instance, windowName: string)
@@ -139,18 +175,10 @@ local function apply(gui: Instance)
 			watchText(descendant)
 		end
 	end
-	if LEFT[gui.Name] then
-		place(gui, LEFT[gui.Name], false)
-	end
-	if RIGHT[gui.Name] then
-		place(gui, RIGHT[gui.Name], true)
-	end
 	if FIT[gui.Name] then
 		fit(gui, FIT[gui.Name])
 	end
-	if gui.Name == "BoardHUD" then
-		fitBoard(gui)
-	end
+	MobileLayoutController.Queue()
 end
 
 function MobileLayoutController.Start()
@@ -165,6 +193,16 @@ function MobileLayoutController.Start()
 	for _, child in playerGui:GetChildren() do
 		apply(child)
 	end
+	-- Rotating the device or resizing the window lays the corners out again.
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(MobileLayoutController.Queue)
+	-- No Miles counter during a run: the corner belongs to the run's HUD.
+	RunUtil.WatchMyRun(function(run: Instance?)
+		local miles = playerGui:FindFirstChild("MilesHUD") :: ScreenGui?
+		if miles then
+			miles.Enabled = run == nil
+		end
+		MobileLayoutController.Queue()
+	end)
 end
 
 return MobileLayoutController
