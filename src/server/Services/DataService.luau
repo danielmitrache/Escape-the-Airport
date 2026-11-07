@@ -80,9 +80,27 @@ local RENAMED: { [string]: string } = {
 	["Grandma"] = "The Surfer",
 }
 
+-- Destinations that were dropped (only big cities stay): old saves get the replacement.
+local RENAMED_DESTINATIONS: { [string]: string } = {
+	["CRAIOVA"] = "NEW YORK",
+	["BUCHAREST"] = "DUBAI",
+}
+
 local function migrate(data: any)
 	for _, ghost in data.Cell.Ghosts do
 		ghost.Type = RENAMED[ghost.Type] or ghost.Type
+		ghost.Destination = RENAMED_DESTINATIONS[ghost.Destination] or ghost.Destination
+	end
+	for _, entry in data.Registry do
+		local found = entry.Destinations
+		if found then
+			for old, new in RENAMED_DESTINATIONS do
+				if found[old] then
+					found[old] = nil
+					found[new] = true
+				end
+			end
+		end
 	end
 	for old, new in RENAMED do
 		local entry = data.Registry[old]

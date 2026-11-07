@@ -277,7 +277,7 @@ local Config = {
 		RareDestinationMultiplier = 2,
 		-- Miles pile up on the cell's collector until its owner steps on it.
 		ProductionInterval = 1,
-		Destinations = { "CRAIOVA", "BUCHAREST", "LONDON", "PARIS", "ROME", "BERLIN", "MADRID", "VIENNA", "ISTANBUL", "TOKYO" },
+		Destinations = { "NEW YORK", "DUBAI", "LONDON", "PARIS", "ROME", "BERLIN", "MADRID", "VIENNA", "ISTANBUL", "TOKYO" },
 		RareDestinations = { "ATLANTIS", "YESTERDAY", "GATE 0", "HOME", "NOWHERE", "THE MOON" },
 		RareDestinationChance = 0.03,
 		Material = Enum.Material.SmoothPlastic,
