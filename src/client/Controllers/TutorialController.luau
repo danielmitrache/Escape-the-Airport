@@ -239,7 +239,7 @@ local function buildUi()
 	local key = Instance.new("TextLabel")
 	key.Size = UDim2.fromScale(1, 1)
 	key.BackgroundTransparency = 1
-	key.Font = Enum.Font.GothamBlack
+	key.Font = Enum.Font.FredokaOne
 	key.TextScaled = true
 	key.TextColor3 = Config.ArrowColor
 	key.Text = "F"
@@ -260,7 +260,7 @@ local function buildUi()
 	skipButton.Size = UDim2.fromOffset(150, 30)
 	skipButton.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
 	skipButton.BackgroundTransparency = 0.4
-	skipButton.Font = Enum.Font.GothamBold
+	skipButton.Font = Enum.Font.FredokaOne
 	skipButton.TextScaled = true
 	skipButton.TextColor3 = Color3.fromRGB(200, 200, 195)
 	skipButton.Text = "SKIP TUTORIAL"
@@ -309,7 +309,7 @@ local function buildUi()
 	local arrow = Instance.new("TextLabel")
 	arrow.Size = UDim2.fromScale(1, 1)
 	arrow.BackgroundTransparency = 1
-	arrow.Font = Enum.Font.GothamBlack
+	arrow.Font = Enum.Font.FredokaOne
 	arrow.TextScaled = true
 	arrow.TextColor3 = Config.ArrowColor
 	arrow.TextStrokeTransparency = 0.3

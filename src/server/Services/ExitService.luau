@@ -26,11 +26,39 @@ local function getAliveRoot(player: Player): BasePart?
 	return root
 end
 
--- Something got the player: the run ends, back to the hangar without what was carried.
-function ExitService.Faint(player: Player, reason: string)
-	if RunService.GetRun(player) and not RunService.IsInTransition(player) and getAliveRoot(player) then
+-- Something that may save a fainting player first (ReviveService). It returns true when it has
+-- taken over: the player gets back up, or is down waiting and calls ExitService.EndFaint later.
+local interceptor: ((player: Player, reason: string) -> boolean)? = nil
+
+function ExitService.SetFaintInterceptor(callback: (player: Player, reason: string) -> boolean)
+	interceptor = callback
+end
+
+local function canFaint(player: Player): boolean
+	return RunService.GetRun(player) ~= nil and not RunService.IsInTransition(player) and getAliveRoot(player) ~= nil
+end
+
+-- The run ends for real: back to the hangar without what was carried.
+function ExitService.EndFaint(player: Player, reason: string)
+	if canFaint(player) then
 		RunService.End(player, "Fainted", reason)
 	end
+end
+
+-- Something got the player: the run ends, unless a revive saves them. While down, or for a moment
+-- after getting back up (ReviveShieldUntil, server time), nothing else can make them faint.
+function ExitService.Faint(player: Player, reason: string)
+	if not canFaint(player) or player:GetAttribute("Downed") == true then
+		return
+	end
+	local shield = player:GetAttribute("ReviveShieldUntil") :: number?
+	if shield and workspace:GetServerTimeNow() < shield then
+		return
+	end
+	if interceptor and interceptor(player, reason) then
+		return
+	end
+	ExitService.EndFaint(player, reason)
 end
 
 local function onExitTriggered(player: Player, panel: BasePart, run, roomIndex: number)

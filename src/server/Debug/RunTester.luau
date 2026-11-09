@@ -7,6 +7,12 @@
 --   report            -> one line per run: slot, origin, rooms, wings, gate
 --   enter             -> the first player into a run, as through the terminal gate
 --   finish, kind      -> the first player out of their run ("Extracted" or "Fainted")
+--   deliver, rarities -> suitcases to the first player's cell, as if carried out ("Epic,Common")
+--   grant / ungrant, id -> a game pass to the first player (Config.Monetization.Passes)
+--   buy, id           -> a developer product, as if bought (Config.Monetization.Products)
+--   faint             -> the first player faints in their run, as if Malaise got them
+--   resetProgress     -> the first player loses every pass and Miles-desk upgrade (ghosts stay)
+--   takeSuitcase, m   -> the first player takes suitcase model m, as its prompt would
 
 local Players = game:GetService("Players")
 local RunServiceRoblox = game:GetService("RunService")
@@ -15,6 +21,10 @@ local ServerStorage = game:GetService("ServerStorage")
 local Services = script.Parent.Parent:WaitForChild("Services")
 local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) :: any
 local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript) :: any
+local HatchService = require(Services:WaitForChild("HatchService") :: ModuleScript) :: any
+local MonetizationService = require(Services:WaitForChild("MonetizationService") :: ModuleScript) :: any
+local ExitService = require(Services:WaitForChild("ExitService") :: ModuleScript) :: any
+local ShopService = require(Services:WaitForChild("ShopService") :: ModuleScript) :: any
 
 local RunTester = {}
 
@@ -45,7 +55,28 @@ function RunTester.Init()
 	end
 	local hook = Instance.new("BindableFunction")
 	hook.Name = "RunTester"
-	hook.OnInvoke = function(command: string, id: number?, n: number?): any
+	hook.OnInvoke = function(command: string, id: any, n: number?): any
+		if command == "ghostGallery" then return require(script.Parent.GhostRevampQA).Gallery():GetFullName() end
+		if command == "ghostAudit" then return require(script.Parent.GhostRevampQA).Audit() end
+		if command == "ghostAuraTest" then return require(script.Parent.GhostRevampQA).Aura() end
+		if command == "equipBestTest" then return HatchService.DebugTestEquipBest(Players:GetPlayers()[1]) end
+		if command == "ghostRoamTest" then return require(script.Parent.GhostRevampQA).Roam() end
+		if command == "shopTest" then
+			local player = Players:GetPlayers()[1]
+			return player and { HatchService.DebugTestShop(player), MonetizationService.DebugTestGrants() }
+		end
+		-- Reversible cell QA: use the live service state, including stored ghosts.
+		if command == "cellSnapshot" then
+			local player = Players:GetPlayers()[1]
+			return player and HatchService.Export(player)
+		elseif command == "cellRestore" then
+			local player = Players:GetPlayers()[1]
+			if player then
+				HatchService.Import(player, id :: any)
+				require(Services.Parent.Util.PerkEvents).Fire(player)
+			end
+			return true
+		end
 		if command == "create" then
 			local run = RunService.CreateDetached()
 			return run and run.id
@@ -72,6 +103,41 @@ function RunTester.Init()
 			local player = Players:GetPlayers()[1]
 			if player and RunService.GetRun(player) then
 				RunService.End(player, (id :: any) or "Extracted", "left through RunTester")
+				return true
+			end
+		elseif command == "deliver" then
+			local player = Players:GetPlayers()[1]
+			local suitcases = {}
+			for rarity in string.gmatch(tostring(id or ""), "[^,]+") do
+				table.insert(suitcases, { rarity = rarity, gate = 10 })
+			end
+			return player ~= nil and HatchService.Deliver(player, suitcases)
+		elseif command == "grant" or command == "ungrant" then
+			local player = Players:GetPlayers()[1]
+			return player ~= nil and MonetizationService.DebugGrant(player, tostring(id), command == "grant")
+		elseif command == "buy" then
+			local player = Players:GetPlayers()[1]
+			return player ~= nil and MonetizationService.DebugBuy(player, tostring(id))
+		elseif command == "takeSuitcase" then
+			local player = Players:GetPlayers()[1]
+			if player then
+				require(Services:WaitForChild("SuitcaseService") :: ModuleScript).DebugTake(player, id :: any)
+				return true
+			end
+		elseif command == "resetProgress" then
+			local player = Players:GetPlayers()[1]
+			if player then
+				ShopService.Import(player, { Miles = player:GetAttribute("Miles"), Upgrades = {} })
+				local reset = MonetizationService.DebugResetPasses(player)
+				-- Ghosts beyond the smaller cell go to storage.
+				HatchService.Import(player, HatchService.Export(player))
+				require(Services.Parent.Util.PerkEvents).Fire(player)
+				return reset
+			end
+		elseif command == "faint" then
+			local player = Players:GetPlayers()[1]
+			if player then
+				ExitService.Faint(player, "fainted through RunTester")
 				return true
 			end
 		end

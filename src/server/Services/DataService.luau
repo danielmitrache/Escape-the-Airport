@@ -2,7 +2,7 @@
 -- Saving, with ProfileStore (session-locked: a profile is open on one server at a time, so a quick
 -- rejoin or a second server cannot lose or duplicate anything). What is saved, per player: Miles
 -- and upgrade levels (ShopService), the cell (HatchService: rack, machines with their server-time
--- deadlines, ghosts, Miles left on the collector) and the Lost & Found Registry. Ghosts keep making
+-- deadlines, ghosts, pending automatic income) and the Lost & Found Registry. Ghosts keep making
 -- Miles while the player is away, up to Config.Data.OfflineProductionHours.
 --
 -- In Studio, profiles go to their own store; without "Enable Studio Access to API Services",
@@ -15,6 +15,7 @@ local RunServiceRoblox = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AllConfig = require(Shared:WaitForChild("Config") :: ModuleScript) :: any
+local Perks = require(Shared:WaitForChild("Perks") :: ModuleScript) :: any
 local Config = AllConfig.Data
 local Services = script.Parent
 local ShopService = require(Services:WaitForChild("ShopService") :: ModuleScript) :: any
@@ -35,6 +36,24 @@ local TEMPLATE = {
 	-- The first-time tutorial's step (TutorialService); "" until decided, "Done" once over.
 	Tutorial = "",
 	LastSeen = 0,
+	-- Robux (MonetizationService): receipt ids already granted (newest last), boosts as the server
+	-- time they end, revive tokens bought ahead, products bought once, and passes granted in Studio.
+	Purchases = {},
+	Boosts = {},
+	Credits = { Revive = 0, FinishHatch = 0 },
+	PendingFinishHatch = {},
+	Bought = {},
+	StudioPasses = {},
+	-- Passes bought as a one-time developer product (before they existed as game passes), and the
+	-- passes the player turned off in the inventory.
+	Unlocks = {},
+	PassesOff = {},
+	-- The locker (LockerService): gear owned, and what goes into the next run.
+	Items = {},
+	Loadout = {},
+	-- Suitcases taken, and how many since the last of each rarity with a drought limit
+	-- (SuitcaseService, Config.Suitcases.LuckyBreak).
+	Luck = { Taken = 0, Epic = 0, Legendary = 0 },
 }
 
 local DataService = {}
@@ -42,6 +61,7 @@ local DataService = {}
 local store: any
 local profiles: { [Player]: any } = {}
 local leaving: { [Player]: boolean } = {}
+local loadedCallbacks: { (player: Player, profile: any) -> () } = {}
 
 -- The live game state into the profile, right before every save.
 local function snapshot(player: Player)
@@ -132,6 +152,10 @@ local function migrate(data: any)
 				addSpecimen(entry, filled)
 			end
 		end
+	end
+	for _, ghost in data.Cell.GhostInventory or {} do
+		ghost.type = RENAMED[ghost.type] or ghost.type
+		ghost.destination = RENAMED_DESTINATIONS[ghost.destination] or ghost.destination
 	end
 	for _, entry in data.Registry do
 		local found = entry.Destinations
@@ -242,13 +266,18 @@ local function onPlayerAdded(player: Player)
 		data.Tutorial = if played then "Done" else "Terminal"
 	end
 	player:SetAttribute("TutorialStep", data.Tutorial)
-	-- Ghosts kept working while the player was away.
+	-- Passes, boosts and gear back on the player (these must not yield), before the Miles made away.
+	for _, callback in loadedCallbacks do
+		callback(player, profile)
+	end
+	-- Offline earnings join the pending income and reach the account on the next automatic payout.
 	if data.LastSeen > 0 then
 		local away = math.clamp(os.time() - data.LastSeen, 0, Config.OfflineProductionHours * 3600)
 		local index = player:GetAttribute("CellIndex") :: number
 		local cell = (workspace:WaitForChild("Hangar") :: Model):FindFirstChild("Cells"):FindFirstChild(`Cell_{index}`)
 		local rate = (cell:GetAttribute("MilesRate") :: number?) or 0
-		cell:SetAttribute("Unclaimed", ((cell:GetAttribute("Unclaimed") :: number?) or 0) + rate * away)
+		local bonus = Perks.Get(player, "MilesMult")
+		cell:SetAttribute("Unclaimed", ((cell:GetAttribute("Unclaimed") :: number?) or 0) + rate * away * bonus)
 	end
 	publishRegistry(player)
 	player:SetAttribute("DataLoaded", true)
@@ -266,6 +295,26 @@ local function onPlayerRemoving(player: Player)
 	end
 	HatchService.ClearCell(player)
 	leaving[player] = nil
+end
+
+-- The player's open profile, nil while it loads or after they left.
+function DataService.GetProfile(player: Player): any
+	return profiles[player]
+end
+
+-- Waits for the profile; nil if the player leaves or it takes longer than timeout seconds.
+function DataService.WaitForProfile(player: Player, timeout: number): any
+	local deadline = os.clock() + timeout
+	while not profiles[player] and player.Parent and os.clock() < deadline do
+		task.wait(0.2)
+	end
+	return profiles[player]
+end
+
+-- Called once a player's profile has loaded (and the cell is back), with the profile. Must not
+-- yield: it runs before the offline Miles are added.
+function DataService.OnLoaded(callback: (player: Player, profile: any) -> ())
+	table.insert(loadedCallbacks, callback)
 end
 
 function DataService.Init()

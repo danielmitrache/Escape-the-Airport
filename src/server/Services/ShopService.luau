@@ -1,7 +1,7 @@
 --!strict
 -- The MILES DESK: Miles and the upgrades bought with them. The server owns the Player's Miles and
--- Upgrade_<Id> (level) attributes; clients only ask to buy (Remotes/BuyUpgrade) at the desk. Until
--- ghosts make Miles (M6B) they come from a Studio-only chat command. Nothing is saved yet.
+-- Upgrade_<Id> (level) attributes; clients ask to buy run and space upgrades at the desk.
+-- DataService saves the balance and levels together with each player's profile.
 -- Effects: FlashlightService and MalaiseService read the levels through this module; walking speed
 -- goes through the SpeedBonus attribute and Util/Movement.
 
@@ -12,15 +12,20 @@ local TextChatService = game:GetService("TextChatService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Shop
+local AllConfig = require(Shared:WaitForChild("Config") :: ModuleScript) :: any
+local PerkEvents = require(script.Parent.Parent.Util.PerkEvents) :: any
 local Movement = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("Movement") :: ModuleScript) :: any
 local RunService = require(script.Parent:WaitForChild("RunService") :: ModuleScript) :: any
 local KeycardService = require(script.Parent:WaitForChild("KeycardService") :: ModuleScript) :: any
 local Feedback = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("Feedback") :: ModuleScript) :: any
+local Perks = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Perks") :: ModuleScript) :: any
+local PIZZA_MAX: number = (require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config") :: ModuleScript) :: any).Pizza.MaxCarried
 
 local ShopService = {}
 
 local products: { [string]: any } = {}
 local lastBuy: { [Player]: number } = {}
+local cellProducts: { [string]: boolean } = {}
 
 local function getLevel(player: Player, id: string): number
 	return (player:GetAttribute(`Upgrade_{id}`) :: number?) or 0
@@ -44,6 +49,8 @@ local function isAtDesk(player: Player): boolean
 	local shop = hangar and hangar:FindFirstChild("Shop") :: Model?
 	local desk = shop and shop.PrimaryPart
 	return root ~= nil and desk ~= nil and (root.Position - desk.Position).Magnitude <= Config.MaxDistance
+		and character:FindFirstChildOfClass("Humanoid") ~= nil
+		and (character:FindFirstChildOfClass("Humanoid") :: Humanoid).Health > 0
 end
 
 local function onBuy(player: Player, id: unknown)
@@ -56,7 +63,10 @@ local function onBuy(player: Player, id: unknown)
 		return
 	end
 	local product = products[id]
-	if not product or player:GetAttribute("RunId") ~= nil or not isAtDesk(player) then
+	if not product or player:GetAttribute("DataLoaded") ~= true or player:GetAttribute("RunId") ~= nil then
+		return
+	end
+	if not isAtDesk(player) then
 		return
 	end
 	local level = getLevel(player, id)
@@ -74,6 +84,7 @@ local function onBuy(player: Player, id: unknown)
 	player:SetAttribute(`Upgrade_{id}`, level + 1)
 	Feedback.Send(player, "Purchase", { id = id, name = product.Name, level = level + 1, max = #product.Prices })
 	applyEffects(player)
+	if cellProducts[id] then PerkEvents.Fire(player) end
 	print(`[ShopService] {player.Name} bought {id} level {level + 1} for {price} Miles`)
 end
 
@@ -117,6 +128,10 @@ function ShopService.Init()
 	for _, product in Config.Products do
 		products[product.Id] = product
 	end
+	for _, product in AllConfig.Cell.Upgrades do
+		products[product.Id] = product
+		cellProducts[product.Id] = true
+	end
 	local remote = (ReplicatedStorage:WaitForChild("Remotes") :: Folder):WaitForChild("BuyUpgrade") :: RemoteEvent
 	remote.OnServerEvent:Connect(onBuy)
 	local function onPlayerAdded(player: Player)
@@ -138,7 +153,8 @@ function ShopService.Init()
 		if run.tutorial then
 			return
 		end
-		local slices = getLevel(player, "StartPizza")
+		-- PACKED LUNCH, plus VIP's slice.
+		local slices = math.min(getLevel(player, "StartPizza") + Perks.Get(player, "StartPizza"), PIZZA_MAX)
 		if slices > 0 then
 			player:SetAttribute("PizzaCount", slices)
 		end

@@ -13,6 +13,7 @@ local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript
 local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) :: any
 local ShopService = require(Services:WaitForChild("ShopService") :: ModuleScript) :: any
 local ExitService = require(Services:WaitForChild("ExitService") :: ModuleScript) :: any
+local Perks = require(Shared:WaitForChild("Perks") :: ModuleScript) :: any
 
 local MalaiseService = {}
 
@@ -59,6 +60,8 @@ local function stepPlayer(player: Player, seconds: number)
 	end
 	-- Malaise resistance (shop) slows the whole rise.
 	change *= math.max(0, 1 - ShopService.GetBonus(player, "Malaise"))
+	-- ANTI-MALAISE (Robux) and gear.
+	change *= Perks.Get(player, "MalaiseMult")
 
 	local value = getMalaise(player) + change * seconds
 	if value >= Config.Max then
@@ -66,6 +69,11 @@ local function stepPlayer(player: Player, seconds: number)
 	else
 		setMalaise(player, value)
 	end
+end
+
+-- Sets Malaise outright (a revive gets the player back up with some of it).
+function MalaiseService.Set(player: Player, value: number)
+	setMalaise(player, math.clamp(value, 0, Config.Max - 1))
 end
 
 -- Returns false when there is nothing to relieve, so a pickup is not wasted.

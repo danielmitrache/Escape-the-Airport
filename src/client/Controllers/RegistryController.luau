@@ -1,9 +1,9 @@
 --!strict
 -- The Lost & Found Registry: a card for every ghost type (LF-001...), in rarity order, each with a
 -- turning 3D picture of the ghost (a black silhouette until the player has found one). A card
--- opens the type's page: the ghost large, its note, what has been found of it, and a file on each
--- of the latest ghosts caught (ID, height, weight, year it started waiting, era, mutation,
--- destination, gate, Miles/s), marked IN YOUR CELL while it still stands there.
+-- opens the type's page: the ghost large on a background in its rarity's colour, its note, what has
+-- been found of it, and a small card for each of the latest captures (era, destination, mutation,
+-- Miles/h), marked IN CELL while it still stands there.
 -- The server keeps the registry in the player's profile and publishes it as JSON on the Registry
 -- attribute; the pictures come from ReplicatedStorage/GhostPreviews (GhostService). Opens with L or
 -- the button, in the hangar only.
@@ -20,7 +20,14 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AllConfig = require(Shared:WaitForChild("Config") :: ModuleScript) :: any
 local RunUtil = require(Shared:WaitForChild("RunUtil") :: ModuleScript) :: any
+local Economy = require(Shared:WaitForChild("Economy") :: ModuleScript) :: any
 
+local WindowUtil = require(script.Parent.WindowUtil) :: any
+local V = require(script.Parent.ShopVisuals)
+local M = require(script.Parent.MenuVisuals)
+local Style = require(script.Parent.UIStyle)
+local Art = require(Shared.UIAssets)
+local indexProgress: any
 local ACTION = "ToggleRegistry"
 local UNKNOWN = Color3.fromRGB(80, 84, 96)
 local SILHOUETTE = Color3.fromRGB(34, 38, 50)
@@ -32,11 +39,18 @@ local FIT_MARGIN = 12
 -- On a phone or tablet the window fills nearly the whole screen.
 local TOUCH_MARGIN = 6
 local TOUCH_MAX_SCALE = 1.3
--- Narrower on touch, so everything in it comes out bigger: four cards a row instead of five.
-local TOUCH_WIDTH = 880
+local TOUCH_HEADER = 70
 local MIN_HEIGHT = 360
 local SPIN_SPEED = 0.6
 local HOVER = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+-- Rarer ghosts' cards: an aura around the border (rarity.Glow wide), and a richer background whose
+-- hue drifts slowly. Inner layer first; the aura has to fit in the grid's gaps.
+local MAX_GLOW = 12
+local AURA_PER_GLOW = 0.65
+local AURA_TRANSPARENCY = { 0.55, 0.7, 0.82 }
+local AURA_PULSE = 0.06
+local HUE_DRIFT = 0.05
+local HUE_SPEED = 0.7
 
 type Entry = {
 	code: string,
@@ -44,6 +58,7 @@ type Entry = {
 	rarity: string,
 	note: string,
 	rarityColor: Color3,
+	glow: number,
 }
 
 local RegistryController = {}
@@ -55,6 +70,9 @@ local catalog: Frame
 local detail: ScrollingFrame
 local entries: { Entry } = {}
 local cards: { [string]: GuiButton } = {}
+local looks: { [string]: any } = {}
+local showcaseLook: any = nil
+local showcaseRays: ImageLabel? = nil
 local registry: any = {}
 local openEntry: Entry? = nil
 local selectedId: string? = nil
@@ -75,7 +93,12 @@ local function formatRate(rate: number?): string
 	if rate == nil then
 		return "?"
 	end
-	return `+{string.format("%g", math.floor(rate * 10 + 0.5) / 10)}/s`
+	return Economy.FormatRate(rate)
+end
+
+-- From today's rates, not the one saved at hatching (the economy changes; the ghost does not).
+local function specimenRate(entry: any, specimen: any): number
+	return Economy.GhostRate({ rarity = entry.rarity, mutation = specimen.Mutation or "None", destination = specimen.Destination })
 end
 
 local function buildEntries()
@@ -89,6 +112,7 @@ local function buildEntries()
 				rarity = rarity.Name,
 				note = ghost.Note or "",
 				rarityColor = rarity.Color,
+				glow = rarity.Glow,
 			})
 		end
 	end
@@ -135,7 +159,7 @@ local function showGhost(view: ViewportFrame, name: string, known: boolean): (Ca
 					descendant.Transparency = 0.05
 				end
 			end
-		elseif not known and (descendant:IsA("Decal") or descendant:IsA("Highlight")) then
+		elseif not known and (descendant:IsA("Decal") or descendant:IsA("Highlight") or descendant:IsA("SurfaceGui")) then
 			descendant:Destroy()
 		end
 	end
@@ -165,7 +189,7 @@ local function fitWindow()
 	local viewport = workspace.CurrentCamera.ViewportSize
 	local touch = UserInputService.TouchEnabled
 	local margin = if touch then TOUCH_MARGIN else FIT_MARGIN
-	local designWidth = if touch then TOUCH_WIDTH else DESIGN.X
+	local designWidth = DESIGN.X
 	local width = viewport.X - 2 * margin
 	local height = viewport.Y - GuiService:GetGuiInset().Y - 2 * margin
 	local s = math.min(if touch then TOUCH_MAX_SCALE else 1, width / designWidth)
@@ -174,6 +198,39 @@ local function fitWindow()
 	local designHeight = math.clamp(height / s, MIN_HEIGHT, if touch then math.huge else DESIGN.Y)
 	;(scale :: UIScale).Scale = s
 	window.Size = UDim2.fromOffset(designWidth, math.floor(designHeight))
+end
+
+local function vivid(color: Color3, strength: number, hue: number): Color3
+	local h, s, v = color:ToHSV()
+	return Color3.fromHSV((h + hue) % 1, math.min(1, s + 0.12 + 0.35 * strength), math.min(1, v + 0.08))
+end
+
+-- The aura's layers behind a card or the showcase, hidden until its look is switched on.
+local function makeAuras(parent: Instance, glow: number, color: Color3): { Frame }
+	local auras = {}
+	local width = glow * AURA_PER_GLOW
+	for i = 1, #AURA_TRANSPARENCY do
+		local spread = width * i / #AURA_TRANSPARENCY
+		local aura = V.Frame(parent, `Aura{i}`, UDim2.new(1, 2 * spread, 1, 2 * spread), UDim2.fromOffset(-spread, -spread), color, -1)
+		V.Corner(aura, math.floor(12 + spread))
+		aura.Visible = false
+		auras[i] = aura
+	end
+	return auras
+end
+
+local function paintGlow(look: any, color: Color3, t: number)
+	local strength = look.Strength
+	local hue = math.sin(t * HUE_SPEED + look.Phase) * HUE_DRIFT * (0.4 + 0.6 * strength)
+	local one, other = vivid(color, strength, hue), vivid(color, strength, -hue)
+	look.Backdrop.Color = ColorSequence.new(one:Lerp(Color3.new(1, 1, 1), 0.1), other:Lerp(Color3.new(0, 0, 0), 0.2))
+	look.Face.Color = ColorSequence.new(one:Lerp(M.Ink, 0.35), other:Lerp(M.Ink, 0.65))
+	look.Stroke.Color = one
+	local pulse = math.sin(t * 2 + look.Phase) * AURA_PULSE
+	for i, aura in look.Auras do
+		aura.BackgroundColor3 = one
+		aura.BackgroundTransparency = AURA_TRANSPARENCY[i] + pulse
+	end
 end
 
 local function setValue(frame: Instance, key: string, text: string, color: Color3?)
@@ -190,33 +247,25 @@ end
 local function showSpecimen(entry: Entry, specimen: any?, inCell: { [string]: boolean })
 	local file = detail:FindFirstChild("File", true) :: Frame
 	local face = file:FindFirstChild("Face") :: Frame
-	local idLabel = face:FindFirstChild("Id") :: TextLabel
 	local status = face:FindFirstChild("Status") :: TextLabel
 	local fields = face:FindFirstChild("Fields") :: Frame
 	local empty = face:FindFirstChild("Empty") :: TextLabel
 	fields.Visible = specimen ~= nil
 	empty.Visible = specimen == nil
 	if not specimen then
-		idLabel.Text = "#??????"
 		status.Text = ""
 		return
 	end
 	selectedId = specimen.Id
-	idLabel.Text = `#{specimen.Id}`
 	local here = inCell[specimen.Id] == true
 	status.Text = if here then "● IN YOUR CELL" else "DEPARTED"
 	status.TextColor3 = if here then IN_CELL else DEPARTED
-	setValue(fields, "Height", if specimen.Height then `{specimen.Height} cm` else "?")
-	setValue(fields, "Weight", if specimen.Weight then `{specimen.Weight} kg` else "?")
-	setValue(fields, "Since", if specimen.Year then tostring(specimen.Year) else "?")
 	setValue(fields, "Era", specimen.Era or "?")
 	local mutation = specimen.Mutation or "None"
 	setValue(fields, "Mutation", if mutation == "None" then "NONE" else string.upper(mutation))
 	setValue(fields, "Destination", specimen.Destination or "?")
-	setValue(fields, "Gate", if specimen.Gate then `GATE {specimen.Gate}` else "?")
-	setValue(fields, "Rate", formatRate(specimen.Rate), entry.rarityColor)
-	setValue(fields, "Caught", if specimen.At then os.date("%d %b %Y", specimen.At) :: string else "BEFORE RECORDS")
-	-- The chosen row stands out.
+	setValue(fields, "Rate", formatRate(specimenRate(entry, specimen)), entry.rarityColor)
+	-- The chosen card stands out.
 	local list = detail:FindFirstChild("List", true) :: ScrollingFrame
 	for _, row in list:GetChildren() do
 		if row:IsA("GuiButton") and row.Name ~= "RowTemplate" then
@@ -249,12 +298,37 @@ local function openDetail(entry: Entry)
 	if stroke then
 		stroke.Color = if known then entry.rarityColor else UNKNOWN
 	end
+	-- The ghost's background, like its card in the catalog.
+	local look = showcaseLook
+	Style.Portrait(view, if known then entry.rarityColor else Color3.fromRGB(84, 88, 98))
+	local backdrop = face:FindFirstChild("ViewBackdrop") :: Frame
+	backdrop.ClipsDescendants = true
+	if not showcaseRays then
+		local rays = V.Image(backdrop, "Rays", Art.ShopRays, UDim2.fromOffset(560, 560), UDim2.fromScale(0.5, 0.5), 1)
+		rays.AnchorPoint, rays.ImageTransparency = Vector2.new(0.5, 0.5), 0.45
+		showcaseRays = rays
+	end
+	look.Backdrop = backdrop:FindFirstChildOfClass("UIGradient")
+	look.Glowing = known and entry.glow > 0
+	look.Strength = entry.glow / MAX_GLOW
+	for _, aura in look.Auras do
+		aura:Destroy()
+	end
+	look.Auras = if look.Glowing then makeAuras(showcase, entry.glow, entry.rarityColor) else {}
+	for _, aura in look.Auras do
+		aura.Visible = true
+	end
+	look.Stroke.Thickness = if look.Glowing then 2 + 1.5 * look.Strength else 2
+	;(showcaseRays :: ImageLabel).Visible = look.Glowing
+	if not look.Glowing then
+		look.Face.Color = look.FaceColor
+	end
 
 	local summary = detail:FindFirstChild("Summary", true) :: Frame
 	local specimens = (data and data.Specimens) or {}
 	local best = 0
 	for _, specimen in specimens do
-		best = math.max(best, specimen.Rate or 0)
+		best = math.max(best, specimenRate(entry, specimen))
 	end
 	setValue(summary, "Found", if data then `×{data.Count or 0}` else "×0")
 	setValue(summary, "BestRate", if best > 0 then formatRate(best) else "-")
@@ -275,20 +349,8 @@ local function openDetail(entry: Entry)
 		row.LayoutOrder = i
 		row.Visible = true
 		row:SetAttribute("Id", specimen.Id)
-		;(row:FindFirstChild("Id") :: TextLabel).Text = `#{specimen.Id}`
-		local parts = {}
-		if specimen.Height then
-			table.insert(parts, `{specimen.Height} cm`)
-		end
-		if specimen.Weight then
-			table.insert(parts, `{specimen.Weight} kg`)
-		end
-		table.insert(parts, specimen.Era or "?")
-		if specimen.Mutation and specimen.Mutation ~= "None" then
-			table.insert(parts, string.upper(specimen.Mutation))
-		end
-		table.insert(parts, `→ {specimen.Destination or "?"}`)
-		;(row:FindFirstChild("Summary") :: TextLabel).Text = table.concat(parts, "  ·  ")
+		local mutation = if specimen.Mutation and specimen.Mutation ~= "None" then ` · {string.upper(specimen.Mutation)}` else ""
+		;(row:FindFirstChild("Summary") :: TextLabel).Text = `{specimen.Era or "?"}{mutation}\n→ {specimen.Destination or "?"}`
 		local here = inCell[specimen.Id] == true
 		local status = row:FindFirstChild("Status") :: TextLabel
 		status.Text = if here then "● IN CELL" else "DEPARTED"
@@ -325,15 +387,26 @@ local function refresh()
 		local data = registry[entry.name]
 		local back = card:FindFirstChild("Back") :: Frame
 		local stroke = (back:FindFirstChild("Face") :: Frame):FindFirstChild("Stroke") :: UIStroke
-		local bar = card:FindFirstChild("RarityBar") :: Frame
 		local nameLabel = card:FindFirstChild("Name") :: TextLabel
 		local rarityLabel = card:FindFirstChild("Rarity") :: TextLabel
 		local countLabel = card:FindFirstChild("Count") :: TextLabel
 		local hint = card:FindFirstChild("Hint") :: TextLabel
 		rarityLabel.Text = string.upper(entry.rarity)
 		rarityLabel.TextColor3 = entry.rarityColor
-		bar.BackgroundColor3 = if data then entry.rarityColor else UNKNOWN
 		local known = data ~= nil
+		local portrait = card:FindFirstChild("View") :: ViewportFrame
+		require(script.Parent.UIStyle).Portrait(portrait, if known then entry.rarityColor else Color3.fromRGB(84, 88, 98))
+		local look = looks[entry.name]
+		look.Glowing = known and entry.glow > 0
+		look.Backdrop = (card:FindFirstChild("ViewBackdrop") :: Frame):FindFirstChildOfClass("UIGradient")
+		look.Stroke = stroke
+		stroke.Thickness = if look.Glowing then 2 + 1.5 * look.Strength else 2
+		for _, aura in look.Auras do
+			aura.Visible = look.Glowing
+		end
+		if not look.Glowing then
+			look.Face.Color = look.FaceColor
+		end
 		if known then
 			found += 1
 			stroke.Color = entry.rarityColor
@@ -343,7 +416,7 @@ local function refresh()
 			hint.Text = `ERAS {countKeys(data.Eras)}/{#AllConfig.Ghosts.Eras} · MUT {countKeys(data.Mutations)}`
 		else
 			stroke.Color = UNKNOWN
-			nameLabel.Text = "[DATA EXPUNGED]"
+			nameLabel.Text = "???"
 			nameLabel.TextColor3 = UNKNOWN
 			countLabel.Text = ""
 			hint.Text = "NOT FOUND YET"
@@ -353,8 +426,7 @@ local function refresh()
 			showGhost(card:FindFirstChild("View") :: ViewportFrame, entry.name, known)
 		end
 	end
-	local progress = window:FindFirstChild("Progress", true) :: TextLabel
-	progress.Text = `{found}/{#entries} FOUND`
+	M.SetProgress(indexProgress, found / math.max(1, #entries), `Discovered: {found}/{#entries}`)
 	if openEntry then
 		openDetail(openEntry)
 	end
@@ -363,6 +435,7 @@ end
 local function setOpen(open: boolean)
 	window.Visible = open
 	if open then
+		WindowUtil.CloseOthers("RegistryHUD")
 		fitWindow()
 		showCatalog()
 		refresh()
@@ -376,7 +449,35 @@ local function makeCard(entry: Entry, index: number, template: TextButton, grid:
 	card.Name = entry.code
 	card.LayoutOrder = index
 	card.Visible = true
+	for _, node in card:GetDescendants() do
+		if node:IsA("TextLabel") then
+			node.Font = Enum.Font.FredokaOne
+			require(script.Parent.UIStyle).Stroke(node, M.Ink, 1.5)
+		end
+	end
 	;(card:FindFirstChild("Code") :: TextLabel).Text = entry.code
+	-- The picture takes the room of the rarity bar the template still has.
+	local bar = card:FindFirstChild("RarityBar")
+	if bar then
+		bar:Destroy()
+	end
+	local view = card:FindFirstChild("View") :: ViewportFrame
+	view.Position, view.Size = UDim2.fromOffset(8, 8), UDim2.new(1, -16, 0, 160)
+	for _, name in { "Code", "Count" } do
+		local label = card:FindFirstChild(name) :: TextLabel
+		label.Position = UDim2.new(label.Position.X, UDim.new(0, 14))
+	end
+	local back = card:FindFirstChild("Back") :: Frame
+	local face = back:FindFirstChild("Face") :: Frame
+	local faceGradient = face:FindFirstChildOfClass("UIGradient") :: UIGradient
+	looks[entry.name] = {
+		Face = faceGradient,
+		FaceColor = faceGradient.Color,
+		Auras = makeAuras(back, entry.glow, entry.rarityColor),
+		Strength = entry.glow / MAX_GLOW,
+		Phase = index * 1.3,
+		Glowing = false,
+	}
 	local hover = card:FindFirstChild("Hover") :: UIScale
 	card.MouseEnter:Connect(function()
 		TweenService:Create(hover, HOVER, { Scale = 1.04 }):Play()
@@ -391,12 +492,117 @@ local function makeCard(entry: Entry, index: number, template: TextButton, grid:
 	cards[entry.name] = card
 end
 
+-- The ghost's page as the designer left it holds a long file and a list of IDs: down to what a
+-- player cares about, and the list becomes a grid of small cards.
+local function simplifyDetail()
+	local showcase = detail:WaitForChild("Showcase") :: Frame
+	local showFace = showcase:WaitForChild("Face") :: Frame
+	local showGradient = showFace:FindFirstChildOfClass("UIGradient") :: UIGradient
+	showcaseLook = {
+		Face = showGradient,
+		FaceColor = showGradient.Color,
+		Stroke = showFace:FindFirstChild("Stroke"),
+		Auras = {},
+		Strength = 0,
+		Phase = 0,
+		Glowing = false,
+	}
+	local right = detail:WaitForChild("Right") :: Frame
+	local file = right:WaitForChild("File") :: Frame
+	local face = file:WaitForChild("Face") :: Frame
+	local fields = face:WaitForChild("Fields") :: Frame
+	for _, name in { "Height", "Weight", "Since", "Gate", "Caught" } do
+		local tile = fields:FindFirstChild(name)
+		if tile then
+			tile:Destroy()
+		end
+	end
+	for order, name in { "Era", "Destination", "Mutation", "Rate" } do
+		(fields:FindFirstChild(name) :: Frame).LayoutOrder = order
+	end
+	local rateCaption = fields:FindFirstChild("Rate") and (fields:FindFirstChild("Rate") :: Frame):FindFirstChild("Caption") :: TextLabel?
+	if rateCaption then
+		rateCaption.Text = "MILES/H"
+	end
+	local fieldGrid = fields:FindFirstChildOfClass("UIGridLayout") :: UIGridLayout
+	fieldGrid.SortOrder = Enum.SortOrder.LayoutOrder
+	fieldGrid.CellSize = UDim2.new(0.5, -8, 0, 44)
+	local id = face:FindFirstChild("Id")
+	if id then
+		id:Destroy()
+	end
+	;(face:FindFirstChild("Caption") :: TextLabel).Text = "THIS CAPTURE"
+	fields.Position, fields.Size = UDim2.fromOffset(16, 36), UDim2.new(1, -32, 0, 100)
+	;(face:FindFirstChild("Empty") :: TextLabel).Position = UDim2.fromOffset(16, 60)
+	file.Size = UDim2.new(1, 0, 0, 150)
+	local bestCaption = (detail:FindFirstChild("BestRate", true) :: Frame):FindFirstChild("Caption") :: TextLabel?
+	if bestCaption then
+		bestCaption.Text = "BEST MILES/H"
+	end
+	local caption = right:WaitForChild("ListCaption") :: TextLabel
+	caption.Text = "YOUR CAPTURES"
+	caption.Position = UDim2.fromOffset(4, 238)
+	local list = right:WaitForChild("List") :: ScrollingFrame
+	list.Position, list.Size = UDim2.fromOffset(0, 258), UDim2.new(1, 0, 1, -260)
+	local oldLayout = list:FindFirstChildOfClass("UIListLayout")
+	if oldLayout then
+		oldLayout:Destroy()
+	end
+	local grid = Instance.new("UIGridLayout")
+	grid.CellSize, grid.CellPadding = UDim2.new(1 / 3, -8, 0, 92), UDim2.fromOffset(8, 8)
+	grid.SortOrder = Enum.SortOrder.LayoutOrder
+	grid.Parent = list
+	local template = list:WaitForChild("RowTemplate") :: TextButton
+	local rowId = template:FindFirstChild("Id")
+	if rowId then
+		rowId:Destroy()
+	end
+	local summary = template:FindFirstChild("Summary") :: TextLabel
+	summary.Position, summary.Size = UDim2.fromOffset(10, 8), UDim2.new(1, -20, 0, 56)
+	summary.TextWrapped, summary.TextSize = true, 15
+	summary.TextXAlignment, summary.TextYAlignment = Enum.TextXAlignment.Left, Enum.TextYAlignment.Top
+	local status = template:FindFirstChild("Status") :: TextLabel
+	status.Position, status.Size = UDim2.new(0, 10, 1, -24), UDim2.new(1, -20, 0, 18)
+	status.TextXAlignment = Enum.TextXAlignment.Left
+end
+
+function RegistryController.SetOpen(open: boolean)
+    if open and RunUtil.GetMyRunId() ~= nil then return end
+    setOpen(open)
+end
+
+function RegistryController.IsOpen(): boolean
+    return window ~= nil and window.Visible and gui.Enabled
+end
+
 function RegistryController.Start()
 	player = Players.LocalPlayer
 	gui = (player:WaitForChild("PlayerGui") :: PlayerGui):WaitForChild("RegistryHUD") :: ScreenGui
+	-- Keep the index window above the hangar menu and Your Ghosts buttons (order 10).
+	gui.DisplayOrder = 20
 	window = gui:WaitForChild("Window") :: Frame
 	catalog = window:WaitForChild("Catalog") :: Frame
 	detail = window:WaitForChild("Detail") :: ScrollingFrame
+	simplifyDetail()
+	for _, name in {"Panel", "Title", "Subtitle", "ProgressChip", "Close", "CloseBack", "Divider", "ReferenceHeader"} do
+		local old = window:FindFirstChild(name)
+		if old then old:Destroy() end
+	end
+	local menuHeader = M.Header(gui, window, "Ghost Index", M.Pink, Art.Index)
+	menuHeader.Close.Parent, menuHeader.Close.Name = window, "Close"
+	menuHeader.Close.Position = UDim2.new(1, -82, 0, 12)
+	local touch = UserInputService.TouchEnabled
+	if touch then
+		menuHeader.SetHeight(TOUCH_HEADER)
+		menuHeader.Close.Position = UDim2.new(1, -66, 0, 12)
+	end
+	indexProgress = M.Progress(window, "DiscoveryProgress", M.Green, UDim2.new(1, if touch then -102 else -146, 0, if touch then 40 else 54), UDim2.new(0, if touch then 86 else 124, 1, if touch then -50 else -68))
+	if touch then indexProgress.Text.TextSize = 22 end
+	local book = V.Image(window, "IndexBook", Art.Index, if touch then UDim2.fromOffset(64, 56) else UDim2.fromOffset(100, 86), UDim2.new(0, if touch then 14 else 17, 1, if touch then -62 else -92), 12)
+	V.Float(book, 3)
+	catalog.Position, catalog.Size = UDim2.fromOffset(18, if touch then 84 else 103), UDim2.new(1, -36, 1, if touch then -142 else -187)
+	detail.Position, detail.Size = catalog.Position, catalog.Size
+	M.Animate(gui, catalog:WaitForChild("Grid") :: ScrollingFrame)
 	local grid = catalog:WaitForChild("Grid")
 	local template = grid:WaitForChild("CardTemplate") :: TextButton
 	buildEntries()
@@ -416,7 +622,17 @@ function RegistryController.Start()
 		end)
 	end
 
+	local title = window:FindFirstChild("Title") :: TextLabel
+	if title then
+		title.Text = "Ghost Index"
+		title.TextSize = 36
+		title.Size = UDim2.new(0.55, 0, 0, 48)
+	end
 	local button = gui:WaitForChild("OpenButton") :: TextButton
+	button.Text = "INDEX"
+	button.Visible = false
+	local back = gui:FindFirstChild("OpenButtonBack") :: GuiObject?
+	if back then back.Visible = false end
 	button.Activated:Connect(function()
 		setOpen(not window.Visible)
 	end)
@@ -453,6 +669,22 @@ function RegistryController.Start()
 	end)
 	-- The ghost on an open page turns slowly.
 	RunService.RenderStepped:Connect(function(dt: number)
+		if window.Visible and catalog.Visible then
+			local t = os.clock()
+			for _, entry in entries do
+				local look = looks[entry.name]
+				if look.Glowing then
+					paintGlow(look, entry.rarityColor, t)
+				end
+			end
+		end
+		if window.Visible and detail.Visible and openEntry and showcaseLook.Glowing then
+			local t = os.clock()
+			paintGlow(showcaseLook, openEntry.rarityColor, t)
+			if showcaseRays then
+				showcaseRays.Rotation = (t * 6) % 360
+			end
+		end
 		local camera = spinCamera
 		if camera and window.Visible and detail.Visible then
 			spin += dt * SPIN_SPEED

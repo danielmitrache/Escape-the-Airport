@@ -1,6 +1,7 @@
 --!strict
 -- Suitcases: unclaimed luggage lying in some rooms, and always one in a dark wing. Rarity rises with
--- depth (the room's gate). A player carries at most a few, on their back, and walks a little slower
+-- depth (the room's gate), with a small chance of a rare one at any depth that grows the longer the
+-- player goes without one (Config.Suitcases.LuckyBreak). A player carries at most a few, on their back, and walks a little slower
 -- for each. Through EXIT they go to the luggage rack of the player's cell (HatchService);
 -- fainting loses them with the run.
 
@@ -16,8 +17,11 @@ local Services = script.Parent
 local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript) :: any
 local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) :: any
 local HatchService = require(Services:WaitForChild("HatchService") :: ModuleScript) :: any
+local DataService = require(Services:WaitForChild("DataService") :: ModuleScript) :: any
 local Movement = require(Services.Parent:WaitForChild("Util"):WaitForChild("Movement") :: ModuleScript) :: any
 local Feedback = require(Services.Parent:WaitForChild("Util"):WaitForChild("Feedback") :: ModuleScript) :: any
+local Perks = require(Shared:WaitForChild("Perks") :: ModuleScript) :: any
+local PerkEvents = require(Services.Parent:WaitForChild("Util"):WaitForChild("PerkEvents") :: ModuleScript) :: any
 
 local PROMPT_NAME = "TakeSuitcase"
 local CARRY_SCALE = 0.6
@@ -64,9 +68,10 @@ local function runLuck(run): number
 			perLevel = product.PerLevel
 		end
 	end
+	-- The upgrade, plus boosts and gear (Perks), of the luckiest player in the run.
 	local luck = 0
 	for _, player in run.players or {} do
-		luck = math.max(luck, ((player:GetAttribute("Upgrade_Luck") :: number?) or 0) * perLevel)
+		luck = math.max(luck, ((player:GetAttribute("Upgrade_Luck") :: number?) or 0) * perLevel + Perks.Get(player, "Luck"))
 	end
 	return luck
 end
@@ -95,6 +100,70 @@ local function rollRarity(rng: Random, gate: number, rowsDeeper: number, luck: n
 		end
 	end
 	return Config.Rarities[1].Name
+end
+
+local function rankOf(name: string): number
+	for i, rarity in Config.Rarities do
+		if rarity.Name == name then
+			return i
+		end
+	end
+	return 1
+end
+
+local function luckOf(player: Player?): any
+	local profile = player and DataService.GetProfile(player)
+	return profile and profile.Data.Luck
+end
+
+-- A tier's chance after `drought` suitcases without one: flat, then a cubic climb to certain.
+local function luckyChance(tier: any, drought: number, newPlayer: boolean): number
+	local soft, hard = tier.SoftAfter, tier.HardAt
+	if not soft or not hard then
+		return tier.Chance
+	end
+	if newPlayer and tier.NewPlayerHalf then
+		soft, hard = soft // 2, hard // 2
+	end
+	if drought >= hard then
+		return 1
+	elseif drought <= soft then
+		return tier.Chance
+	end
+	return tier.Chance + (1 - tier.Chance) * ((drought - soft) / (hard - soft)) ^ 3
+end
+
+-- The depth table's roll, or the lucky break's if that one is rarer. Without a profile (a test run
+-- with no players) only the table counts.
+local function rollFor(run, gate: number, rowsDeeper: number): string
+	local state = run.data.Suitcases
+	local rolled = rollRarity(state.rng, gate, rowsDeeper, runLuck(run))
+	local _, player = next(run.players or {})
+	local luck = luckOf(player)
+	if not luck then
+		return rolled
+	end
+	local newPlayer = luck.Taken < Config.LuckyBreak.NewPlayerSuitcases
+	for _, tier in Config.LuckyBreak.Tiers do
+		if state.rng:NextNumber() < luckyChance(tier, (luck[tier.Rarity] or 0) + 1, newPlayer) then
+			return if rankOf(tier.Rarity) > rankOf(rolled) then tier.Rarity else rolled
+		end
+	end
+	return rolled
+end
+
+-- A suitcase taken: the droughts of everything up to its rarity end, the others go on.
+local function recordTaken(player: Player, rarity: string)
+	local luck = luckOf(player)
+	if not luck then
+		return
+	end
+	luck.Taken += 1
+	for _, tier in Config.LuckyBreak.Tiers do
+		if tier.HardAt then
+			luck[tier.Rarity] = if rankOf(rarity) >= rankOf(tier.Rarity) then 0 else (luck[tier.Rarity] or 0) + 1
+		end
+	end
 end
 
 local function refreshAttributes(player: Player)
@@ -158,26 +227,57 @@ local function attachToBack(player: Player, item: Carried, slot: number)
 	item.model = model
 end
 
+-- The worst suitcase carried, if this rarity is better than it (a full back swaps it).
+local function swapIndex(list: { Carried }, rarity: string): number?
+	local worst: number? = nil
+	for i, item in list do
+		if not worst or rankOf(item.rarity) < rankOf(list[worst].rarity) then
+			worst = i
+		end
+	end
+	return if worst and rankOf(rarity) > rankOf(list[worst].rarity) then worst else nil
+end
+
+local spawnSuitcase: any
+
 local function take(player: Player, model: Model, rarity: string, gate: number, run)
 	local root = getAliveRoot(player)
 	local list = carried[player] or {}
 	local handle = model.PrimaryPart
+	local full = #list >= Perks.MaxSuitcases(player)
+	local swap = if full then swapIndex(list, rarity) else nil
 	if
 		not model.Parent
 		or not root
 		or not handle
 		or RunService.GetRun(player) ~= run
-		or #list >= Config.MaxCarried
+		or (full and not swap)
 		or (root.Position - handle.Position).Magnitude > Config.MaxDistance
 	then
 		return
 	end
 	local position = handle.Position
+	local parent = model.Parent
+	local floor = model:GetPivot() * CFrame.new(0, -model:GetExtentsSize().Y / 2, 0)
 	model:Destroy()
 	local item: Carried = { rarity = rarity, gate = gate, model = nil }
-	table.insert(list, item)
 	carried[player] = list
-	attachToBack(player, item, #list)
+	if swap then
+		-- The worse suitcase is left where the better one lay.
+		local dropped = list[swap]
+		if dropped.model then
+			dropped.model:Destroy()
+		end
+		list[swap] = item
+		attachToBack(player, item, swap)
+		spawnSuitcase(parent, floor, dropped.rarity, dropped.gate, run)
+	else
+		table.insert(list, item)
+		attachToBack(player, item, #list)
+	end
+	if not run.tutorial then
+		recordTaken(player, rarity)
+	end
 	Feedback.Send(player, "Suitcase", { rarity = rarity, position = position })
 	local tier = AllConfig.Feedback.Tiers[rarity]
 	if tier and tier.Server then
@@ -187,7 +287,7 @@ local function take(player: Player, model: Model, rarity: string, gate: number, 
 	print(`[SuitcaseService] {player.Name} took a {rarity} suitcase at gate {gate}`)
 end
 
-local function spawnSuitcase(parent: Instance, cframe: CFrame, rarity: string, gate: number, run)
+spawnSuitcase = function(parent: Instance, cframe: CFrame, rarity: string, gate: number, run)
 	local model = templates[rarity]:Clone()
 	local height = model:GetExtentsSize().Y
 	model:PivotTo(cframe * CFrame.new(0, height / 2, 0))
@@ -266,30 +366,29 @@ local function placeInRoom(room: Model, index: number, run, rarity: string?): bo
 		return false
 	end
 	local yaw = CFrame.Angles(0, state.pointRng:NextNumber() * 2 * math.pi, 0)
-	local rolled = rarity or rollRarity(state.rng, index, 0, runLuck(run))
+	local rolled = rarity or rollFor(run, index, 0)
 	spawnSuitcase(room, CFrame.new(spot.Position) * yaw, rolled, index, run)
 	return true
 end
 
--- One suitcase in every RoomsPerSuitcase rooms, in a room of the stretch picked at random; if that
--- room has no place for it, it goes in the next one that does.
+-- One suitcase every RoomsPerSuitcase rooms from MinRoomIndex (2, 4, 6...), on a steady beat a
+-- player can count on; if that room has no place for it, it goes in the next one that does.
 local function onRoomGenerated(room: Model, index: number, run)
 	if run.tutorial or index < Config.MinRoomIndex then
 		return
 	end
 	local state = run.data.Suitcases
-	local offset = index - Config.MinRoomIndex
-	local stretch = offset // Config.RoomsPerSuitcase
-	if stretch ~= state.stretch then
-		state.stretch = stretch
-		state.pickedOffset = state.rng:NextInteger(0, Config.RoomsPerSuitcase - 1)
-	end
-	if offset % Config.RoomsPerSuitcase == state.pickedOffset then
+	if (index - Config.MinRoomIndex) % Config.RoomsPerSuitcase == 0 then
 		state.owed += 1
 	end
 	if state.owed > 0 and placeInRoom(room, index, run, nil) then
 		state.owed -= 1
 	end
+end
+
+-- Studio tests (Debug): a suitcase lying in the player's run, taken as its prompt would.
+function SuitcaseService.DebugTake(player: Player, model: Model)
+	take(player, model, model:GetAttribute("Rarity") :: string, (model:GetAttribute("Gate") :: number?) or 1, RunService.GetRun(player))
 end
 
 -- The tutorial's suitcase, of a set rarity (TutorialService).
@@ -302,7 +401,7 @@ function SuitcaseService.PlaceWingSuitcase(wing: Model, index: number, run)
 	local point = (wing:FindFirstChild("Spawns") :: Folder):FindFirstChild("Suitcase") :: Attachment
 	local state = run.data.Suitcases
 	local yaw = CFrame.Angles(0, state.pointRng:NextNumber() * 2 * math.pi, 0)
-	spawnSuitcase(wing, CFrame.new(point.WorldPosition) * yaw, rollRarity(state.rng, index, 1, runLuck(run)), index, run)
+	spawnSuitcase(wing, CFrame.new(point.WorldPosition) * yaw, rollFor(run, index, 1), index, run)
 end
 
 local function onPlayerLeftRun(_run, player: Player, kind: string)
@@ -345,17 +444,21 @@ function SuitcaseService.Init()
 		run.data.Suitcases = {
 			rng = Random.new(run.seed + 18),
 			pointRng = Random.new(run.seed + 19),
-			-- Which stretch of rooms the pick is for, the room it picked, and suitcases still to place.
-			stretch = -1,
-			pickedOffset = 0,
+			-- Suitcases still to place (a room with no place for one passes it on).
 			owed = 0,
 		}
 	end)
 	RunService.OnPlayerLeftRun(onPlayerLeftRun)
 	RoomService.OnRoomGenerated(onRoomGenerated)
+	-- Perks change how many fit on the back (BIG BACKPACK) and what they weigh.
+	PerkEvents.OnChanged(function(player: Player)
+		player:SetAttribute("MaxSuitcases", Perks.MaxSuitcases(player))
+		Movement.Refresh(player)
+	end)
 
 	local function onPlayerAdded(player: Player)
 		player:SetAttribute("SuitcaseCount", 0)
+		player:SetAttribute("MaxSuitcases", Perks.MaxSuitcases(player))
 		player:SetAttribute("CarriedSuitcases", "")
 		player.CharacterAdded:Connect(function()
 			task.defer(Movement.Refresh, player)

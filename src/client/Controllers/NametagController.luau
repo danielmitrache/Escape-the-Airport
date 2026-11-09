@@ -4,6 +4,7 @@
 -- the Player (Miles, GhostsSaved, BestGate); the tag hides while that player is in a run.
 
 local Players = game:GetService("Players")
+local Economy = require(game:GetService("ReplicatedStorage").Shared.Economy)
 
 local NametagController = {}
 
@@ -12,14 +13,7 @@ local AMBER = Color3.fromRGB(255, 205, 60)
 local GHOST = Color3.fromRGB(170, 230, 255)
 local BEST = Color3.fromRGB(255, 140, 90)
 
-local function formatNumber(value: number): string
-	local text = tostring(math.floor(value))
-	local formatted = string.reverse((string.gsub(string.reverse(text), "(%d%d%d)", "%1,")))
-	if string.sub(formatted, 1, 1) == "," then
-		formatted = string.sub(formatted, 2)
-	end
-	return formatted
-end
+local formatNumber = Economy.FormatNumber
 
 local function makeLine(name: string, order: number, color: Color3, parent: Instance): TextLabel
 	local label = Instance.new("TextLabel")
@@ -27,7 +21,7 @@ local function makeLine(name: string, order: number, color: Color3, parent: Inst
 	label.LayoutOrder = order
 	label.Size = UDim2.fromScale(1, 1 / 3)
 	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamBold
+	label.Font = Enum.Font.FredokaOne
 	label.TextScaled = true
 	label.TextColor3 = color
 	label.TextStrokeTransparency = 0.4
@@ -64,6 +58,13 @@ local function attach(player: Player, character: Model)
 		local gate = (player:GetAttribute("BestGate") :: number?) or 0
 		best.Text = if gate > 0 then `🚪 BEST: GATE {gate}` else "🚪 BEST: —"
 		tag.Enabled = player:GetAttribute("RunId") == nil
+		local lines = 3
+		tag.Size = UDim2.fromScale(5, 0.55 * lines)
+		for _, line in tag:GetChildren() do
+			if line:IsA("TextLabel") then
+				line.Size = UDim2.fromScale(1, 1 / lines)
+			end
+		end
 	end
 	local connections = {
 		player:GetAttributeChangedSignal("Miles"):Connect(refresh),

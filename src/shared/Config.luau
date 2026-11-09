@@ -36,7 +36,7 @@ local Config = {
 	Runs = {
 		-- One slot per holding cell. A run lives in its own layer of the world: slot k at Y = k * SpacingY,
 		-- because the generated path drifts in X and Z without limit and could reach another run sideways.
-		MaxRuns = 6,
+		MaxRuns = 10,
 		SpacingY = 2000,
 		-- Black screen when entering or leaving a run.
 		FadeSeconds = 0.3,
@@ -99,9 +99,22 @@ local Config = {
 			{ MinGate = 51, Weights = { 12, 25, 32, 21, 8, 1.9, 0.1 } },
 			{ MinGate = 81, Weights = { 5, 18, 32, 27, 13, 4.5, 0.5 } },
 		},
-		-- One suitcase in every RoomsPerSuitcase rooms from MinRoomIndex on, in a random room of each
-		-- stretch. Every dark wing has one besides.
-		RoomsPerSuitcase = 3,
+		-- A lucky break on top of the depth table, at any gate, rarest first: a small Chance, which
+		-- from SoftAfter suitcases taken without one of that rarity (or better) climbs to certain at
+		-- HardAt, so a drought has an end. A player's first NewPlayerSuitcases halve those two where
+		-- NewPlayerHalf is set. Mythic and Secret have no such promise. Luck upgrades do not apply here.
+		LuckyBreak = {
+			NewPlayerSuitcases = 12,
+			Tiers = {
+				{ Rarity = "Secret", Chance = 0.0001 },
+				{ Rarity = "Mythic", Chance = 0.0005 },
+				{ Rarity = "Legendary", Chance = 0.003, SoftAfter = 40, HardAt = 90 },
+				{ Rarity = "Epic", Chance = 0.015, SoftAfter = 12, HardAt = 30, NewPlayerHalf = true },
+			},
+		},
+		-- One suitcase every RoomsPerSuitcase rooms from MinRoomIndex on (rooms 2, 4, 6...); a room
+		-- with no place for it passes it on to the next. Every dark wing has one besides.
+		RoomsPerSuitcase = 2,
 		-- The Lucky Charm upgrade makes every rarity from this one (3 = Rare) up likelier.
 		LuckFrom = 3,
 		MinRoomIndex = 2,
@@ -120,9 +133,86 @@ local Config = {
 		-- While away, ghosts keep making Miles for at most this long.
 		OfflineProductionHours = 2,
 	},
+	-- Robux: game passes (forever), developer products (each purchase) and timed boosts. Ids are set
+	-- once the products exist in the Creator Hub (0 = not created yet: no prompt, Studio's /grant and
+	-- /buy still work). Price is shown in the shop; the real one is the Creator Hub's. Effects are
+	-- read through shared/Perks:
+	--   MilesMult, SpeedMult, HatchMult, MalaiseMult, GazeMult, SlowMult, FlashlightRange  (multiplied)
+	--   Luck, Revives, CarryBonus, PadBonus, MachineBonus, RackBonus, StartPizza, LoadoutBonus  (added)
+	--   NightVision, CleanerRepel, KeycardXray  (on or off)
+	Monetization = {
+		-- Toggle: the player can turn it off and on in the inventory. Short: the line on its shop card.
+		-- ProductId on a pass: sold as a one-time developer product until it exists as a game pass.
+		Passes = {
+			{ Id = "DoubleMiles", Name = "2× MILES", GamePassId = 2075529981, Price = 399, Short = "Twice the Miles, forever", Description = "Ghosts make twice the Miles, and every run pays double.", Effects = { MilesMult = 2 } },
+			{ Id = "FastHatch", Name = "FAST HATCH", GamePassId = 2074576042, Price = 249, Short = "Hatch twice as fast", Description = "Suitcases hatch twice as fast.", Effects = { HatchMult = 0.5 } },
+			{ Id = "BiggerRack", Hidden = true, Name = "BIGGER SUITCASE STORAGE", GamePassId = 2075362013, Price = 149, Short = "10 rack spots instead of 6", Description = "4 more spots on your luggage rack: 10 instead of 6.", Effects = { RackBonus = 4 } },
+			{ Id = "BigBackpack", Name = "BIG BACKPACK", GamePassId = 2076148031, Price = 199, Toggle = true, Short = "Carry 5 suitcases", Description = "Carry 5 suitcases instead of 3, and they slow you down half as much.", Effects = { CarryBonus = 2, SlowMult = 0.5 } },
+			{ Id = "NightVision", Name = "NIGHT VISION GOGGLES", GamePassId = 2075751987, Price = 349, Toggle = true, Short = "See in the dark", Description = "See in the dark, always. No battery, and the Cleaner does not notice.", Effects = { NightVision = true } },
+			{ Id = "QueueMask", Name = "ENTITY MASK", GamePassId = 2075884067, Price = 249, Toggle = true, Short = "The Queue takes twice as long", Description = "Looking at The Queue builds up half as fast.", Effects = { GazeMult = 0.5 } },
+			{ Id = "GuardianAngel", Name = "GUARDIAN ANGEL", GamePassId = 2074246017, Price = 399, Toggle = true, Short = "One free revive per run", Description = "Once per run, when you faint, you get back up where you fell, suitcases and all.", Effects = { Revives = 1 } },
+			{ Id = "KeycardXray", Name = "KEYCARD XRAY VISION", GamePassId = 0, ProductId = 3729563453, Price = 399, Toggle = true, Short = "See where the keycard hides", Description = "In a STAFF ONLY room, the hidden keycard shows through walls.", Effects = { KeycardXray = true } },
+		},
+		-- Grants: Miles, timed Boosts, selected-hatcher finish, Revive tokens, and the fixed StarterGhost.
+		-- Once products remain marked owned. ContextOnly products never appear in the SHOP catalog.
+		Products = {
+			{ Id = "StarterPack", Name = "STARTER PACK", ProductId = 3729561248, Price = 99, Once = true, Short = "Epic Pilot + 10,000 Miles + 3 revives", Description = "A guaranteed Epic Pilot ghost in storage, 10,000 Miles and 3 saved revives. One per player.", Grant = { Miles = 10000, Revive = 3, StarterGhost = true } },
+			{ Id = "MilesS", Name = "SMALL MILES PACK", ProductId = 3729561361, Price = 9, Short = "1,000 Miles", Grant = { Miles = 1000 } },
+			{ Id = "MilesM", Name = "MEDIUM MILES PACK", ProductId = 3729561426, Price = 19, Short = "2,500 Miles", Grant = { Miles = 2500 } },
+			{ Id = "MilesL", Name = "LARGE MILES PACK", ProductId = 3729561572, Price = 49, Short = "7,500 Miles", Grant = { Miles = 7500 } },
+			{ Id = "MilesXL", Name = "EXTRA LARGE MILES PACK", ProductId = 3729561706, Price = 299, Short = "50,000 Miles", Grant = { Miles = 50000 } },
+			{ Id = "SkipHatch", Name = "FINISH HATCH", ProductId = 3729561781, Price = 29, ContextOnly = true, Short = "Finish this suitcase now", Description = "Finish the suitcase at the hatcher you selected.", Grant = { Skip = "Selected" } },
+			{ Id = "SecondWind", Name = "1 REVIVE", ProductId = 3729561878, Price = 35, Short = "A revive for your next faint", Description = "Get back up where you fainted, suitcases and all.", Grant = { Revive = 1 } },
+			{ Id = "Revives3", Name = "3 REVIVES", ProductId = 0, Price = 95, Short = "3 saved revives", Description = "Keep 3 revives for future runs.", Grant = { Revive = 3 } },
+			{ Id = "Revives5", Name = "5 REVIVES", ProductId = 0, Price = 149, Short = "5 saved revives", Description = "Keep 5 revives for future runs.", Grant = { Revive = 5 } },
+			{ Id = "Revives10", Name = "10 REVIVES", ProductId = 0, Price = 279, Short = "10 saved revives", Description = "Keep 10 revives for future runs.", Grant = { Revive = 10 } },
+			{ Id = "DoubleMilesHour", Name = "2× MILES (1 HOUR)", ProductId = 3729561932, Price = 79, Short = "Twice the Miles for an hour", Grant = { Boosts = { "DoubleMilesHour" } } },
+		},
+		-- Timed: the clock is server time and keeps running while the player is away.
+		Boosts = {
+			DoubleMilesHour = { Name = "2× MILES", Seconds = 3600, Effects = { MilesMult = 2 } },
+		},
+		-- Revives: back up with this much Malaise, safe from fainting for this long. Without a free
+		-- one, a fainting player is down for DownedSeconds with SECOND WIND on offer.
+		ReviveMalaise = 30,
+		ReviveShieldSeconds = 5,
+		DownedSeconds = 8,
+		-- Receipts kept in the profile so a purchase is never granted twice.
+		ReceiptHistory = 100,
+		-- Studio only: "/grant <PassId>", "/ungrant <PassId>" and "/buy <ProductId>" in chat.
+		GrantCommand = "/grant",
+		UngrantCommand = "/ungrant",
+		BuyCommand = "/buy",
+	},
+	-- The locker: run gear bought once with Miles. Up to Slots of it goes into a run (more with
+	-- LoadoutBonus). Weaker than what Robux buys. Effects as in Monetization.
+	Locker = {
+		Slots = 2,
+		Items = {
+			{ Id = "Sneakers", Short = "+10% walking speed", Name = "SNEAKERS", Price = 12000, Description = "+10% walking speed.", Effects = { SpeedMult = 1.1 } },
+			{ Id = "BigFlashlight", Short = "A longer flashlight beam", Name = "BIG FLASHLIGHT", Price = 20000, Description = "The beam reaches 40% further.", Effects = { FlashlightRange = 1.4 } },
+			{ Id = "Thermos", Short = "Malaise rises 15% slower", Name = "THERMOS", Price = 25000, Description = "Malaise rises 15% slower.", Effects = { MalaiseMult = 0.85 } },
+			{ Id = "Sunglasses", Short = "The Queue takes 25% longer", Name = "SUNGLASSES", Price = 18000, Description = "Looking at The Queue builds up 20% slower.", Effects = { GazeMult = 0.8 } },
+			{ Id = "PaddedStraps", Short = "Suitcases weigh 30% less", Name = "PADDED STRAPS", Price = 15000, Description = "Suitcases slow you down 30% less.", Effects = { SlowMult = 0.7 } },
+			{ Id = "LuckyKeychain", Short = "+10% rare suitcases", Name = "LUCKY KEYCHAIN", Price = 40000, Description = "Rare and rarer suitcases are 10% likelier.", Effects = { Luck = 0.1 } },
+		},
+		-- Server-side limit between two requests.
+		Cooldown = 0.25,
+	},
+	-- Starting capacity. Ghost spaces and incubators expand at the Miles Desk.
+	-- The luggage rack can still expand through its storage pass.
+	Cell = {
+		Pads = 8,
+		Machines = 3,
+		RackSpots = 6,
+		Upgrades = {
+			{ Id = "GhostSpace", Name = "+2 GHOST SPACES", PerLevel = 2, Prices = { 250000, 1000000 }, Section = "Space" },
+			{ Id = "Incubators", Name = "+1 INCUBATOR", PerLevel = 1, Prices = { 500000, 2000000 }, Section = "Space" },
+		},
+	},
 	Shop = {
 		-- Prices are per level, in order, and climb steeply: the late levels are long-term goals.
-		-- (Ghosts make 1 to 300 Miles a second each, up to 8 of them.) Effect gets the level's share
+		-- (Ghosts make 150 to 75,000 Miles an hour each, up to 8 of them.) Effect gets the level's share
 		-- (a percentage when PerLevel is below 1); "per level" is added when there is more than one.
 		Products = {
 			{
@@ -130,21 +220,22 @@ local Config = {
 				Name = "BIGGER BATTERY",
 				Effect = "The flashlight lasts %d%% longer",
 				PerLevel = 0.2,
-				Prices = { 200, 900, 3500, 14000, 50000 },
+				Prices = { 200, 900, 3500, 14000, 50000, 100000, 180000, 300000, 500000, 800000 },
 			},
 			{
 				Id = "Malaise",
 				Name = "MALAISE RESISTANCE",
 				Effect = "Malaise rises %d%% slower",
-				PerLevel = 0.08,
-				Prices = { 200, 900, 3500, 14000, 50000 },
+				-- 60% at level 10: any more and Malaise stops being a threat.
+				PerLevel = 0.06,
+				Prices = { 200, 900, 3500, 14000, 50000, 100000, 180000, 300000, 500000, 800000 },
 			},
 			{
 				Id = "Speed",
 				Name = "WALKING SPEED",
 				Effect = "+%d walking speed",
 				PerLevel = 1,
-				Prices = { 300, 1300, 5000, 20000, 70000 },
+				Prices = { 300, 1300, 5000, 20000, 70000, 150000, 300000, 600000, 1000000, 1500000 },
 			},
 			{
 				Id = "StartPizza",
@@ -162,6 +253,7 @@ local Config = {
 			},
 			{
 				Id = "HatchSpeed",
+				Section = "Space",
 				Name = "FASTER HATCHING",
 				Effect = "Suitcases hatch %d%% faster",
 				PerLevel = 0.08,
@@ -207,9 +299,10 @@ local Config = {
 		-- Studio only: "/tutorial" in chat starts it again.
 		DebugCommand = "/tutorial",
 	},
-	-- Selling, in the owner's cell: a suitcase off the rack, or a ghost off its pad, for Miles.
+	-- Selling: a suitcase off the rack (in the owner's cell, or in the RACK FULL window), a ghost
+	-- only at the GHOST BUYER counter in the hangar.
 	Sell = {
-		-- Suitcases, by rarity.
+		-- Suitcases, by rarity: about a third of what the ghost inside sells for.
 		SuitcasePrices = {
 			Common = 50,
 			Uncommon = 150,
@@ -219,13 +312,17 @@ local Config = {
 			Mythic = 15000,
 			Secret = 40000,
 		},
-		-- A ghost sells for this many seconds of what it makes (its Miles per second).
-		GhostSecondsOfProduction = 300,
+		-- A ghost sells for this many hours of what it makes.
+		GhostHoursOfProduction = 1,
 		-- Held, so nothing is sold by accident; on R, beside the Hatch prompt (E).
 		HoldSeconds = 1.2,
 		KeyCode = Enum.KeyCode.R,
-		-- A ghost's prompt only shows up close, so by the luggage rack only the suitcases' prompts do.
-		GhostPromptDistance = 4,
+		-- The GHOST BUYER counter (ServerStorage/Hangar/GhostBuyer, PrimaryPart Counter): server-side
+		-- limit, above the prompt's own range, and the gap between two sales.
+		BuyerMaxDistance = 20,
+		BuyerCooldown = 0.3,
+		-- A ghost's SELL button asks once more ("SURE?") for this long before it goes back.
+		ConfirmSeconds = 3,
 	},
 	Hatch = {
 		-- Seconds in a hatching machine, by rarity (GDD). The timer runs on server time.
@@ -249,6 +346,11 @@ local Config = {
 		ReadyColor = Color3.fromRGB(110, 230, 120),
 	},
 	Ghosts = {
+		-- Visual size in the owner's space. Specimen identity and production do not change.
+		RarityScale = { Common = 0.95, Uncommon = 1.08, Rare = 1.24, Epic = 1.44, Legendary = 1.78, Mythic = 2.08, Secret = 2.42 },
+		-- Presentation only. The legacy type Scale below still defines specimen height/weight on new rolls.
+		VisualTypeScale = { ["Lost Kid"] = 0.74 },
+		VisualAccents = { Legendary = Color3.fromRGB(90, 245, 218), Mythic = Color3.fromRGB(255, 210, 83), Secret = Color3.fromRGB(118, 255, 210) },
 		-- By rarity: the passengers who never left. Color is the body; Scale shrinks the small ones;
 		-- Note is the Registry's line about them.
 		Types = {
@@ -300,20 +402,22 @@ local Config = {
 			{ Name = "Red-Eye", Weight = 0.1, Color = Color3.fromRGB(255, 50, 50) },
 		},
 		DepthFactor = 50,
-		-- Miles a ghost makes per second, by rarity (GDD), times its mutation's and destination's bonus.
-		MilesPerSecond = {
-			Common = 1,
-			Uncommon = 3,
-			Rare = 8,
-			Epic = 20,
-			Legendary = 50,
-			Mythic = 120,
-			Secret = 300,
+		-- Miles a ghost makes per hour, by rarity, times its mutation's and destination's bonus. Shown
+		-- per hour everywhere; produced continuously (Economy.GhostRate is per second).
+		MilesPerHour = {
+			Common = 150,
+			Uncommon = 450,
+			Rare = 1200,
+			Epic = 3600,
+			Legendary = 9000,
+			Mythic = 30000,
+			Secret = 75000,
 		},
 		MutationMultiplier = { None = 1, Soaked = 1.5, Delayed = 3, Cancelled = 6, ["Red-Eye"] = 15 },
 		RareDestinationMultiplier = 2,
-		-- Miles pile up on the cell's collector until its owner steps on it.
+		-- Accrue precisely; pay whole Miles directly to the account every five seconds.
 		ProductionInterval = 1,
+		PayoutInterval = 5,
 		Destinations = { "NEW YORK", "DUBAI", "LONDON", "PARIS", "ROME", "BERLIN", "MADRID", "VIENNA", "ISTANBUL", "TOKYO" },
 		RareDestinations = { "ATLANTIS", "YESTERDAY", "GATE 0", "HOME", "NOWHERE", "THE MOON" },
 		RareDestinationChance = 0.03,
@@ -653,6 +757,52 @@ local Config = {
 		BeamFrom = "Epic",
 		SpotFrom = "Epic",
 		SpotDistance = 45,
+		-- Then a ring of light spreading on the floor, and turning rays with a tint on the screen as
+		-- the player comes within TintDistance (the Secret one blurs the view a little as well).
+		PulseFrom = "Legendary",
+		RaysFrom = "Mythic",
+		TintDistance = 40,
+		TintAmount = 0.3,
+		SecretBlur = 1.5,
+		-- The sound a suitcase lying in a run makes, heard from Distance studs and growing with every
+		-- step closer; rarer is further, louder and in more layers.
+		Proximity = {
+			Rare = { Distance = 90, Layers = { { SoundId = "rbxassetid://9114655165", Volume = 0.5, Pitch = 0.85 } } },
+			Epic = { Distance = 90, Layers = { { SoundId = "rbxassetid://9125898973", Volume = 1, Pitch = 1.15 } } },
+			Legendary = { Distance = 90, Layers = {
+				{ SoundId = "rbxassetid://121538758381608", Volume = 1 },
+				{ SoundId = "rbxassetid://9125898975", Volume = 0.6, Pitch = 1.1 },
+			} },
+			Mythic = { Distance = 90, Layers = {
+				{ SoundId = "rbxassetid://121538758381608", Volume = 1.2, Pitch = 1.2 },
+				{ SoundId = "rbxassetid://9125898975", Volume = 0.9, Pitch = 0.8 },
+			} },
+			Secret = { Distance = 90, Layers = {
+				{ SoundId = "rbxassetid://9125899162", Volume = 1.2, Pitch = 0.6 },
+				{ SoundId = "rbxassetid://121538758381608", Volume = 0.7, Pitch = 0.5 },
+			} },
+		},
+		-- Sounds that had none: every button, a menu opening or closing, sitting, hiding in a locker,
+		-- a key used on a door, the flashlight's battery running low and out, eating, the heart
+		-- beating as Malaise gets high, and the fanfare of a Robux purchase.
+		ClickSoundId = "rbxassetid://9125746460",
+		ClickVolume = 0.4,
+		ClickPitch = 1.4,
+		MenuSoundId = "rbxassetid://9125539780",
+		MenuVolume = 0.35,
+		SitSoundId = "rbxassetid://9113384209",
+		SitVolume = 0.6,
+		LockerSoundId = "rbxassetid://9119633507",
+		LockerVolume = 0.7,
+		UnlockSoundId = "rbxassetid://9125540218",
+		UnlockVolume = 0.8,
+		BatteryLowSoundId = "rbxassetid://9125540218",
+		BatteryLowVolume = 0.5,
+		EatSoundId = "rbxassetid://137096768206416",
+		HeartbeatSoundId = "rbxassetid://6202853067",
+		HeartbeatFrom = 70,
+		HeartbeatVolume = 1,
+		FanfareSoundId = "rbxassetid://9041792228",
 		SpotSoundId = "rbxassetid://9116395085",
 		PickupSoundId = "rbxassetid://2575934454",
 		CoinSoundId = "rbxassetid://1169806635",

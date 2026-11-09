@@ -6,6 +6,8 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Economy = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Economy") :: ModuleScript) :: any
+
 local GhostChoiceController = {}
 
 local SELECTED = Color3.fromRGB(255, 205, 60)
@@ -13,13 +15,10 @@ local IDLE = Color3.fromRGB(36, 38, 44)
 
 local function describe(data: any): string
 	local parts = { string.upper(data.rarity or "?") }
-	if data.id then
-		table.insert(parts, 1, `#{data.id}`)
-	end
 	if data.mutation and data.mutation ~= "None" then
 		table.insert(parts, string.upper(data.mutation))
 	end
-	table.insert(parts, `+{math.floor((data.rate or 0) * 10 + 0.5) / 10}/s`)
+	table.insert(parts, Economy.FormatRate(data.rate or 0))
 	return table.concat(parts, " · ")
 end
 

@@ -1,0 +1,42 @@
+{
+    "index":  {
+                  "image":  "rbxassetid://96525219144238",
+                  "sha256":  "a3cb21c52c15afb448b48bec06a8adc3935fe5ce86aa5fa382c0192c0424dd0b"
+              },
+    "shop":  {
+                 "image":  "rbxassetid://117821105059870",
+                 "sha256":  "32330a01615882226fc858f49c13867093e13a4a2b29f210a1e9cc91e1717b2f"
+             },
+    "inventory":  {
+                      "image":  "rbxassetid://83940477763116",
+                      "sha256":  "b3634a279e971e3037d47b202e34c9cf13f990b7d76ad13a22cd1d75a7db0335"
+                  },
+    "plus":  {
+                 "image":  "rbxassetid://86357238584101",
+                 "sha256":  "b1c103432e63ee94fdfe5a74c5ea6b91b5880c0f9faa1c09aa6d74e1e5e56251"
+             },
+    "ghost":  {
+                  "image":  "rbxassetid://78223851530388",
+                  "sha256":  "15681fdda17f807124fad695364965f87dab1cdea703536f5c858ac2d95e31ed"
+              },
+    "plane":  {
+                  "image":  "rbxassetid://102552624710273",
+                  "sha256":  "89d7a55d72a68211d857c4a52ca39af54abd0023e69c7af6fa64b5f6aecad7d9"
+              },
+    "pizza":  {
+                  "sha256":  "fcf1862e36ab251a9b1bd693f2bee6a86554142410ccc9cae6c7b9bc6eec5750",
+                  "image":  "rbxassetid://126074212476981"
+              },
+    "shoe":  {
+                 "sha256":  "90b5ae91b3b58eec33f03381c035c0a84112d0560f40de05e5e68e403f594d74",
+                 "image":  "rbxassetid://76761102163832"
+             },
+    "clover":  {
+                   "sha256":  "d197750410c6911ccb8afbe247976f3968e5c42704cbf43ebda7490f2ad5ec28",
+                   "image":  "rbxassetid://73709878970123"
+               },
+    "energy":  {
+                   "sha256":  "5275e1655042920de112353784e1b31e628a7995703e77b6d162fac0b50f3cee",
+                   "image":  "rbxassetid://92727458323305"
+               }
+}

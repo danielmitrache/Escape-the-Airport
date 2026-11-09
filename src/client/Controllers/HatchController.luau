@@ -11,13 +11,15 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local AllConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config") :: ModuleScript) :: any
+local GhostRoam = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GhostRoam") :: ModuleScript)
+local GhostFloat = require(ReplicatedStorage.Shared:WaitForChild("GhostFloat") :: ModuleScript)
+local GhostPresentation = require(ReplicatedStorage.Shared:WaitForChild("GhostPresentation") :: ModuleScript)
 local FeedbackConfig = AllConfig.Feedback
+local Economy = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Economy") :: ModuleScript) :: any
 local Feedback = require(script.Parent:WaitForChild("FeedbackController") :: ModuleScript) :: any
 
 local GHOST_TAG = "Ghost"
-local OWN_PROMPTS = { HatchPrompt = true, ReleasePrompt = true, SellPrompt = true }
-local FLOAT_HEIGHT = 0.35
-local FLOAT_SPEED = 1.4
+local OWN_PROMPTS = { HatchPrompt = true, ReleasePrompt = true, FinishHatchPrompt = true, SellPrompt = true }
 local DISPLAY_INTERVAL = 0.25
 
 local HatchController = {}
@@ -46,7 +48,7 @@ local IDLES: { [string]: (t: number, motors: Motors) -> () } = {
 		set(m, "Neck", angles(0, math.sin(t * 0.6) * 0.7, 0))
 	end,
 	["Lost Kid"] = function(t, m)
-		set(m, "RightShoulder", angles(2.7, 0, 0.15 + math.sin(t * 1.5) * 0.1))
+		set(m, "RightShoulder", angles(0.35, 0, 0.15 + math.sin(t * 1.5) * 0.04))
 		set(m, "LeftShoulder", angles(math.sin(t * 2) * 0.4, 0, 0))
 		set(m, "Neck", angles(0.25, math.sin(t) * 0.3, 0))
 	end,
@@ -69,14 +71,15 @@ local IDLES: { [string]: (t: number, motors: Motors) -> () } = {
 		set(m, "Neck", angles(0, -0.4, 0))
 	end,
 	["Influencer"] = function(t, m)
-		set(m, "RightShoulder", angles(2.3, 0, -0.3))
-		set(m, "RightElbow", angles(0.7, 0, 0))
+		set(m, "RightShoulder", angles(1.55, 0, -0.15))
+		set(m, "RightElbow", angles(0.20, 0, 0))
+		set(m, "LeftShoulder", angles(0.40, 0, -0.22))
 		set(m, "Waist", angles(0, math.sin(t * 1.4) * 0.2, 0))
 		set(m, "Neck", angles(0.15, -0.3, math.sin(t * 1.4) * 0.1))
 	end,
 	["Flight Attendant"] = function(t, m)
-		set(m, "RightShoulder", angles(math.max(0, math.sin(t * 1.2)) * 1.6, 0, 0))
-		set(m, "LeftShoulder", angles(math.max(0, -math.sin(t * 1.2)) * 1.6, 0, 0))
+		set(m, "RightShoulder", angles(0.25 + math.max(0, math.sin(t * 1.2)) * 0.55, 0, 0.08))
+		set(m, "LeftShoulder", angles(0.06, 0, -0.07))
 	end,
 	["Pilot"] = function(t, m)
 		local saluting = math.cos(t * 0.4) > 0.7
@@ -85,18 +88,20 @@ local IDLES: { [string]: (t: number, motors: Motors) -> () } = {
 	end,
 	["The DJ"] = function(t, m)
 		set(m, "Neck", angles(math.abs(math.sin(t * 4)) * 0.3, 0, 0))
-		set(m, "RightShoulder", angles(2.4, 0, 0.4))
-		set(m, "RightElbow", angles(2.1, 0, 0))
+		set(m, "LeftShoulder", angles(0.60, 0, -0.10))
+		set(m, "LeftElbow", angles(0.20, 0, 0))
+		set(m, "RightShoulder", angles(0.75 + math.sin(t * 4) * 0.08, 0, 0.10))
+		set(m, "RightElbow", angles(0.40, 0, 0))
 	end,
 	["The Cleaner"] = function(t, m)
 		local sweep = math.sin(t * 2)
-		set(m, "RightShoulder", angles(0.8 + sweep * 0.35, 0, 0))
-		set(m, "LeftShoulder", angles(0.8 + sweep * 0.35, 0, 0))
-		set(m, "Waist", angles(0, sweep * 0.35, 0))
+		set(m, "RightShoulder", angles(0.18 + sweep * 0.12, 0, 0.12))
+		set(m, "LeftShoulder", angles(0.10 + sweep * 0.05, 0, -0.07))
+		set(m, "Waist", angles(0, sweep * 0.16, 0))
 	end,
 	["Final Call"] = function(t, m)
-		set(m, "RightShoulder", angles(2.8, 0, 0.25))
-		set(m, "RightElbow", angles(0.45 + math.sin(t * 4) * 0.45, 0, 0))
+		set(m, "RightShoulder", angles(0.85, 0, 0.16))
+		set(m, "RightElbow", angles(0.40 + math.sin(t * 1.2) * 0.08, 0, 0))
 	end,
 	["Still Waiting"] = function(t, m)
 		set(m, "LeftHip", angles(1.57, 0, 0))
@@ -108,11 +113,9 @@ local IDLES: { [string]: (t: number, motors: Motors) -> () } = {
 		set(m, "Neck", angles(-0.2 + math.sin(t * 0.5) * 0.05, 0, 0))
 	end,
 }
--- Seated types sink onto their pads instead of floating.
-local SEATED = { ["Still Waiting"] = 1.4 }
 
 local player: Player
-local ghosts: { [Model]: { base: CFrame, phase: number, motors: Motors, idle: ((number, Motors) -> ())?, drop: number, lastLift: number? } } = {}
+local ghosts: { [Model]: { base: CFrame, phase: number, motors: Motors, idle: ((number, Motors) -> ())?, lastLift: number?, route: GhostRoam.Route?, moving: boolean?, motion: GhostFloat.Motion, ground: number, props: { BasePart }, effects: any, nextEffectsScan: number, nextPropsScan: number } } = {}
 
 local function formatTime(seconds: number): string
 	seconds = math.max(0, math.ceil(seconds))
@@ -146,9 +149,9 @@ local function watchPrompt(prompt: Instance)
 	local function apply()
 		local cell = getCellOf(prompt)
 		local owned = cell ~= nil and cell:GetAttribute("OwnerUserId") == player.UserId
-		if prompt.Name == "ReleasePrompt" then
+		if prompt.Name == "ReleasePrompt" or prompt.Name == "FinishHatchPrompt" then
 			local machine = prompt.Parent :: Instance
-			prompt.Enabled = owned and machine:GetAttribute("State") == "Ready"
+			prompt.Enabled = owned and machine:GetAttribute("State") == (if prompt.Name == "ReleasePrompt" then "Ready" else "Running")
 		else
 			prompt.Enabled = owned
 		end
@@ -157,7 +160,7 @@ local function watchPrompt(prompt: Instance)
 	if cell then
 		cell:GetAttributeChangedSignal("OwnerUserId"):Connect(apply)
 	end
-	if prompt.Name == "ReleasePrompt" and prompt.Parent then
+	if (prompt.Name == "ReleasePrompt" or prompt.Name == "FinishHatchPrompt") and prompt.Parent then
 		prompt.Parent:GetAttributeChangedSignal("State"):Connect(apply)
 		prompt:GetPropertyChangedSignal("Enabled"):Connect(function()
 			-- The server turns it on for everyone; keep it to the owner.
@@ -169,87 +172,123 @@ local function watchPrompt(prompt: Instance)
 	apply()
 end
 
--- A sign high over every occupied cell, for the whole hangar: whose it is and its Miles per second.
+-- The owner's portrait, name and actual hourly income, including income multipliers.
+local thumbnails: { [number]: string } = {}
 local function getRateSign(cell: Instance): BillboardGui?
-	local floor = (cell :: Model).PrimaryPart
-	if not floor then
-		return nil
-	end
-	local sign = floor:FindFirstChild("RateSign") :: BillboardGui?
-	if sign then
-		return sign
-	end
-	local gui = Instance.new("BillboardGui")
-	gui.Name = "RateSign"
-	gui.Size = UDim2.fromScale(18, 4.5)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, FeedbackConfig.RateSignHeight, 0)
-	gui.MaxDistance = FeedbackConfig.RateSignDistance
-	gui.LightInfluence = 0
-	gui.Adornee = floor
-	local owner = Instance.new("TextLabel")
-	owner.Name = "Owner"
-	owner.Size = UDim2.fromScale(1, 0.38)
-	owner.BackgroundTransparency = 1
-	owner.Font = Enum.Font.GothamBold
-	owner.TextScaled = true
-	owner.TextColor3 = Color3.fromRGB(235, 235, 225)
-	owner.TextStrokeTransparency = 0.3
-	owner.Parent = gui
-	local rate = Instance.new("TextLabel")
-	rate.Name = "Rate"
-	rate.Position = UDim2.fromScale(0, 0.38)
-	rate.Size = UDim2.fromScale(1, 0.62)
-	rate.BackgroundTransparency = 1
-	rate.Font = Enum.Font.GothamBlack
-	rate.TextScaled = true
-	rate.TextColor3 = Color3.fromRGB(255, 205, 60)
-	rate.TextStrokeTransparency = 0.2
-	rate.Parent = gui
-	gui.Parent = floor
-	return gui
+    local floor = (cell :: Model).PrimaryPart
+    if not floor then return nil end
+    local existing = floor:FindFirstChild("RateSign") :: BillboardGui?
+    if existing then return existing end
+    local gui = Instance.new("BillboardGui")
+    gui.Name = "RateSign"
+    gui.Size = UDim2.fromScale(24, 5)
+    gui.StudsOffsetWorldSpace = Vector3.new(0, FeedbackConfig.RateSignHeight, 0)
+    gui.MaxDistance = FeedbackConfig.RateSignDistance
+    gui.LightInfluence = 0
+    gui.Adornee = floor
+    local avatar = Instance.new("ImageLabel")
+    avatar.Name = "Avatar"
+    avatar.BackgroundColor3 = Color3.fromRGB(17, 21, 30)
+    avatar.BackgroundTransparency = 0.15
+    avatar.Position = UDim2.fromScale(0.01, 0.08)
+    avatar.Size = UDim2.fromScale(0.175, 0.84)
+    avatar.Parent = gui
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0.5, 0)
+    corner.Parent = avatar
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = Color3.fromRGB(255, 190, 80)
+    stroke.Thickness = 2
+    stroke.Parent = avatar
+    local owner = Instance.new("TextLabel")
+    owner.Name = "Owner"
+    owner.Position = UDim2.fromScale(0.22, 0)
+    owner.Size = UDim2.fromScale(0.78, 0.38)
+    owner.BackgroundTransparency = 1
+    owner.Font = Enum.Font.FredokaOne
+    owner.TextScaled = true
+    owner.TextColor3 = Color3.fromRGB(235, 235, 225)
+    owner.TextStrokeTransparency = 0.3
+    owner.Parent = gui
+    local rate = Instance.new("TextLabel")
+    rate.Name = "Rate"
+    rate.Position = UDim2.fromScale(0.22, 0.38)
+    rate.Size = UDim2.fromScale(0.78, 0.62)
+    rate.BackgroundTransparency = 1
+    rate.Font = Enum.Font.FredokaOne
+    rate.TextScaled = true
+    rate.TextColor3 = Color3.fromRGB(255, 205, 60)
+    rate.TextStrokeTransparency = 0.2
+    rate.Parent = gui
+    gui.Parent = floor
+    return gui
 end
 
 local function refreshRateSign(cell: Instance)
-	local sign = getRateSign(cell)
-	if not sign then
-		return
-	end
-	local name = cell:GetAttribute("OwnerName") :: string?
-	sign.Enabled = name ~= nil
-	if name then
-		local rate = (cell:GetAttribute("MilesRate") :: number?) or 0
-		local owner = sign:FindFirstChild("Owner") :: TextLabel
-		local label = sign:FindFirstChild("Rate") :: TextLabel
-		owner.Text = string.upper(name)
-		local shown = if rate % 1 == 0 then Feedback.FormatNumber(rate) else string.format("%.1f", rate)
-		local text = `✈ {shown} MILES/S`
-		if label.Text ~= text then
-			label.Text = text
-			-- A change pops, so the hangar sees a cell grow.
-			local scale = label:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
-			scale.Parent = label
-			scale.Scale = 1.3
-			TweenService:Create(scale, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
-		end
-	end
+    local sign = getRateSign(cell)
+    if not sign then return end
+    local name = cell:GetAttribute("OwnerName") :: string?
+    local userId = cell:GetAttribute("OwnerUserId") :: number?
+    sign.Enabled = name ~= nil and userId ~= nil
+    if not name or not userId then
+        sign:SetAttribute("PortraitOwner", nil)
+        return
+    end
+    local avatar = sign:FindFirstChild("Avatar") :: ImageLabel
+    if sign:GetAttribute("PortraitOwner") ~= userId then
+        sign:SetAttribute("PortraitOwner", userId)
+        avatar.Image = thumbnails[userId] or ""
+        if not thumbnails[userId] then
+            task.spawn(function()
+                for attempt = 1, 3 do
+                    local ok, content, ready = pcall(function()
+                        return Players:GetUserThumbnailAsync(userId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size180x180)
+                    end)
+                    if ok and ready then
+                        thumbnails[userId] = content
+                        if sign.Parent and sign:GetAttribute("PortraitOwner") == userId then avatar.Image = content end
+                        return
+                    end
+                    if attempt < 3 then task.wait(2) end
+                end
+            end)
+        end
+    end
+    local owner = sign:FindFirstChild("Owner") :: TextLabel
+    local label = sign:FindFirstChild("Rate") :: TextLabel
+    owner.Text = string.upper(name)
+    local hourly = (cell:GetAttribute("IncomePerHour") :: number?) or ((cell:GetAttribute("MilesRate") :: number?) or 0) * 3600
+    local text = `{utf8.char(0x2708)} {Economy.FormatNumber(hourly)} MILES/H`
+    if label.Text ~= text then
+        label.Text = text
+        local scale = label:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
+        scale.Parent = label
+        scale.Scale = 1.15
+        TweenService:Create(scale, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+    end
 end
 
--- The collector shows what piled up and how fast it grows.
-local function refreshCollectors(hangar: Instance)
-	local cells = hangar:FindFirstChild("Cells")
-	if not cells then
-		return
-	end
-	for _, cell in cells:GetChildren() do
-		refreshRateSign(cell)
-		local collector = cell:FindFirstChild("Collector")
-		local label = collector and collector:FindFirstChildWhichIsA("TextLabel", true)
-		if label then
-			local unclaimed = math.floor((cell:GetAttribute("Unclaimed") :: number?) or 0)
-			local rate = (cell:GetAttribute("MilesRate") :: number?) or 0
-			label.Text = if rate > 0 then `{unclaimed}\n+{rate}/s` else "MILES"
-		end
-	end
+-- Capsule layout and visibility are owned by the server. Only the luggage rack's locks are local.
+local function refreshLocks(cell: Instance)
+    local rack = cell:FindFirstChild("LuggageRack")
+    local spots = rack and rack:FindFirstChild("SpotHolder")
+    if not spots then return end
+    local owned = cell:GetAttribute("OwnerUserId") ~= nil
+    local open = (cell:GetAttribute("OpenSpots") :: number?) or AllConfig.Cell.RackSpots
+    for _, slot in spots:GetChildren() do
+        local index = tonumber(string.match(slot.Name, "^Spot_(%d+)$"))
+        local tag = slot:FindFirstChild("LockTag") :: BillboardGui?
+        if index and tag then tag.Enabled = owned and index > open end
+    end
+end
+
+local function refreshCellDisplays(hangar: Instance)
+    local cells = hangar:FindFirstChild("Cells")
+    if not cells then return end
+    for _, cell in cells:GetChildren() do
+        refreshRateSign(cell)
+        refreshLocks(cell)
+    end
 end
 
 -- Machines as last seen, to catch the moment one becomes Ready; Ready ones pulse.
@@ -277,7 +316,7 @@ local function noteState(machine: BasePart, state: string?)
 end
 
 local function refreshDisplays(hangar: Instance)
-	refreshCollectors(hangar)
+	refreshCellDisplays(hangar)
 	local time = workspace:GetServerTimeNow()
 	for _, machine in hangar:GetDescendants() do
 		if machine:IsA("BasePart") and machine.Parent and machine.Parent.Name == "HatchSlots" then
@@ -318,12 +357,21 @@ local function addGhost(instance: Instance)
 		return
 	end
 	local ghostType = instance:GetAttribute("type") :: string?
+	local props: { BasePart } = {}
+	for _, part in instance:GetDescendants() do
+		if part:IsA("BasePart") and (part:GetAttribute("GroundProp") or part.Name == "BroomHead" or part.Name == "BroomHandle") then table.insert(props, part) end
+	end
 	ghosts[instance] = {
 		base = instance:GetPivot(),
+		motion = GhostFloat.New(instance),
+		ground = (instance:GetAttribute("GroundY") :: number?) or 0,
+		props = props,
+		effects = GhostPresentation.New(instance),
+		nextEffectsScan = 0,
+		nextPropsScan = 0,
 		phase = math.random() * math.pi * 2,
 		motors = scanMotors(instance),
 		idle = ghostType and IDLES[ghostType],
-		drop = ghostType and SEATED[ghostType] or 0,
 	}
 end
 
@@ -361,16 +409,47 @@ function HatchController.Start()
 		end
 		for ghost, state in ghosts do
 			if ghost.Parent then
-				local lift = if state.drop > 0
-					then -state.drop
-					else math.sin(t * FLOAT_SPEED + state.phase) * FLOAT_HEIGHT + FLOAT_HEIGHT
+				local floatLift, tilt = GhostFloat.Sample(state.motion, workspace:GetServerTimeNow())
+				local lift = floatLift
 				if state.idle and not state.motors.RightShoulder then
 					state.motors = scanMotors(ghost)
 					-- The pivot may have been read before the root arrived.
 					state.base = ghost:GetPivot() * CFrame.new(0, -(state.lastLift or 0), 0)
+					state.route = nil
 				end
+				if #state.props < ((ghost:GetAttribute("GroundPropCount") :: number?) or 2) and ghost:GetAttribute("type") == "The Cleaner" and t > state.nextPropsScan then
+					table.clear(state.props)
+					for _, part in ghost:GetDescendants() do
+						if part:IsA("BasePart") and (part:GetAttribute("GroundProp") or part.Name == "BroomHandle" or part.Name == "BroomHead") then table.insert(state.props, part) end
+					end
+					state.nextPropsScan = t + 1
+				end
+				if not state.route then state.route = GhostRoam.Route(ghost, state.base) end
+				local base = state.base
+				if state.route then
+					base, state.moving = GhostRoam.Sample(state.route, workspace:GetServerTimeNow())
+					lift = floatLift
+				end
+				ghost:PivotTo(base * CFrame.new(0, lift, 0) * tilt)
+                -- Safeguard the held broom even at the lowest point of its animated sweep.
+                local correction = 0
+                for _, part in state.props do
+                    if part.Parent then
+                        local cf, size = part.CFrame, part.Size
+                        local halfHeight = (math.abs(cf.RightVector.Y) * size.X + math.abs(cf.UpVector.Y) * size.Y + math.abs(cf.LookVector.Y) * size.Z) / 2
+                        correction = math.max(correction, state.ground + 0.12 - (cf.Y - halfHeight))
+                    end
+                end
+                if correction > 0 then
+                    lift += correction
+                    ghost:PivotTo(ghost:GetPivot() + Vector3.new(0, correction, 0))
+                end
 				state.lastLift = lift
-				ghost:PivotTo(state.base * CFrame.new(0, lift, 0))
+				if #state.effects.Motors < ((ghost:GetAttribute("AnimatedEffectCount") :: number?) or 0) and t > state.nextEffectsScan then
+					state.effects = GhostPresentation.New(ghost)
+					state.nextEffectsScan = t + 1
+				end
+				GhostPresentation.Step(state.effects, workspace:GetServerTimeNow(), if ghost:GetAttribute("QA") then nil else (ghost:GetPivot().Position - workspace.CurrentCamera.CFrame.Position).Magnitude)
 				if ghost:GetAttribute("mutation") == "Cancelled" and math.random() < 0.04 then
 					local hidden = math.random() < 0.5
 					for _, part in ghost:GetDescendants() do
@@ -387,7 +466,15 @@ function HatchController.Start()
 		local t = os.clock()
 		for ghost, state in ghosts do
 			if ghost.Parent and state.idle and state.motors.RightShoulder then
-				state.idle(t + state.phase, state.motors)
+				for _, entry in state.motors do entry.motor.Transform = CFrame.identity end
+				if state.moving and ghost:GetAttribute("type") ~= "Still Waiting" then
+					local swing = math.sin(t * 4 + state.phase) * 0.25
+					set(state.motors, "LeftShoulder", angles(swing, 0, -0.12))
+					set(state.motors, "RightShoulder", angles(-swing, 0, 0.12))
+					set(state.motors, "Neck", angles(0, math.sin(t * 0.7 + state.phase) * 0.18, 0))
+				else
+					state.idle(t + state.phase, state.motors)
+				end
 			end
 		end
 	end)

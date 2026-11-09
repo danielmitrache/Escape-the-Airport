@@ -1,0 +1,28 @@
+{
+  "_comment": "Reference UI refresh: saturated headers, dark cards, Fredoka typography and black outlines. ink is light text on dark panels.",
+  "font": "FredokaOne",
+  "stroke": 4,
+  "textStroke": 2,
+  "corner": 0.07,
+  "shadowOffset": 5,
+  "outline": "#050508",
+  "backdrop": [
+    "#2A2116",
+    "#120F0B"
+  ],
+  "palette": {
+    "panel": "#14141C",
+    "panelAlt": "#262636",
+    "slot": "#262D3D",
+    "gold": "#FFBD12",
+    "green": "#65DF14",
+    "red": "#FF344F",
+    "blue": "#19BBFF",
+    "grey": "#45455F",
+    "dark": "#0B0E14",
+    "ink": "#FFFFFF",
+    "inkSoft": "#D1D4E8",
+    "onDark": "#FFFFFF"
+  },
+  "highlight": false
+}

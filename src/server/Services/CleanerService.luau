@@ -19,6 +19,8 @@ local Services = script.Parent
 local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) :: any
 local ExitService = require(Services:WaitForChild("ExitService") :: ModuleScript) :: any
 local FlashlightService = require(Services:WaitForChild("FlashlightService") :: ModuleScript) :: any
+local Perks = require(Shared:WaitForChild("Perks") :: ModuleScript) :: any
+local Feedback = require(Services.Parent:WaitForChild("Util"):WaitForChild("Feedback") :: ModuleScript) :: any
 
 type WingState = {
 	-- The run the wing belongs to, and its index there (the room it opens from).
@@ -297,7 +299,12 @@ local function stepCleaner(state: WingState, inWing: { Player }, seconds: number
 		if (flat(targetRoot.Position) - flat(state.position)).Magnitude <= Config.CatchRange then
 			state.target = nil
 			state.pausedUntil = os.clock() + Config.PauseAfterCatch
-			task.spawn(ExitService.Faint, target, "was caught by The Cleaner")
+			if Perks.Has(target, "CleanerRepel") then
+				-- CLEANER REPELLENT (Robux): it backs off instead.
+				Feedback.Send(target, "Repelled", {})
+			else
+				task.spawn(ExitService.Faint, target, "was caught by The Cleaner")
+			end
 		end
 	end
 end

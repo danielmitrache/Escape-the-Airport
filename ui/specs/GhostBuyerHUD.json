@@ -1,0 +1,1041 @@
+{
+  "name": "GhostBuyerHUD",
+  "theme": "../holding.theme.json",
+  "resolution": [
+    1280,
+    720
+  ],
+  "kind": "page",
+  "children": [
+    {
+      "type": "panel",
+      "name": "Window",
+      "colour": "panel",
+      "modal": true,
+      "size": [
+        0,
+        1200,
+        0,
+        680
+      ],
+      "pos": [
+        0.5,
+        0,
+        0.5,
+        0
+      ],
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "corner": 0.04,
+      "children": [
+        {
+          "type": "panel",
+          "name": "Header",
+          "colour": "gold",
+          "size": [
+            1,
+            -48,
+            0,
+            70
+          ],
+          "pos": [
+            0.5,
+            0,
+            0,
+            14
+          ],
+          "anchor": [
+            0.5,
+            0
+          ],
+          "children": [
+            {
+              "type": "label",
+              "text": "GHOST BUYER",
+              "size": [
+                1,
+                -32,
+                1,
+                0
+              ],
+              "textColour": "ink",
+              "align": "left",
+              "textScale": 0.62,
+              "name": "Title",
+              "pos": [
+                0,
+                16,
+                0,
+                0
+              ],
+              "textStroke": 0
+            }
+          ]
+        },
+        {
+          "type": "label",
+          "text": "<unbound>",
+          "size": [
+            1,
+            -48,
+            0,
+            32
+          ],
+          "textColour": "inkSoft",
+          "align": "center",
+          "textScale": 0.75,
+          "name": "Summary",
+          "pos": [
+            0.5,
+            0,
+            0,
+            94
+          ],
+          "anchor": [
+            0.5,
+            0
+          ],
+          "textStroke": 0,
+          "samples": [
+            "12 GHOSTS IN YOUR CELL · +135,000/h IN ALL · TAP SELL TWICE"
+          ]
+        },
+        {
+          "type": "frame",
+          "name": "Cards",
+          "transparent": true,
+          "size": [
+            1,
+            -48,
+            0,
+            426
+          ],
+          "pos": [
+            0.5,
+            0,
+            0,
+            138
+          ],
+          "anchor": [
+            0.5,
+            0
+          ],
+          "layout": {
+            "type": "grid",
+            "cell": [
+              376,
+              207
+            ],
+            "gap": 12,
+            "cols": 3
+          },
+          "children": [
+            {
+              "type": "panel",
+              "name": "Ghost1",
+              "colour": "panelAlt",
+              "padding": 10,
+              "size": [
+                0,
+                376,
+                0,
+                207
+              ],
+              "children": [
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    28
+                  ],
+                  "textColour": "ink",
+                  "align": "left",
+                  "textScale": 0.85,
+                  "name": "Name",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "FLIGHT ATTENDANT",
+                    "STILL WAITING"
+                  ]
+                },
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    26
+                  ],
+                  "textColour": "gold",
+                  "align": "left",
+                  "textScale": 0.85,
+                  "name": "Rarity",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    34
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "LEGENDARY · RED-EYE",
+                    "RARE · CANCELLED"
+                  ]
+                },
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    25
+                  ],
+                  "textColour": "inkSoft",
+                  "align": "left",
+                  "textScale": 0.9,
+                  "name": "Info",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    66
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "#123456 · 1980s · +135,000/h"
+                  ]
+                },
+                {
+                  "type": "button",
+                  "name": "Sell",
+                  "colour": "green",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    88
+                  ],
+                  "children": [
+                    {
+                      "type": "label",
+                      "text": "<unbound>",
+                      "size": [
+                        1,
+                        0,
+                        1,
+                        0
+                      ],
+                      "textColour": "onDark",
+                      "align": "center",
+                      "textScale": 0.4,
+                      "name": "Text",
+                      "textStroke": 4,
+                      "samples": [
+                        "SELL ✈ 135,000",
+                        "SURE? ✈ 135,000"
+                      ]
+                    }
+                  ],
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    99
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "panel",
+              "name": "Ghost2",
+              "colour": "panelAlt",
+              "padding": 10,
+              "size": [
+                0,
+                376,
+                0,
+                207
+              ],
+              "children": [
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    28
+                  ],
+                  "textColour": "ink",
+                  "align": "left",
+                  "textScale": 0.85,
+                  "name": "Name",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "FLIGHT ATTENDANT",
+                    "STILL WAITING"
+                  ]
+                },
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    26
+                  ],
+                  "textColour": "gold",
+                  "align": "left",
+                  "textScale": 0.85,
+                  "name": "Rarity",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    34
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "LEGENDARY · RED-EYE",
+                    "RARE · CANCELLED"
+                  ]
+                },
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    25
+                  ],
+                  "textColour": "inkSoft",
+                  "align": "left",
+                  "textScale": 0.9,
+                  "name": "Info",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    66
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "#123456 · 1980s · +135,000/h"
+                  ]
+                },
+                {
+                  "type": "button",
+                  "name": "Sell",
+                  "colour": "green",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    88
+                  ],
+                  "children": [
+                    {
+                      "type": "label",
+                      "text": "<unbound>",
+                      "size": [
+                        1,
+                        0,
+                        1,
+                        0
+                      ],
+                      "textColour": "onDark",
+                      "align": "center",
+                      "textScale": 0.4,
+                      "name": "Text",
+                      "textStroke": 4,
+                      "samples": [
+                        "SELL ✈ 135,000",
+                        "SURE? ✈ 135,000"
+                      ]
+                    }
+                  ],
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    99
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "panel",
+              "name": "Ghost3",
+              "colour": "panelAlt",
+              "padding": 10,
+              "size": [
+                0,
+                376,
+                0,
+                207
+              ],
+              "children": [
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    28
+                  ],
+                  "textColour": "ink",
+                  "align": "left",
+                  "textScale": 0.85,
+                  "name": "Name",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "FLIGHT ATTENDANT",
+                    "STILL WAITING"
+                  ]
+                },
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    26
+                  ],
+                  "textColour": "gold",
+                  "align": "left",
+                  "textScale": 0.85,
+                  "name": "Rarity",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    34
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "LEGENDARY · RED-EYE",
+                    "RARE · CANCELLED"
+                  ]
+                },
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    25
+                  ],
+                  "textColour": "inkSoft",
+                  "align": "left",
+                  "textScale": 0.9,
+                  "name": "Info",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    66
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "#123456 · 1980s · +135,000/h"
+                  ]
+                },
+                {
+                  "type": "button",
+                  "name": "Sell",
+                  "colour": "green",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    88
+                  ],
+                  "children": [
+                    {
+                      "type": "label",
+                      "text": "<unbound>",
+                      "size": [
+                        1,
+                        0,
+                        1,
+                        0
+                      ],
+                      "textColour": "onDark",
+                      "align": "center",
+                      "textScale": 0.4,
+                      "name": "Text",
+                      "textStroke": 4,
+                      "samples": [
+                        "SELL ✈ 135,000",
+                        "SURE? ✈ 135,000"
+                      ]
+                    }
+                  ],
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    99
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "panel",
+              "name": "Ghost4",
+              "colour": "panelAlt",
+              "padding": 10,
+              "size": [
+                0,
+                376,
+                0,
+                207
+              ],
+              "children": [
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    28
+                  ],
+                  "textColour": "ink",
+                  "align": "left",
+                  "textScale": 0.85,
+                  "name": "Name",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "FLIGHT ATTENDANT",
+                    "STILL WAITING"
+                  ]
+                },
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    26
+                  ],
+                  "textColour": "gold",
+                  "align": "left",
+                  "textScale": 0.85,
+                  "name": "Rarity",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    34
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "LEGENDARY · RED-EYE",
+                    "RARE · CANCELLED"
+                  ]
+                },
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    25
+                  ],
+                  "textColour": "inkSoft",
+                  "align": "left",
+                  "textScale": 0.9,
+                  "name": "Info",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    66
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "#123456 · 1980s · +135,000/h"
+                  ]
+                },
+                {
+                  "type": "button",
+                  "name": "Sell",
+                  "colour": "green",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    88
+                  ],
+                  "children": [
+                    {
+                      "type": "label",
+                      "text": "<unbound>",
+                      "size": [
+                        1,
+                        0,
+                        1,
+                        0
+                      ],
+                      "textColour": "onDark",
+                      "align": "center",
+                      "textScale": 0.4,
+                      "name": "Text",
+                      "textStroke": 4,
+                      "samples": [
+                        "SELL ✈ 135,000",
+                        "SURE? ✈ 135,000"
+                      ]
+                    }
+                  ],
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    99
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "panel",
+              "name": "Ghost5",
+              "colour": "panelAlt",
+              "padding": 10,
+              "size": [
+                0,
+                376,
+                0,
+                207
+              ],
+              "children": [
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    28
+                  ],
+                  "textColour": "ink",
+                  "align": "left",
+                  "textScale": 0.85,
+                  "name": "Name",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "FLIGHT ATTENDANT",
+                    "STILL WAITING"
+                  ]
+                },
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    26
+                  ],
+                  "textColour": "gold",
+                  "align": "left",
+                  "textScale": 0.85,
+                  "name": "Rarity",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    34
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "LEGENDARY · RED-EYE",
+                    "RARE · CANCELLED"
+                  ]
+                },
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    25
+                  ],
+                  "textColour": "inkSoft",
+                  "align": "left",
+                  "textScale": 0.9,
+                  "name": "Info",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    66
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "#123456 · 1980s · +135,000/h"
+                  ]
+                },
+                {
+                  "type": "button",
+                  "name": "Sell",
+                  "colour": "green",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    88
+                  ],
+                  "children": [
+                    {
+                      "type": "label",
+                      "text": "<unbound>",
+                      "size": [
+                        1,
+                        0,
+                        1,
+                        0
+                      ],
+                      "textColour": "onDark",
+                      "align": "center",
+                      "textScale": 0.4,
+                      "name": "Text",
+                      "textStroke": 4,
+                      "samples": [
+                        "SELL ✈ 135,000",
+                        "SURE? ✈ 135,000"
+                      ]
+                    }
+                  ],
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    99
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "panel",
+              "name": "Ghost6",
+              "colour": "panelAlt",
+              "padding": 10,
+              "size": [
+                0,
+                376,
+                0,
+                207
+              ],
+              "children": [
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    28
+                  ],
+                  "textColour": "ink",
+                  "align": "left",
+                  "textScale": 0.85,
+                  "name": "Name",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "FLIGHT ATTENDANT",
+                    "STILL WAITING"
+                  ]
+                },
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    26
+                  ],
+                  "textColour": "gold",
+                  "align": "left",
+                  "textScale": 0.85,
+                  "name": "Rarity",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    34
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "LEGENDARY · RED-EYE",
+                    "RARE · CANCELLED"
+                  ]
+                },
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    25
+                  ],
+                  "textColour": "inkSoft",
+                  "align": "left",
+                  "textScale": 0.9,
+                  "name": "Info",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    66
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "#123456 · 1980s · +135,000/h"
+                  ]
+                },
+                {
+                  "type": "button",
+                  "name": "Sell",
+                  "colour": "green",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    88
+                  ],
+                  "children": [
+                    {
+                      "type": "label",
+                      "text": "<unbound>",
+                      "size": [
+                        1,
+                        0,
+                        1,
+                        0
+                      ],
+                      "textColour": "onDark",
+                      "align": "center",
+                      "textScale": 0.4,
+                      "name": "Text",
+                      "textStroke": 4,
+                      "samples": [
+                        "SELL ✈ 135,000",
+                        "SURE? ✈ 135,000"
+                      ]
+                    }
+                  ],
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    99
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "button",
+          "name": "Prev",
+          "colour": "grey",
+          "size": [
+            0,
+            200,
+            0,
+            88
+          ],
+          "children": [
+            {
+              "type": "label",
+              "text": "PREV",
+              "size": [
+                1,
+                0,
+                1,
+                0
+              ],
+              "textColour": "onDark",
+              "align": "center",
+              "textScale": 0.36,
+              "name": "Text",
+              "textStroke": 4
+            }
+          ],
+          "pos": [
+            0,
+            24,
+            1,
+            -16
+          ],
+          "anchor": [
+            0,
+            1
+          ]
+        },
+        {
+          "type": "label",
+          "text": "<unbound>",
+          "size": [
+            0,
+            600,
+            0,
+            36
+          ],
+          "textColour": "inkSoft",
+          "align": "center",
+          "textScale": 0.8,
+          "name": "Page",
+          "pos": [
+            0.5,
+            0,
+            1,
+            -60
+          ],
+          "anchor": [
+            0.5,
+            0.5
+          ],
+          "textStroke": 0,
+          "samples": [
+            "PAGE 2/2"
+          ]
+        },
+        {
+          "type": "button",
+          "name": "Next",
+          "colour": "grey",
+          "size": [
+            0,
+            200,
+            0,
+            88
+          ],
+          "children": [
+            {
+              "type": "label",
+              "text": "NEXT",
+              "size": [
+                1,
+                0,
+                1,
+                0
+              ],
+              "textColour": "onDark",
+              "align": "center",
+              "textScale": 0.36,
+              "name": "Text",
+              "textStroke": 4
+            }
+          ],
+          "pos": [
+            1,
+            -24,
+            1,
+            -16
+          ],
+          "anchor": [
+            1,
+            1
+          ]
+        },
+        {
+          "type": "button",
+          "name": "Close",
+          "colour": "red",
+          "size": [
+            0,
+            88,
+            0,
+            88
+          ],
+          "children": [
+            {
+              "type": "label",
+              "text": "X",
+              "size": [
+                1,
+                0,
+                1,
+                0
+              ],
+              "textColour": "onDark",
+              "align": "center",
+              "textScale": 0.5,
+              "name": "Text",
+              "textStroke": 4
+            }
+          ],
+          "pos": [
+            1,
+            2,
+            0,
+            -10
+          ],
+          "anchor": [
+            1,
+            0
+          ],
+          "z": 3,
+          "overhang": true,
+          "closes": true
+        }
+      ]
+    }
+  ]
+}

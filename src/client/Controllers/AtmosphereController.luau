@@ -12,6 +12,29 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Atmosphere
 local HangarConfig = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Hangar
+local Perks = require(Shared:WaitForChild("Perks") :: ModuleScript) :: any
+
+-- NIGHT VISION GOGGLES: where it would go black, a dim green world instead, graded green.
+local NIGHT_AMBIENT = Color3.fromRGB(95, 160, 95)
+local NIGHT_BRIGHTNESS = 1.2
+local nightGrade: ColorCorrectionEffect? = nil
+local function setNightVision(on: boolean, fadeSeconds: number)
+	if not nightGrade then
+		local effect = Instance.new("ColorCorrectionEffect")
+		effect.Name = "NightVision"
+		effect.TintColor = Color3.fromRGB(150, 255, 150)
+		effect.Saturation = -0.6
+		effect.Contrast = 0.15
+		effect.Brightness = 0.05
+		effect.Enabled = false
+		effect.Parent = game:GetService("Lighting")
+		nightGrade = effect
+	end
+	local effect = nightGrade :: ColorCorrectionEffect
+	if effect.Enabled ~= on then
+		effect.Enabled = on
+	end
+end
 local RunUtil = require(Shared:WaitForChild("RunUtil") :: ModuleScript) :: any
 
 local LIGHT_TAG = "CeilingLight"
@@ -243,6 +266,7 @@ end
 -- In the hangar it is the hangar's warm profile instead, and nothing there goes dark.
 local function applyLighting(fadeSeconds: number)
 	if inHangar then
+		setNightVision(false, fadeSeconds)
 		TweenService:Create(Lighting, TweenInfo.new(fadeSeconds), {
 			Ambient = HangarConfig.Lighting.Ambient,
 			OutdoorAmbient = HangarConfig.Lighting.OutdoorAmbient,
@@ -251,10 +275,12 @@ local function applyLighting(fadeSeconds: number)
 		return
 	end
 	local black = waveActive or currentDarkRoom ~= nil
+	local night = black and Perks.Has(Players.LocalPlayer, "NightVision")
+	setNightVision(night, fadeSeconds)
 	TweenService:Create(Lighting, TweenInfo.new(fadeSeconds), {
-		Ambient = if black then BLACK else baseAmbient,
-		OutdoorAmbient = if black then BLACK else baseOutdoorAmbient,
-		Brightness = if black then 0 else baseBrightness,
+		Ambient = if night then NIGHT_AMBIENT elseif black then BLACK else baseAmbient,
+		OutdoorAmbient = if night then NIGHT_AMBIENT elseif black then BLACK else baseOutdoorAmbient,
+		Brightness = if night then NIGHT_BRIGHTNESS elseif black then 0 else baseBrightness,
 	}):Play()
 end
 
@@ -538,6 +564,10 @@ function AtmosphereController.SetWave(on: boolean, fadeSeconds: number)
 end
 
 function AtmosphereController.Start()
+	-- NIGHT VISION bought (or granted) while already in the dark takes effect at once.
+	Players.LocalPlayer:GetAttributeChangedSignal("Pass_NightVision"):Connect(function()
+		applyLighting(0.3)
+	end)
 	baseBrightness = Lighting.Brightness
 	baseAmbient = Lighting.Ambient
 	baseOutdoorAmbient = Lighting.OutdoorAmbient

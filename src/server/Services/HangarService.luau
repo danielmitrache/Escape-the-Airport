@@ -13,6 +13,8 @@ local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).H
 local RunsConfig = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Runs
 local Services = script.Parent
 local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) :: any
+local CellLayout = require(Services.Parent.Util.CellLayout)
+local CellConfig = (require(Shared.Config) :: any).Cell
 
 local HangarService = {}
 
@@ -41,6 +43,10 @@ local function setCellOwner(index: number, player: Player?)
 	local cell = cells[index]
 	cell:SetAttribute("OwnerUserId", if player then player.UserId else nil)
 	cell:SetAttribute("OwnerName", if player then player.DisplayName else nil)
+	cell:SetAttribute("OpenPads", CellConfig.Pads)
+	cell:SetAttribute("OpenMachines", CellConfig.Machines)
+	cell:SetAttribute("OpenSpots", CellConfig.RackSpots)
+	CellLayout.Refresh(cell)
 	local label = getSignLabel(cell, "Name")
 	if label then
 		label.Text = if player then string.upper(player.DisplayName) else "VACANT"

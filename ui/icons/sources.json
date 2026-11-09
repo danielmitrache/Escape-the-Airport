@@ -1,0 +1,61 @@
+{
+    "revive":  {
+                   "source":  "example_ui/Free Icon Pack v3.1 (Basic)/Main/Heart/256px/Heart 1st Outline 256px.png",
+                   "kind":  "gvesster Free Icon Pack v3.1 (Basic)",
+                   "assetId":  "113049878239840"
+               },
+    "hatch":  {
+                  "source":  "example_ui/Free Icon Pack v3.1 (Basic)/Item/Clock/256px/Golden Clock 1st Outline 256px.png",
+                  "kind":  "gvesster Free Icon Pack v3.1 (Basic)",
+                  "assetId":  "81168410525583"
+              },
+    "miles":  {
+                  "source":  "example_ui/Free Icon Pack v3.1 (Basic)/Currency/Cash/256px/Green Cash 1st Outline 256px.png",
+                  "kind":  "gvesster Free Icon Pack v3.1 (Basic)",
+                  "assetId":  "97134406421884"
+              },
+    "index":  {
+                  "source":  "example_ui\\Free Icon Pack v3.1 (Basic)\\Item\\Book\\256px\\Blue Book 1st Outline 256px.png",
+                  "kind":  "gvesster Free Icon Pack v3.1 (Basic)"
+              },
+    "shop":  {
+                 "source":  "example_ui\\Free Icon Pack v3.1 (Basic)\\Main\\Shopping Cart\\256px\\Red Shopping Cart 2nd Outline 256px.png",
+                 "kind":  "gvesster Free Icon Pack v3.1 (Basic)"
+             },
+    "inventory":  {
+                      "source":  "example_ui\\Free Icon Pack v3.1 (Basic)\\Item\\Backpack\\256px\\Backpack 1st Outline 256px.png",
+                      "kind":  "gvesster Free Icon Pack v3.1 (Basic)"
+                  },
+    "plus":  {
+                 "source":  "example_ui\\Free Icon Pack v3.1 (Basic)\\UI\\Plus\\256px\\Plus 1st Outline 256px.png",
+                 "kind":  "gvesster Free Icon Pack v3.1 (Basic)"
+             },
+    "ghost":  {
+                  "source":  "C:\\Users\\User\\.codex\\generated_images\\01a1bc42-7261-7d91-a178-d38d562a4a6f\\exec-4f979465-428e-4726-b0e6-f5566adccc72.png",
+                  "kind":  "generated to match supplied references"
+              },
+    "plane":  {
+                  "source":  "C:\\Users\\User\\.codex\\generated_images\\01a1bc42-7261-7d91-a178-d38d562a4a6f\\exec-5893b42f-c49a-41ba-9c55-64c7f73c317e.png",
+                  "kind":  "generated to match supplied references"
+              },
+    "pizza":  {
+                  "source":  "example_ui/Free Icon Pack v3.1 (Basic)/Food/Pizza/256px/Pizza 1st Outline 256px.png",
+                  "assetId":  "126074212476981",
+                  "kind":  "gvesster Free Icon Pack v3.1 (Basic)"
+              },
+    "shoe":  {
+                 "source":  "example_ui/Free Icon Pack v3.1 (Basic)/Item/Shoe/256px/Blue Shoe 1st Outline 256px.png",
+                 "assetId":  "76761102163832",
+                 "kind":  "gvesster Free Icon Pack v3.1 (Basic)"
+             },
+    "clover":  {
+                   "source":  "example_ui/Free Icon Pack v3.1 (Basic)/Nature/Clover/256px/Clover 1st Outline 256px.png",
+                   "assetId":  "73709878970123",
+                   "kind":  "gvesster Free Icon Pack v3.1 (Basic)"
+               },
+    "energy":  {
+                   "source":  "example_ui/Free Icon Pack v3.1 (Basic)/Main/Lighting/256px/Red Lighting 1st Outline 256px.png",
+                   "assetId":  "92727458323305",
+                   "kind":  "gvesster Free Icon Pack v3.1 (Basic)"
+               }
+}

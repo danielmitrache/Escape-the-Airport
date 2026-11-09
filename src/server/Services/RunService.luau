@@ -18,6 +18,7 @@ local Services = script.Parent
 local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript) :: any
 local Teleport = require(Services.Parent:WaitForChild("Util"):WaitForChild("Teleport") :: ModuleScript) :: any
 local Feedback = require(Services.Parent:WaitForChild("Util"):WaitForChild("Feedback") :: ModuleScript) :: any
+local Perks = require(Shared:WaitForChild("Perks") :: ModuleScript) :: any
 
 export type Run = {
 	id: number,
@@ -229,7 +230,7 @@ function RunService.End(player: Player, kind: EndKind, reason: string)
 	-- Every run pays: Miles for each gate reached, all of them through EXIT, a share after fainting.
 	-- Nothing for leaving the game.
 	local share = if kind == "Extracted" then 1 elseif kind == "Fainted" then Config.FaintMilesShare else 0
-	local earned = math.floor(gate * Config.MilesPerGate * share)
+	local earned = math.floor(gate * Config.MilesPerGate * share * Perks.Get(player, "MilesMult"))
 	if earned > 0 then
 		player:SetAttribute("Miles", ((player:GetAttribute("Miles") :: number?) or 0) + earned)
 	end

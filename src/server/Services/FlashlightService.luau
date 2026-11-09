@@ -10,6 +10,15 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Flashlight
 local RunService = require(script.Parent:WaitForChild("RunService") :: ModuleScript) :: any
 local ShopService = require(script.Parent:WaitForChild("ShopService") :: ModuleScript) :: any
+local Perks = require(Shared:WaitForChild("Perks") :: ModuleScript) :: any
+local PerkEvents = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("PerkEvents") :: ModuleScript) :: any
+
+-- The BIG FLASHLIGHT (locker): a longer beam (a SpotLight reaches 60 at most) and a little wider.
+local function shapeBeam(player: Player, light: SpotLight)
+	local reach = Perks.Get(player, "FlashlightRange")
+	light.Range = math.min(60, Config.Range * reach)
+	light.Angle = math.min(90, Config.Angle * (1 + (reach - 1) / 2))
+end
 
 local FlashlightService = {}
 
@@ -34,8 +43,7 @@ local function attachLight(player: Player, character: Model)
 	local light = Instance.new("SpotLight")
 	light.Name = "Flashlight"
 	light.Face = Enum.NormalId.Front
-	light.Range = Config.Range
-	light.Angle = Config.Angle
+	shapeBeam(player, light)
 	light.Brightness = Config.Brightness
 	light.Color = Config.Color
 	light.Shadows = true
@@ -103,6 +111,12 @@ function FlashlightService.AddBattery(player: Player, amount: number): boolean
 end
 
 function FlashlightService.Init()
+	PerkEvents.OnChanged(function(player: Player)
+		local light = lights[player]
+		if light and light.Parent then
+			shapeBeam(player, light)
+		end
+	end)
 	local remote = (ReplicatedStorage:WaitForChild("Remotes") :: Folder):WaitForChild("ToggleFlashlight") :: RemoteEvent
 	remote.OnServerEvent:Connect(onToggleRequest)
 	RunService.OnPlayerLeftRun(function(_run, player: Player)

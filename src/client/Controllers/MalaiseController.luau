@@ -1,6 +1,6 @@
 --!strict
--- Renders the Malaise attribute the server writes on the local Player: HUD bar, vignette,
--- muffled sound and a slight sway of the camera. It decides nothing.
+-- Renders the Malaise attribute the server writes on the local Player: vignette, muffled sound and
+-- a slight sway of the camera (the bar is RunHudController's). It decides nothing.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,8 +13,6 @@ local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).M
 
 local RENDER_STEP = "MalaiseEffects"
 local RENDER_STEP_UNDO = "MalaiseUndoSway"
-local NORMAL_COLOR = Color3.fromRGB(150, 165, 90)
-local HIGH_COLOR = Color3.fromRGB(205, 60, 50)
 
 local MalaiseController = {}
 
@@ -34,7 +32,6 @@ end
 function MalaiseController.Start()
 	local player = Players.LocalPlayer
 	local gui = (player:WaitForChild("PlayerGui") :: PlayerGui):WaitForChild("MalaiseHUD")
-	local fill = gui:WaitForChild("Bar"):WaitForChild("Fill") :: Frame
 	local edges = gui:WaitForChild("Vignette"):GetChildren()
 
 	worldSounds = Instance.new("SoundGroup")
@@ -68,9 +65,6 @@ function MalaiseController.Start()
 		local value = (player:GetAttribute("Malaise") :: number?) or 0
 		-- The server updates in steps; this keeps the effects from stepping with it.
 		shown += (value - shown) * math.min(deltaTime * Config.EffectSmoothing, 1)
-
-		fill.Size = UDim2.fromScale(shown / Config.Max, 1)
-		fill.BackgroundColor3 = if shown >= Config.HighValue then HIGH_COLOR else NORMAL_COLOR
 
 		local vignette = strength(shown, Config.VignetteFrom)
 		for _, edge in edges do

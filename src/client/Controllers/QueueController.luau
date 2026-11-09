@@ -11,6 +11,7 @@ local SoundService = game:GetService("SoundService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Queue
 local RunUtil = require(Shared:WaitForChild("RunUtil") :: ModuleScript) :: any
+local Feedback = require(script.Parent:WaitForChild("FeedbackController") :: ModuleScript) :: any
 
 -- The figure rushes from this far in front of the camera to this close.
 local LUNGE_FROM = 9
@@ -59,6 +60,7 @@ local function onShownChanged(room: Instance)
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root and room:IsA("Model") and (room:GetPivot().Position - root.Position).Magnitude <= Config.AppearHearRange then
 		appearSound:Play()
+		Feedback.Alert("DON'T LOOK!", "Keep your eyes off the figure")
 	end
 end
 

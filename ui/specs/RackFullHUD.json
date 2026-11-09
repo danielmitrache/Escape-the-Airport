@@ -1,0 +1,1264 @@
+{
+  "name": "RackFullHUD",
+  "theme": "../holding.theme.json",
+  "resolution": [
+    1280,
+    720
+  ],
+  "kind": "page",
+  "children": [
+    {
+      "type": "panel",
+      "name": "Window",
+      "colour": "panel",
+      "modal": true,
+      "size": [
+        0,
+        1200,
+        0,
+        680
+      ],
+      "pos": [
+        0.5,
+        0,
+        0.5,
+        0
+      ],
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "corner": 0.04,
+      "children": [
+        {
+          "type": "panel",
+          "name": "Header",
+          "colour": "gold",
+          "size": [
+            1,
+            -48,
+            0,
+            70
+          ],
+          "pos": [
+            0.5,
+            0,
+            0,
+            14
+          ],
+          "anchor": [
+            0.5,
+            0
+          ],
+          "children": [
+            {
+              "type": "label",
+              "text": "RACK FULL",
+              "size": [
+                1,
+                -32,
+                1,
+                0
+              ],
+              "textColour": "ink",
+              "align": "left",
+              "textScale": 0.62,
+              "name": "Title",
+              "pos": [
+                0,
+                16,
+                0,
+                0
+              ],
+              "textStroke": 0
+            }
+          ]
+        },
+        {
+          "type": "label",
+          "text": "<unbound>",
+          "size": [
+            1,
+            -48,
+            0,
+            32
+          ],
+          "textColour": "inkSoft",
+          "align": "center",
+          "textScale": 0.75,
+          "name": "Summary",
+          "pos": [
+            0.5,
+            0,
+            0,
+            94
+          ],
+          "anchor": [
+            0.5,
+            0
+          ],
+          "textStroke": 0,
+          "samples": [
+            "THE RACK HOLDS 10 · SELL 5 MORE AND THE REST GO ON THE RACK"
+          ]
+        },
+        {
+          "type": "frame",
+          "name": "Cards",
+          "transparent": true,
+          "size": [
+            1,
+            -48,
+            0,
+            426
+          ],
+          "pos": [
+            0.5,
+            0,
+            0,
+            138
+          ],
+          "anchor": [
+            0.5,
+            0
+          ],
+          "layout": {
+            "type": "grid",
+            "cell": [
+              220,
+              207
+            ],
+            "gap": 12,
+            "cols": 5
+          },
+          "children": [
+            {
+              "type": "panel",
+              "name": "Case1",
+              "colour": "panelAlt",
+              "padding": 10,
+              "size": [
+                0,
+                220,
+                0,
+                207
+              ],
+              "children": [
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    32
+                  ],
+                  "textColour": "gold",
+                  "align": "center",
+                  "textScale": 0.85,
+                  "name": "Rarity",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "LEGENDARY",
+                    "UNCOMMON"
+                  ]
+                },
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    28
+                  ],
+                  "textColour": "ink",
+                  "align": "center",
+                  "textScale": 0.8,
+                  "name": "Tag",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    40
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "★ NEW",
+                    "ON RACK"
+                  ]
+                },
+                {
+                  "type": "button",
+                  "name": "Sell",
+                  "colour": "green",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    88
+                  ],
+                  "children": [
+                    {
+                      "type": "label",
+                      "text": "<unbound>",
+                      "size": [
+                        1,
+                        0,
+                        1,
+                        0
+                      ],
+                      "textColour": "onDark",
+                      "align": "center",
+                      "textScale": 0.3,
+                      "name": "Text",
+                      "textStroke": 4,
+                      "samples": [
+                        "SELL ✈ 40,000"
+                      ]
+                    }
+                  ],
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    99
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "panel",
+              "name": "Case2",
+              "colour": "panelAlt",
+              "padding": 10,
+              "size": [
+                0,
+                220,
+                0,
+                207
+              ],
+              "children": [
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    32
+                  ],
+                  "textColour": "gold",
+                  "align": "center",
+                  "textScale": 0.85,
+                  "name": "Rarity",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "LEGENDARY",
+                    "UNCOMMON"
+                  ]
+                },
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    28
+                  ],
+                  "textColour": "ink",
+                  "align": "center",
+                  "textScale": 0.8,
+                  "name": "Tag",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    40
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "★ NEW",
+                    "ON RACK"
+                  ]
+                },
+                {
+                  "type": "button",
+                  "name": "Sell",
+                  "colour": "green",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    88
+                  ],
+                  "children": [
+                    {
+                      "type": "label",
+                      "text": "<unbound>",
+                      "size": [
+                        1,
+                        0,
+                        1,
+                        0
+                      ],
+                      "textColour": "onDark",
+                      "align": "center",
+                      "textScale": 0.3,
+                      "name": "Text",
+                      "textStroke": 4,
+                      "samples": [
+                        "SELL ✈ 40,000"
+                      ]
+                    }
+                  ],
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    99
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "panel",
+              "name": "Case3",
+              "colour": "panelAlt",
+              "padding": 10,
+              "size": [
+                0,
+                220,
+                0,
+                207
+              ],
+              "children": [
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    32
+                  ],
+                  "textColour": "gold",
+                  "align": "center",
+                  "textScale": 0.85,
+                  "name": "Rarity",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "LEGENDARY",
+                    "UNCOMMON"
+                  ]
+                },
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    28
+                  ],
+                  "textColour": "ink",
+                  "align": "center",
+                  "textScale": 0.8,
+                  "name": "Tag",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    40
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "★ NEW",
+                    "ON RACK"
+                  ]
+                },
+                {
+                  "type": "button",
+                  "name": "Sell",
+                  "colour": "green",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    88
+                  ],
+                  "children": [
+                    {
+                      "type": "label",
+                      "text": "<unbound>",
+                      "size": [
+                        1,
+                        0,
+                        1,
+                        0
+                      ],
+                      "textColour": "onDark",
+                      "align": "center",
+                      "textScale": 0.3,
+                      "name": "Text",
+                      "textStroke": 4,
+                      "samples": [
+                        "SELL ✈ 40,000"
+                      ]
+                    }
+                  ],
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    99
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "panel",
+              "name": "Case4",
+              "colour": "panelAlt",
+              "padding": 10,
+              "size": [
+                0,
+                220,
+                0,
+                207
+              ],
+              "children": [
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    32
+                  ],
+                  "textColour": "gold",
+                  "align": "center",
+                  "textScale": 0.85,
+                  "name": "Rarity",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "LEGENDARY",
+                    "UNCOMMON"
+                  ]
+                },
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    28
+                  ],
+                  "textColour": "ink",
+                  "align": "center",
+                  "textScale": 0.8,
+                  "name": "Tag",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    40
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "★ NEW",
+                    "ON RACK"
+                  ]
+                },
+                {
+                  "type": "button",
+                  "name": "Sell",
+                  "colour": "green",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    88
+                  ],
+                  "children": [
+                    {
+                      "type": "label",
+                      "text": "<unbound>",
+                      "size": [
+                        1,
+                        0,
+                        1,
+                        0
+                      ],
+                      "textColour": "onDark",
+                      "align": "center",
+                      "textScale": 0.3,
+                      "name": "Text",
+                      "textStroke": 4,
+                      "samples": [
+                        "SELL ✈ 40,000"
+                      ]
+                    }
+                  ],
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    99
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "panel",
+              "name": "Case5",
+              "colour": "panelAlt",
+              "padding": 10,
+              "size": [
+                0,
+                220,
+                0,
+                207
+              ],
+              "children": [
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    32
+                  ],
+                  "textColour": "gold",
+                  "align": "center",
+                  "textScale": 0.85,
+                  "name": "Rarity",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "LEGENDARY",
+                    "UNCOMMON"
+                  ]
+                },
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    28
+                  ],
+                  "textColour": "ink",
+                  "align": "center",
+                  "textScale": 0.8,
+                  "name": "Tag",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    40
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "★ NEW",
+                    "ON RACK"
+                  ]
+                },
+                {
+                  "type": "button",
+                  "name": "Sell",
+                  "colour": "green",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    88
+                  ],
+                  "children": [
+                    {
+                      "type": "label",
+                      "text": "<unbound>",
+                      "size": [
+                        1,
+                        0,
+                        1,
+                        0
+                      ],
+                      "textColour": "onDark",
+                      "align": "center",
+                      "textScale": 0.3,
+                      "name": "Text",
+                      "textStroke": 4,
+                      "samples": [
+                        "SELL ✈ 40,000"
+                      ]
+                    }
+                  ],
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    99
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "panel",
+              "name": "Case6",
+              "colour": "panelAlt",
+              "padding": 10,
+              "size": [
+                0,
+                220,
+                0,
+                207
+              ],
+              "children": [
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    32
+                  ],
+                  "textColour": "gold",
+                  "align": "center",
+                  "textScale": 0.85,
+                  "name": "Rarity",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "LEGENDARY",
+                    "UNCOMMON"
+                  ]
+                },
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    28
+                  ],
+                  "textColour": "ink",
+                  "align": "center",
+                  "textScale": 0.8,
+                  "name": "Tag",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    40
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "★ NEW",
+                    "ON RACK"
+                  ]
+                },
+                {
+                  "type": "button",
+                  "name": "Sell",
+                  "colour": "green",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    88
+                  ],
+                  "children": [
+                    {
+                      "type": "label",
+                      "text": "<unbound>",
+                      "size": [
+                        1,
+                        0,
+                        1,
+                        0
+                      ],
+                      "textColour": "onDark",
+                      "align": "center",
+                      "textScale": 0.3,
+                      "name": "Text",
+                      "textStroke": 4,
+                      "samples": [
+                        "SELL ✈ 40,000"
+                      ]
+                    }
+                  ],
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    99
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "panel",
+              "name": "Case7",
+              "colour": "panelAlt",
+              "padding": 10,
+              "size": [
+                0,
+                220,
+                0,
+                207
+              ],
+              "children": [
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    32
+                  ],
+                  "textColour": "gold",
+                  "align": "center",
+                  "textScale": 0.85,
+                  "name": "Rarity",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "LEGENDARY",
+                    "UNCOMMON"
+                  ]
+                },
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    28
+                  ],
+                  "textColour": "ink",
+                  "align": "center",
+                  "textScale": 0.8,
+                  "name": "Tag",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    40
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "★ NEW",
+                    "ON RACK"
+                  ]
+                },
+                {
+                  "type": "button",
+                  "name": "Sell",
+                  "colour": "green",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    88
+                  ],
+                  "children": [
+                    {
+                      "type": "label",
+                      "text": "<unbound>",
+                      "size": [
+                        1,
+                        0,
+                        1,
+                        0
+                      ],
+                      "textColour": "onDark",
+                      "align": "center",
+                      "textScale": 0.3,
+                      "name": "Text",
+                      "textStroke": 4,
+                      "samples": [
+                        "SELL ✈ 40,000"
+                      ]
+                    }
+                  ],
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    99
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "panel",
+              "name": "Case8",
+              "colour": "panelAlt",
+              "padding": 10,
+              "size": [
+                0,
+                220,
+                0,
+                207
+              ],
+              "children": [
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    32
+                  ],
+                  "textColour": "gold",
+                  "align": "center",
+                  "textScale": 0.85,
+                  "name": "Rarity",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "LEGENDARY",
+                    "UNCOMMON"
+                  ]
+                },
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    28
+                  ],
+                  "textColour": "ink",
+                  "align": "center",
+                  "textScale": 0.8,
+                  "name": "Tag",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    40
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "★ NEW",
+                    "ON RACK"
+                  ]
+                },
+                {
+                  "type": "button",
+                  "name": "Sell",
+                  "colour": "green",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    88
+                  ],
+                  "children": [
+                    {
+                      "type": "label",
+                      "text": "<unbound>",
+                      "size": [
+                        1,
+                        0,
+                        1,
+                        0
+                      ],
+                      "textColour": "onDark",
+                      "align": "center",
+                      "textScale": 0.3,
+                      "name": "Text",
+                      "textStroke": 4,
+                      "samples": [
+                        "SELL ✈ 40,000"
+                      ]
+                    }
+                  ],
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    99
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "panel",
+              "name": "Case9",
+              "colour": "panelAlt",
+              "padding": 10,
+              "size": [
+                0,
+                220,
+                0,
+                207
+              ],
+              "children": [
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    32
+                  ],
+                  "textColour": "gold",
+                  "align": "center",
+                  "textScale": 0.85,
+                  "name": "Rarity",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "LEGENDARY",
+                    "UNCOMMON"
+                  ]
+                },
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    28
+                  ],
+                  "textColour": "ink",
+                  "align": "center",
+                  "textScale": 0.8,
+                  "name": "Tag",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    40
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "★ NEW",
+                    "ON RACK"
+                  ]
+                },
+                {
+                  "type": "button",
+                  "name": "Sell",
+                  "colour": "green",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    88
+                  ],
+                  "children": [
+                    {
+                      "type": "label",
+                      "text": "<unbound>",
+                      "size": [
+                        1,
+                        0,
+                        1,
+                        0
+                      ],
+                      "textColour": "onDark",
+                      "align": "center",
+                      "textScale": 0.3,
+                      "name": "Text",
+                      "textStroke": 4,
+                      "samples": [
+                        "SELL ✈ 40,000"
+                      ]
+                    }
+                  ],
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    99
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "panel",
+              "name": "Case10",
+              "colour": "panelAlt",
+              "padding": 10,
+              "size": [
+                0,
+                220,
+                0,
+                207
+              ],
+              "children": [
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    32
+                  ],
+                  "textColour": "gold",
+                  "align": "center",
+                  "textScale": 0.85,
+                  "name": "Rarity",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "LEGENDARY",
+                    "UNCOMMON"
+                  ]
+                },
+                {
+                  "type": "label",
+                  "text": "<unbound>",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    28
+                  ],
+                  "textColour": "ink",
+                  "align": "center",
+                  "textScale": 0.8,
+                  "name": "Tag",
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    40
+                  ],
+                  "textStroke": 0,
+                  "samples": [
+                    "★ NEW",
+                    "ON RACK"
+                  ]
+                },
+                {
+                  "type": "button",
+                  "name": "Sell",
+                  "colour": "green",
+                  "size": [
+                    1,
+                    0,
+                    0,
+                    88
+                  ],
+                  "children": [
+                    {
+                      "type": "label",
+                      "text": "<unbound>",
+                      "size": [
+                        1,
+                        0,
+                        1,
+                        0
+                      ],
+                      "textColour": "onDark",
+                      "align": "center",
+                      "textScale": 0.3,
+                      "name": "Text",
+                      "textStroke": 4,
+                      "samples": [
+                        "SELL ✈ 40,000"
+                      ]
+                    }
+                  ],
+                  "pos": [
+                    0,
+                    0,
+                    0,
+                    99
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "button",
+          "name": "Prev",
+          "colour": "grey",
+          "size": [
+            0,
+            200,
+            0,
+            88
+          ],
+          "children": [
+            {
+              "type": "label",
+              "text": "PREV",
+              "size": [
+                1,
+                0,
+                1,
+                0
+              ],
+              "textColour": "onDark",
+              "align": "center",
+              "textScale": 0.36,
+              "name": "Text",
+              "textStroke": 4
+            }
+          ],
+          "pos": [
+            0,
+            24,
+            1,
+            -16
+          ],
+          "anchor": [
+            0,
+            1
+          ]
+        },
+        {
+          "type": "button",
+          "name": "Cheapest",
+          "colour": "gold",
+          "size": [
+            0,
+            440,
+            0,
+            88
+          ],
+          "children": [
+            {
+              "type": "label",
+              "text": "SELL THE CHEAPEST",
+              "size": [
+                1,
+                0,
+                1,
+                0
+              ],
+              "textColour": "onDark",
+              "align": "center",
+              "textScale": 0.38,
+              "name": "Text",
+              "textStroke": 4
+            }
+          ],
+          "pos": [
+            0.5,
+            0,
+            1,
+            -16
+          ],
+          "anchor": [
+            0.5,
+            1
+          ]
+        },
+        {
+          "type": "button",
+          "name": "Next",
+          "colour": "grey",
+          "size": [
+            0,
+            200,
+            0,
+            88
+          ],
+          "children": [
+            {
+              "type": "label",
+              "text": "NEXT",
+              "size": [
+                1,
+                0,
+                1,
+                0
+              ],
+              "textColour": "onDark",
+              "align": "center",
+              "textScale": 0.36,
+              "name": "Text",
+              "textStroke": 4
+            }
+          ],
+          "pos": [
+            1,
+            -24,
+            1,
+            -16
+          ],
+          "anchor": [
+            1,
+            1
+          ]
+        }
+      ]
+    }
+  ]
+}

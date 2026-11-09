@@ -1,0 +1,411 @@
+--!strict
+-- Robux. Game passes (Pass_<Id> on the Player, checked when they join and when bought in game),
+-- developer products (granted in ProcessReceipt) and timed boosts (Boost_<Id> = the server time
+-- they end, kept in the profile, so they keep running while the player is away).
+--
+-- A purchase is granted once and never lost: the receipt id goes into the profile with what it
+-- gave, and Roblox is told "granted" only after a save that holds it. A receipt seen again (a
+-- retry) is not granted again; until the save, Roblox keeps retrying.
+--
+-- Studio only: "/grant <PassId>", "/ungrant <PassId>" and "/buy <ProductId>" in chat, for testing
+-- before the products exist (their ids are 0 in Config.Monetization).
+
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunServiceRoblox = game:GetService("RunService")
+local TextChatService = game:GetService("TextChatService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local AllConfig = require(Shared:WaitForChild("Config") :: ModuleScript) :: any
+local Config = AllConfig.Monetization
+local Services = script.Parent
+local DataService = require(Services:WaitForChild("DataService") :: ModuleScript) :: any
+local HatchService = require(Services:WaitForChild("HatchService") :: ModuleScript) :: any
+local Util = Services.Parent:WaitForChild("Util")
+local Feedback = require(Util:WaitForChild("Feedback") :: ModuleScript) :: any
+local PerkEvents = require(Util:WaitForChild("PerkEvents") :: ModuleScript) :: any
+
+local MonetizationService = {}
+
+local passesById: { [string]: any } = {}
+local passesByGamePass: { [number]: any } = {}
+local productsById: { [string]: any } = {}
+local productsByProductId: { [number]: any } = {}
+local reviveCallbacks: { (player: Player) -> () } = {}
+
+local function now(): number
+	return workspace:GetServerTimeNow()
+end
+
+local function addMiles(player: Player, amount: number)
+	player:SetAttribute("Miles", ((player:GetAttribute("Miles") :: number?) or 0) + amount)
+end
+
+local function publishCredits(player: Player, data: any)
+	player:SetAttribute("ReviveTokens", data.Credits.Revive or 0)
+	player:SetAttribute("FinishHatchTokens", data.Credits.FinishHatch or 0)
+	local bought = {}
+	for id in data.Bought do
+		table.insert(bought, id)
+	end
+	player:SetAttribute("Bought", table.concat(bought, ","))
+end
+
+local function setPass(player: Player, pass: any, owned: boolean)
+	if (player:GetAttribute(`Pass_{pass.Id}`) == true) ~= owned then
+		player:SetAttribute(`Pass_{pass.Id}`, if owned then true else nil)
+		PerkEvents.Fire(player)
+	end
+end
+
+-- Adds a boost's time to whatever is left of it.
+local function addBoost(player: Player, data: any, id: string)
+	local boost = Config.Boosts[id]
+	if not boost then
+		return
+	end
+	local ends = math.max(now(), data.Boosts[id] or 0) + boost.Seconds
+	data.Boosts[id] = ends
+	player:SetAttribute(`Boost_{id}`, ends)
+	PerkEvents.Fire(player)
+end
+
+-- What a product gives. data is the profile's data, so it is saved with the receipt.
+local function grant(player: Player, data: any, product: any, quiet: boolean?)
+	if product.Once and data.Bought[product.Id] then return end
+	local what = product.Grant
+	if what.Miles then
+		addMiles(player, what.Miles)
+	end
+	for _, id in what.Boosts or {} do
+		addBoost(player, data, id)
+	end
+	if what.Skip then
+		local target = data.PendingFinishHatch
+		data.PendingFinishHatch = {}
+		if not target or not target.Machine or not HatchService.FinishHatch(player, target) then
+			-- Natural completion, release, or a late receipt: keep the purchased finish for the next chosen hatch.
+			data.Credits.FinishHatch = (data.Credits.FinishHatch or 0) + 1
+		end
+	end
+	if what.StarterGhost then HatchService.GrantStarterGhost(player) end
+	if what.Revive then
+		data.Credits.Revive = (data.Credits.Revive or 0) + what.Revive
+	end
+	if what.Unlock and passesById[what.Unlock] then
+		data.Unlocks[what.Unlock] = true
+		setPass(player, passesById[what.Unlock], true)
+	end
+	if product.Once then
+		data.Bought[product.Id] = true
+	end
+	publishCredits(player, data)
+	if quiet then return end
+	Feedback.Send(player, "RobuxPurchase", { name = product.Name })
+	print(`[MonetizationService] {player.Name} got {product.Id}`)
+	if what.Revive then
+		for _, callback in reviveCallbacks do
+			task.spawn(callback, player)
+		end
+	end
+end
+
+local function processReceipt(info: any): Enum.ProductPurchaseDecision
+	local player = Players:GetPlayerByUserId(info.PlayerId)
+	local product = productsByProductId[info.ProductId]
+	if not player or not product then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local profile = DataService.WaitForProfile(player, 15)
+	if not profile or not profile:IsActive() or player:GetAttribute("DataLoaded") ~= true then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local data = profile.Data
+	local id = info.PurchaseId
+	if not table.find(data.Purchases, id) then
+		grant(player, data, product)
+		table.insert(data.Purchases, id)
+		while #data.Purchases > Config.ReceiptHistory do
+			table.remove(data.Purchases, 1)
+		end
+	end
+	-- Granted only once a save holds the receipt.
+	profile:Save()
+	local deadline = os.clock() + 20
+	while os.clock() < deadline and profile:IsActive() do
+		if table.find(profile.LastSavedData.Purchases or {}, id) then
+			return Enum.ProductPurchaseDecision.PurchaseGranted
+		end
+		task.wait(0.5)
+	end
+	return Enum.ProductPurchaseDecision.NotProcessedYet
+end
+
+local function checkPasses(player: Player)
+	-- In Studio the creator counts as owning every pass; there, only /grant gives one.
+	if RunServiceRoblox:IsStudio() then
+		return
+	end
+	for _, pass in Config.Passes do
+		if pass.GamePassId and pass.GamePassId > 0 then
+			task.spawn(function()
+				local ok, owned = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, pass.GamePassId)
+				if ok and owned and player.Parent then
+					setPass(player, pass, true)
+				end
+			end)
+		end
+	end
+end
+
+-- From the profile, as it loads (no yielding: DataService adds the offline Miles right after).
+local function onLoaded(player: Player, profile: any)
+	local data = profile.Data
+	-- An abandoned purchase dialog must not lock the hatcher on the next session.
+	-- A delayed receipt without a target becomes a saved finish credit.
+	data.PendingFinishHatch = {}
+	local time = now()
+	for id, ends in data.Boosts do
+		if Config.Boosts[id] and ends > time then
+			player:SetAttribute(`Boost_{id}`, ends)
+		else
+			data.Boosts[id] = nil
+		end
+	end
+	for id in data.Unlocks do
+		if passesById[id] then
+			player:SetAttribute(`Pass_{id}`, true)
+		end
+	end
+	if RunServiceRoblox:IsStudio() then
+		for id in data.StudioPasses do
+			if passesById[id] then
+				player:SetAttribute(`Pass_{id}`, true)
+			end
+		end
+	end
+	publishCredits(player, data)
+	PerkEvents.Fire(player)
+end
+
+-- A revive token is spent (ReviveService); false when there is none.
+function MonetizationService.UseReviveToken(player: Player): boolean
+	local profile = DataService.GetProfile(player)
+	local credits = profile and profile.Data.Credits
+	if not credits or (credits.Revive or 0) <= 0 then
+		return false
+	end
+	credits.Revive -= 1
+	publishCredits(player, profile.Data)
+	return true
+end
+
+-- A revive token was just bought (SECOND WIND).
+function MonetizationService.OnReviveBought(callback: (player: Player) -> ())
+	table.insert(reviveCallbacks, callback)
+end
+
+local function setupDebugCommands()
+	if not RunServiceRoblox:IsStudio() then
+		return
+	end
+	local function command(alias: string, handler: (player: Player, id: string) -> ())
+		local chat = Instance.new("TextChatCommand")
+		chat.Name = `Monetization{alias}`
+		chat.PrimaryAlias = alias
+		chat.Triggered:Connect(function(source: TextSource, message: string)
+			local player = Players:GetPlayerByUserId(source.UserId)
+			local id = string.match(message, "^%S+%s+(%S+)")
+			if player and id then
+				handler(player, id)
+			end
+		end)
+		chat.Parent = TextChatService
+	end
+	command(Config.GrantCommand, function(player, id)
+		local pass = passesById[id]
+		local profile = DataService.GetProfile(player)
+		if pass and profile then
+			profile.Data.StudioPasses[id] = true
+			setPass(player, pass, true)
+			Feedback.Send(player, "RobuxPurchase", { name = pass.Name })
+			print(`[MonetizationService] debug: {player.Name} has {id}`)
+		end
+	end)
+	command(Config.UngrantCommand, function(player, id)
+		local pass = passesById[id]
+		local profile = DataService.GetProfile(player)
+		if pass and profile then
+			profile.Data.StudioPasses[id] = nil
+			setPass(player, pass, false)
+			print(`[MonetizationService] debug: {player.Name} no longer has {id}`)
+		end
+	end)
+	command(Config.BuyCommand, function(player, id)
+		local product = productsById[id]
+		local profile = DataService.GetProfile(player)
+		if product and profile then
+			grant(player, profile.Data, product)
+		end
+	end)
+end
+
+-- Studio tests (Debug): a pass given or taken, as /grant and /ungrant do.
+function MonetizationService.DebugGrant(player: Player, id: string, owned: boolean): boolean
+	local pass = passesById[id]
+	local profile = DataService.GetProfile(player)
+	if not RunServiceRoblox:IsStudio() or not pass or not profile then
+		return false
+	end
+	profile.Data.StudioPasses[id] = if owned then true else nil
+	setPass(player, pass, owned)
+	return true
+end
+
+-- Studio tests (Debug): every pass taken away, to play as a new player would.
+function MonetizationService.DebugResetPasses(player: Player): boolean
+	local profile = DataService.GetProfile(player)
+	if not RunServiceRoblox:IsStudio() or not profile then
+		return false
+	end
+	profile.Data.StudioPasses, profile.Data.Unlocks, profile.Data.PassesOff = {}, {}, {}
+	for _, pass in Config.Passes do
+		setPass(player, pass, false)
+	end
+	return true
+end
+
+-- Studio tests (Debug): a product granted as if bought.
+function MonetizationService.DebugBuy(player: Player, id: string): boolean
+	local product = productsById[id]
+	local profile = DataService.GetProfile(player)
+	if not RunServiceRoblox:IsStudio() or not product or not profile then
+		return false
+	end
+	grant(player, profile.Data, product)
+	return true
+end
+
+-- Exercise the same grant function using disposable attributes and profile data, without saves or remotes.
+function MonetizationService.DebugTestGrants(): string
+	assert(RunServiceRoblox:IsStudio(), "Studio only")
+	local attrs: { [string]: any } = {}
+	local fake = {
+		GetAttribute = function(_self: any, name: string): any return attrs[name] end,
+		SetAttribute = function(_self: any, name: string, value: any) attrs[name] = value end,
+	} :: any
+	local data = { Credits = { Revive = 0, FinishHatch = 0 }, Bought = {}, Boosts = {}, Unlocks = {}, PendingFinishHatch = {} }
+	for _, id in { "SecondWind", "Revives3", "Revives5", "Revives10" } do
+		local product = productsById[id]
+		assert(product, `Missing {id}`)
+		local before = data.Credits.Revive
+		grant(fake, data, product, true)
+		assert(data.Credits.Revive == before + product.Grant.Revive)
+	end
+	assert(data.Credits.Revive == 19 and attrs.ReviveTokens == 19)
+	grant(fake, data, productsById.SkipHatch, true)
+	assert(data.Credits.FinishHatch == 1 and attrs.FinishHatchTokens == 1, "Late receipt lost its finish credit")
+	local starter = table.clone(productsById.StarterPack)
+	starter.Grant = table.clone(starter.Grant)
+	starter.Grant.StarterGhost = nil -- Ghost grant is covered by HatchService's isolated storage test.
+	grant(fake, data, starter, true)
+	grant(fake, data, starter, true)
+	assert(attrs.Miles == 10000 and data.Credits.Revive == 22, "Once-only pack granted twice")
+	return "PASS: 1/3/5/10 revive grants, published balances, late-receipt finish credit, Starter Pack once-only"
+end
+
+function MonetizationService.Init()
+	for _, pass in Config.Passes do
+		passesById[pass.Id] = pass
+		if pass.GamePassId and pass.GamePassId > 0 then
+			passesByGamePass[pass.GamePassId] = pass
+		end
+	end
+	-- A pass still sold as a developer product: bought once, it unlocks the pass for good.
+	local products = table.clone(Config.Products)
+	for _, pass in Config.Passes do
+		if pass.ProductId and pass.ProductId > 0 then
+			table.insert(products, {
+				Id = `{pass.Id}Unlock`,
+				Name = pass.Name,
+				ProductId = pass.ProductId,
+				Price = pass.Price,
+				Once = true,
+				Grant = { Unlock = pass.Id },
+			})
+		end
+	end
+	for _, product in products do
+		productsById[product.Id] = product
+		if product.ProductId and product.ProductId > 0 then
+			productsByProductId[product.ProductId] = product
+		end
+	end
+	MarketplaceService.ProcessReceipt = processReceipt
+	HatchService.OnFinishRequested(function(player: Player, machine: BasePart)
+		local profile = DataService.GetProfile(player)
+		local target = HatchService.GetFinishTarget(player, machine)
+		if not profile or not profile:IsActive() or not target then return end
+		local data = profile.Data
+		if (data.Credits.FinishHatch or 0) > 0 then
+			if HatchService.FinishHatch(player, target) then
+				data.Credits.FinishHatch -= 1
+				publishCredits(player, data)
+			end
+			return
+		end
+		if data.PendingFinishHatch and data.PendingFinishHatch.Machine then return end
+		local product = productsById.SkipHatch
+		if not product or product.ProductId <= 0 then return end
+		data.PendingFinishHatch = target
+		profile:Save()
+		local ok = pcall(MarketplaceService.PromptProductPurchase, MarketplaceService, player, product.ProductId)
+		if not ok then data.PendingFinishHatch = {} end
+	end)
+	MarketplaceService.PromptProductPurchaseFinished:Connect(function(userId: number, productId: number, purchased: boolean)
+		local product = productsById.SkipHatch
+		if purchased or not product or productId ~= product.ProductId then return end
+		local player = Players:GetPlayerByUserId(userId)
+		local profile = player and DataService.GetProfile(player)
+		if profile then profile.Data.PendingFinishHatch = {} end
+	end)
+	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Player, gamePassId: number, purchased: boolean)
+		local pass = passesByGamePass[gamePassId]
+		if purchased and pass then
+			setPass(player, pass, true)
+			Feedback.Send(player, "RobuxPurchase", { name = pass.Name })
+		end
+	end)
+	Players.PlayerAdded:Connect(checkPasses)
+	for _, player in Players:GetPlayers() do
+		checkPasses(player)
+	end
+	DataService.OnLoaded(onLoaded)
+	setupDebugCommands()
+end
+
+function MonetizationService.Start()
+	-- Boosts that run out change perks too.
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			local time = now()
+			for _, player in Players:GetPlayers() do
+				for id in Config.Boosts do
+					local ends = player:GetAttribute(`Boost_{id}`) :: number?
+					if ends and ends <= time then
+						player:SetAttribute(`Boost_{id}`, nil)
+						local profile = DataService.GetProfile(player)
+						if profile then
+							profile.Data.Boosts[id] = nil
+						end
+						PerkEvents.Fire(player)
+					end
+				end
+			end
+		end
+	end)
+end
+
+return MonetizationService

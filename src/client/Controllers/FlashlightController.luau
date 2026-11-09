@@ -1,12 +1,11 @@
 --!strict
--- Flashlight input, aiming and HUD. The server owns the battery and whether the light is on;
+-- Flashlight input and aiming (the bar is RunHudController's). The server owns the battery and whether the light is on;
 -- aiming and the low-battery dip are local, so other players see a steady beam from the head.
 
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Flashlight
@@ -16,8 +15,6 @@ local Feedback = require(script.Parent:WaitForChild("FeedbackController") :: Mod
 local TouchButtons = require(script.Parent:WaitForChild("TouchButtons") :: ModuleScript) :: any
 
 local ACTION = "ToggleFlashlight"
-local NORMAL_COLOR = Color3.fromRGB(245, 190, 70)
-local LOW_COLOR = Color3.fromRGB(205, 60, 50)
 
 local FlashlightController = {}
 
@@ -54,21 +51,6 @@ function FlashlightController.Start()
 	player = Players.LocalPlayer
 	local remote = (ReplicatedStorage:WaitForChild("Remotes") :: Folder):WaitForChild("ToggleFlashlight") :: RemoteEvent
 
-	local gui = (player:WaitForChild("PlayerGui") :: PlayerGui):WaitForChild("FlashlightHUD")
-	local fill = gui:WaitForChild("Bar"):WaitForChild("Fill") :: Frame
-	local label = gui:WaitForChild("Label") :: TextLabel
-	if not UserInputService.KeyboardEnabled then
-		label.Text = "FLASHLIGHT"
-	end
-
-	local function refreshHud()
-		local battery = getBattery()
-		fill.Size = UDim2.fromScale(battery / Config.MaxBattery, 1)
-		fill.BackgroundColor3 = if battery < Config.LowBattery then LOW_COLOR else NORMAL_COLOR
-	end
-	player:GetAttributeChangedSignal("FlashlightBattery"):Connect(refreshHud)
-	refreshHud()
-
 	local function toggle()
 		remote:FireServer()
 		-- The click plays here, on the key press, not when the server's answer comes back: that
@@ -86,7 +68,12 @@ function FlashlightController.Start()
 		end
 		return Enum.ContextActionResult.Sink
 	end, false, Enum.KeyCode.F)
-	TouchButtons.Add("Light", 1, toggle)
+	local lightButton = TouchButtons.Add("Light", 1, toggle)
+	local function refreshButton()
+		TouchButtons.SetEnabled(lightButton, getBattery() > 0)
+	end
+	player:GetAttributeChangedSignal("FlashlightBattery"):Connect(refreshButton)
+	refreshButton()
 
 	RunService.RenderStepped:Connect(updateLight)
 end

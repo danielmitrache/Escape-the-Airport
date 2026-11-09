@@ -29,9 +29,14 @@ local services = {
 	load("HangarService"),
 	load("HatchService"),
 	load("ShopService"),
+	load("GhostBuyerService"),
 	load("RecordService"),
 	load("TutorialService"),
 	load("DataService"),
+	-- Robux and the locker, once profiles exist.
+	load("MonetizationService"),
+	load("LockerService"),
+	load("ReviveService"),
 }
 -- The Queue (M8); off with Config.Queue.Enabled.
 if Config.Queue.Enabled then

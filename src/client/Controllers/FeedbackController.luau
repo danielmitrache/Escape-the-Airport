@@ -13,8 +13,16 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AllConfig = require(Shared:WaitForChild("Config") :: ModuleScript) :: any
 local RunUtil = require(Shared:WaitForChild("RunUtil") :: ModuleScript) :: any
+local Economy = require(Shared:WaitForChild("Economy") :: ModuleScript) :: any
 local Config = AllConfig.Feedback
+local Art = require(Shared.UIAssets)
 
+local CONFETTI_COUNT = 45
+local CELEBRATION_SECONDS = 3.6
+local CONFETTI = {
+	Color3.fromRGB(255, 70, 90), Color3.fromRGB(255, 205, 60), Color3.fromRGB(90, 225, 120),
+	Color3.fromRGB(70, 170, 255), Color3.fromRGB(205, 110, 255), Color3.fromRGB(255, 140, 40),
+}
 local GOLD = Color3.fromRGB(255, 205, 60)
 local GREEN = Color3.fromRGB(120, 230, 140)
 local RED = Color3.fromRGB(240, 90, 80)
@@ -54,12 +62,7 @@ function FeedbackController.GetTier(rarity: string): any
 end
 
 function FeedbackController.FormatNumber(value: number): string
-	local text = tostring(math.floor(value))
-	local formatted = string.reverse((string.gsub(string.reverse(text), "(%d%d%d)", "%1,")))
-	if string.sub(formatted, 1, 1) == "," then
-		formatted = string.sub(formatted, 2)
-	end
-	return formatted
+	return Economy.FormatNumber(math.floor(value))
 end
 
 local function getGui(): ScreenGui
@@ -102,7 +105,7 @@ local function getGui(): ScreenGui
 	announce.Position = UDim2.new(0.5, 0, 0, 58)
 	announce.Size = UDim2.new(0.8, 0, 0, 30)
 	announce.BackgroundTransparency = 1
-	announce.Font = Enum.Font.GothamBold
+	announce.Font = Enum.Font.FredokaOne
 	announce.TextScaled = true
 	announce.TextTransparency = 1
 	announce.TextStrokeTransparency = 1
@@ -209,7 +212,7 @@ function FeedbackController.Toast(text: string, color: Color3?)
 	label.Size = UDim2.new(1, 0, 0, 28)
 	label.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
 	label.BackgroundTransparency = 0.35
-	label.Font = Enum.Font.GothamBold
+	label.Font = Enum.Font.FredokaOne
 	label.TextScaled = true
 	label.TextColor3 = color or WHITE
 	label.Text = text
@@ -271,7 +274,7 @@ local function showBanner(title: string, subtitle: string?, color: Color3, size:
 	titleLabel.Name = "Title"
 	titleLabel.Size = UDim2.fromScale(1, 0.62)
 	titleLabel.BackgroundTransparency = 1
-	titleLabel.Font = Enum.Font.GothamBlack
+	titleLabel.Font = Enum.Font.FredokaOne
 	titleLabel.TextScaled = true
 	titleLabel.TextColor3 = color
 	titleLabel.TextStrokeTransparency = 0.2
@@ -291,7 +294,7 @@ local function showBanner(title: string, subtitle: string?, color: Color3, size:
 	subtitleLabel.Position = UDim2.fromScale(0, 0.64)
 	subtitleLabel.Size = UDim2.fromScale(1, 0.32)
 	subtitleLabel.BackgroundTransparency = 1
-	subtitleLabel.Font = Enum.Font.GothamBold
+	subtitleLabel.Font = Enum.Font.FredokaOne
 	subtitleLabel.TextScaled = true
 	subtitleLabel.TextColor3 = WHITE
 	subtitleLabel.TextStrokeTransparency = 0.4
@@ -333,6 +336,12 @@ function FeedbackController.Banner(title: string, subtitle: string?, color: Colo
 	end)
 end
 
+-- Danger: a red title now, ahead of whatever banners were waiting.
+function FeedbackController.Alert(title: string, subtitle: string?)
+	table.clear(bannerQueue)
+	task.spawn(showBanner, title, subtitle, RED, 1.35)
+end
+
 -- A line at the top of the screen, for news from other players.
 function FeedbackController.Announce(text: string, color: Color3)
 	local label = getGui():FindFirstChild("Announce") :: TextLabel
@@ -372,7 +381,7 @@ function FeedbackController.FloatText(position: Vector3, text: string, color: Co
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1, 1)
 	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamBlack
+	label.Font = Enum.Font.FredokaOne
 	label.TextScaled = true
 	label.TextColor3 = color
 	label.TextStrokeTransparency = 0.2
@@ -422,7 +431,11 @@ handlers.Pickup = function(payload)
 	if not style then
 		return
 	end
-	FeedbackController.PlaySound(Config.PickupSoundId, 0.5, if payload.item == "PizzaEaten" then 0.8 else 1)
+	if payload.item == "PizzaEaten" then
+		FeedbackController.PlaySound(Config.EatSoundId, 0.9)
+	else
+		FeedbackController.PlaySound(Config.PickupSoundId, 0.5)
+	end
 	FeedbackController.Toast(style.text, style.color)
 	if typeof(payload.position) == "Vector3" then
 		FeedbackController.Burst(payload.position, style.color, 10, 6)
@@ -565,7 +578,7 @@ handlers.Ghost = function(payload)
 	if data.mutation and data.mutation ~= "None" then
 		table.insert(details, string.upper(data.mutation))
 	end
-	table.insert(details, `+{data.rate or 0}/s`)
+	table.insert(details, Economy.FormatRate(data.rate or 0))
 	if typeof(pad) ~= "Instance" then
 		FeedbackController.Toast(`{name} WAS LET GO — saved in the Registry`, color)
 		return
@@ -592,6 +605,184 @@ handlers.Purchase = function(payload)
 	if root then
 		FeedbackController.Burst(root.Position + Vector3.new(0, 2, 0), GOLD, 25, 8)
 	end
+end
+
+-- Confetti from the two bottom corners and from the top, moved by hand so it can flutter and fall.
+local function throwConfetti(parent: Frame)
+	local size = parent.AbsoluteSize
+	local pieces = {}
+	local function piece(x: number, y: number, vx: number, vy: number)
+		local frame = Instance.new("Frame")
+		frame.BorderSizePixel = 0
+		frame.BackgroundColor3 = CONFETTI[math.random(#CONFETTI)]
+		frame.Size = UDim2.fromOffset(math.random(8, 15), math.random(12, 22))
+		frame.AnchorPoint = Vector2.new(0.5, 0.5)
+		frame.ZIndex = 2
+		frame.Parent = parent
+		table.insert(pieces, { Frame = frame, X = x, Y = y, VX = vx, VY = vy, Spin = math.random(-500, 500), Phase = math.random() * 6 })
+	end
+	for _ = 1, CONFETTI_COUNT do
+		piece(0, size.Y, math.random(100, 900), -math.random(700, 1500))
+		piece(size.X, size.Y, -math.random(100, 900), -math.random(700, 1500))
+		piece(math.random() * size.X, -math.random(20, 500), math.random(-60, 60), math.random(100, 300))
+	end
+	local connection: RBXScriptConnection
+	connection = RunService.RenderStepped:Connect(function(dt: number)
+		if not parent.Parent then
+			connection:Disconnect()
+			return
+		end
+		for _, item in pieces do
+			item.VY += 1100 * dt
+			item.VX *= 1 - dt * 1.4
+			item.VY = math.min(item.VY, 420)
+			item.X += item.VX * dt
+			item.Y += item.VY * dt
+			item.Frame.Position = UDim2.fromOffset(item.X + math.sin(os.clock() * 5 + item.Phase) * 18, item.Y)
+			item.Frame.Rotation += item.Spin * dt
+		end
+	end)
+end
+
+local function robuxCelebration(name: string)
+	local screen = getGui()
+	local old = screen:FindFirstChild("RobuxParty")
+	if old then
+		old:Destroy()
+	end
+	local party = Instance.new("Frame")
+	party.Name = "RobuxParty"
+	party.Size = UDim2.fromScale(1, 1)
+	party.BackgroundColor3 = Color3.new(0, 0, 0)
+	party.BackgroundTransparency = 0.45
+	party.BorderSizePixel = 0
+	party.ZIndex = 20
+	party.Parent = screen
+	local rays = Instance.new("ImageLabel")
+	rays.AnchorPoint = Vector2.new(0.5, 0.5)
+	rays.Position = UDim2.fromScale(0.5, 0.5)
+	rays.Size = UDim2.fromOffset(1100, 1100)
+	rays.BackgroundTransparency = 1
+	rays.Image = Art.ShopRays
+	rays.ImageColor3 = GOLD
+	rays.ImageTransparency = 0.25
+	rays.ZIndex = 1
+	rays.Parent = party
+	local card = Instance.new("Frame")
+	card.AnchorPoint = Vector2.new(0.5, 0.5)
+	card.Position = UDim2.fromScale(0.5, 0.5)
+	card.Size = UDim2.fromOffset(560, 260)
+	card.BackgroundColor3 = Color3.new(1, 1, 1)
+	card.ZIndex = 3
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 26)
+	corner.Parent = card
+	local stroke = Instance.new("UIStroke")
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Color = Color3.fromRGB(8, 9, 16)
+	stroke.Thickness = 6
+	stroke.Parent = card
+	local gradient = Instance.new("UIGradient")
+	gradient.Rotation = 90
+	gradient.Color = ColorSequence.new(Color3.fromRGB(255, 226, 90), Color3.fromRGB(255, 140, 20))
+	gradient.Parent = card
+	local function text(value: string, y: number, height: number, size: number, color: Color3): TextLabel
+		local label = Instance.new("TextLabel")
+		label.Position = UDim2.fromOffset(16, y)
+		label.Size = UDim2.new(1, -32, 0, height)
+		label.BackgroundTransparency = 1
+		label.Font = Enum.Font.FredokaOne
+		label.TextSize = size
+		label.TextWrapped = true
+		label.TextColor3 = color
+		label.Text = value
+		label.ZIndex = 5
+		local outline = Instance.new("UIStroke")
+		outline.Color = Color3.fromRGB(8, 9, 16)
+		outline.Thickness = if size >= 40 then 5 else 3
+		outline.Parent = label
+		label.Parent = card
+		return label
+	end
+	text("THANK YOU!", 22, 90, 76, Color3.new(1, 1, 1))
+	text(string.upper(name), 118, 60, 40, Color3.fromRGB(255, 245, 130))
+	text("It's all yours. Have fun!", 188, 40, 26, Color3.new(1, 1, 1))
+	for i, offset in { -300, 300 } do
+		local star = Instance.new("ImageLabel")
+		star.AnchorPoint = Vector2.new(0.5, 0.5)
+		star.Position = UDim2.new(0.5, offset, 0, 8)
+		star.Size = UDim2.fromOffset(110, 110)
+		star.BackgroundTransparency = 1
+		star.Image = Art.Star
+		star.Rotation = if i == 1 then -18 else 18
+		star.ZIndex = 6
+		star.Parent = card
+	end
+	local scale = Instance.new("UIScale")
+	local fit = math.min(1, (party.AbsoluteSize.X - 40) / 680, (party.AbsoluteSize.Y - 40) / 300)
+	scale.Scale = 0.1
+	scale.Parent = card
+	card.Parent = party
+	TweenService:Create(scale, TweenInfo.new(0.55, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = fit }):Play()
+	throwConfetti(party)
+	FeedbackController.PlaySound(Config.PurchaseSoundId, 0.9)
+	FeedbackController.PlaySound(Config.RecordSoundId, 0.7)
+	FeedbackController.PlaySound(Config.FanfareSoundId, 0.8)
+	FeedbackController.ScreenFlash(0.45, GOLD)
+	FeedbackController.Shake(0.25)
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if root then
+		FeedbackController.Burst(root.Position + Vector3.new(0, 2, 0), GOLD, 80, 14)
+	end
+	local spin: RBXScriptConnection
+	spin = RunService.RenderStepped:Connect(function()
+		if not party.Parent then
+			spin:Disconnect()
+			return
+		end
+		rays.Rotation = (os.clock() * 40) % 360
+	end)
+	task.delay(CELEBRATION_SECONDS, function()
+		if party.Parent then
+			local info = TweenInfo.new(0.35)
+			TweenService:Create(scale, info, { Scale = 0 }):Play()
+			TweenService:Create(party, info, { BackgroundTransparency = 1 }):Play()
+			TweenService:Create(rays, info, { ImageTransparency = 1 }):Play()
+			task.wait(0.35)
+			party:Destroy()
+		end
+	end)
+end
+
+-- Robux: a pass, a product or a boost bought.
+handlers.RobuxPurchase = function(payload)
+	robuxCelebration(tostring(payload.name or ""))
+end
+
+-- Locker gear bought with Miles.
+handlers.GearBought = function(payload)
+	FeedbackController.PlaySound(Config.PurchaseSoundId, 0.7)
+	FeedbackController.Banner("NEW GEAR!", `{payload.name or ""} · in your locker`, GREEN, 0.9)
+end
+
+-- The CLEANER REPELLENT made it back off.
+handlers.Repelled = function()
+	FeedbackController.PlaySound(Config.RecordSoundId, 0.6, 0.8)
+	FeedbackController.Toast("REPELLED! The Cleaner backs off.", GREEN)
+	FeedbackController.ScreenFlash(0.2, GREEN)
+end
+
+-- Fainted, with a few seconds to buy SECOND WIND.
+handlers.Downed = function(payload)
+	-- The offer itself is the SECOND WIND window (SecondWindController).
+	FeedbackController.PlaySound(Config.ErrorSoundId, 0.6, 0.7)
+end
+
+-- Back up (GUARDIAN ANGEL or SECOND WIND).
+handlers.Revived = function(payload)
+	FeedbackController.PlaySound(Config.RecordSoundId, 0.8)
+	FeedbackController.Banner("BACK ON YOUR FEET!", if payload.how == "GuardianAngel" then "GUARDIAN ANGEL" else "SECOND WIND", GOLD, 1.1)
+	FeedbackController.ScreenFlash(0.35, Color3.new(1, 1, 1))
 end
 
 handlers.PurchaseFailed = function(payload)

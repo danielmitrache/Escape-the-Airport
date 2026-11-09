@@ -1,0 +1,216 @@
+{
+  "name": "SecondWindHUD",
+  "theme": "../holding.theme.json",
+  "resolution": [
+    1280,
+    720
+  ],
+  "kind": "page",
+  "children": [
+    {
+      "type": "panel",
+      "name": "Window",
+      "colour": "panel",
+      "modal": true,
+      "size": [
+        0,
+        640,
+        0,
+        340
+      ],
+      "pos": [
+        0.5,
+        0,
+        0.5,
+        0
+      ],
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "corner": 0.04,
+      "children": [
+        {
+          "type": "panel",
+          "name": "Header",
+          "colour": "red",
+          "size": [
+            1,
+            -48,
+            0,
+            70
+          ],
+          "pos": [
+            0.5,
+            0,
+            0,
+            14
+          ],
+          "anchor": [
+            0.5,
+            0
+          ],
+          "children": [
+            {
+              "type": "label",
+              "text": "YOU FAINTED",
+              "size": [
+                1,
+                -32,
+                1,
+                0
+              ],
+              "textColour": "ink",
+              "align": "left",
+              "textScale": 0.62,
+              "name": "Title",
+              "pos": [
+                0,
+                16,
+                0,
+                0
+              ],
+              "textStroke": 0
+            }
+          ]
+        },
+        {
+          "type": "label",
+          "text": "<unbound>",
+          "size": [
+            1,
+            -48,
+            0,
+            32
+          ],
+          "textColour": "inkSoft",
+          "align": "center",
+          "textScale": 0.75,
+          "name": "Summary",
+          "pos": [
+            0.5,
+            0,
+            0,
+            96
+          ],
+          "anchor": [
+            0.5,
+            0
+          ],
+          "textStroke": 0,
+          "samples": [
+            "Get back up right here, suitcases and all?"
+          ]
+        },
+        {
+          "type": "label",
+          "text": "<unbound>",
+          "size": [
+            0,
+            200,
+            0,
+            70
+          ],
+          "textColour": "gold",
+          "align": "center",
+          "textScale": 0.95,
+          "name": "Countdown",
+          "pos": [
+            0.5,
+            0,
+            0,
+            136
+          ],
+          "anchor": [
+            0.5,
+            0
+          ],
+          "textStroke": 0,
+          "samples": [
+            "8"
+          ]
+        },
+        {
+          "type": "button",
+          "name": "Buy",
+          "colour": "gold",
+          "size": [
+            0,
+            360,
+            0,
+            88
+          ],
+          "children": [
+            {
+              "type": "label",
+              "text": "<unbound>",
+              "size": [
+                1,
+                0,
+                1,
+                0
+              ],
+              "textColour": "onDark",
+              "align": "center",
+              "textScale": 0.34,
+              "name": "Text",
+              "textStroke": 4,
+              "samples": [
+                "SECOND WIND · R$ 35"
+              ]
+            }
+          ],
+          "pos": [
+            0,
+            24,
+            1,
+            -16
+          ],
+          "anchor": [
+            0,
+            1
+          ]
+        },
+        {
+          "type": "button",
+          "name": "GiveUp",
+          "colour": "grey",
+          "size": [
+            0,
+            200,
+            0,
+            88
+          ],
+          "children": [
+            {
+              "type": "label",
+              "text": "GIVE UP",
+              "size": [
+                1,
+                0,
+                1,
+                0
+              ],
+              "textColour": "onDark",
+              "align": "center",
+              "textScale": 0.34,
+              "name": "Text",
+              "textStroke": 4
+            }
+          ],
+          "pos": [
+            1,
+            -24,
+            1,
+            -16
+          ],
+          "anchor": [
+            1,
+            1
+          ]
+        }
+      ]
+    }
+  ],
+  "displayOrder": 20
+}

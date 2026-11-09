@@ -1,6 +1,6 @@
 --!strict
--- Carried pizza: G (or a button on touch screens) eats one, the HUD shows how many are left, and
--- Take prompts hide while the player cannot carry more. The server owns PizzaCount and validates.
+-- Carried pizza: G (or a button on touch screens) eats one, and Take prompts hide while the player
+-- cannot carry more. The server owns PizzaCount and validates. RunHudController shows the count.
 
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
@@ -16,7 +16,6 @@ local TAKE_PROMPT_NAME = "TakePrompt"
 local PizzaController = {}
 
 local player: Player
-local label: TextLabel
 local eatButton: TextButton? = nil
 local takePrompts: { [ProximityPrompt]: boolean } = {}
 
@@ -26,11 +25,9 @@ end
 
 local function refresh()
 	local count = getCount()
-	label.Visible = count > 0
-	label.Text = `PIZZA x{count}  [G]`
-	-- The touch button is dim with nothing to eat.
+	-- The touch button is dim and dead with nothing to eat.
 	if eatButton then
-		eatButton.TextTransparency = if count > 0 then 0 else 0.6
+		TouchButtons.SetEnabled(eatButton, count > 0)
 		eatButton.Text = if count > 0 then `Eat ({count})` else "Eat"
 	end
 	local full = count >= Config.MaxCarried
@@ -59,7 +56,6 @@ end
 function PizzaController.Start()
 	player = Players.LocalPlayer
 	local remote = (ReplicatedStorage:WaitForChild("Remotes") :: Folder):WaitForChild("EatPizza") :: RemoteEvent
-	label = (player:WaitForChild("PlayerGui") :: PlayerGui):WaitForChild("PizzaHUD"):WaitForChild("Label") :: TextLabel
 
 	local function eat()
 		if getCount() > 0 then

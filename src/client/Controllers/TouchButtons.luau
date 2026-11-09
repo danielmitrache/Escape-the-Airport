@@ -81,13 +81,12 @@ local function getGui(): ScreenGui
 		inRun = run ~= nil
 		refresh()
 	end)
-	-- The TouchGui comes and goes with the character.
+	-- The TouchGui comes and goes with the character, and a touch screen can show up after the start
+	-- (Studio's phone emulator, turned on during a test).
 	task.spawn(function()
 		while true do
 			task.wait(1)
-			if screen.Enabled then
-				layout()
-			end
+			refresh()
 		end
 	end)
 	return screen
@@ -101,7 +100,7 @@ function TouchButtons.Add(title: string, slot: number, callback: () -> ()): Text
 	button.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
 	button.BackgroundTransparency = 0.35
 	button.AutoButtonColor = true
-	button.Font = Enum.Font.GothamBold
+	button.Font = Enum.Font.FredokaOne
 	button.TextScaled = true
 	button.TextColor3 = Color3.fromRGB(240, 240, 235)
 	button.Text = title
@@ -120,11 +119,26 @@ function TouchButtons.Add(title: string, slot: number, callback: () -> ()): Text
 	padding.PaddingLeft = UDim.new(0.12, 0)
 	padding.PaddingRight = UDim.new(0.12, 0)
 	padding.Parent = button
-	button.Activated:Connect(callback)
+	button.Activated:Connect(function()
+		if button:GetAttribute("Disabled") ~= true then
+			callback()
+		end
+	end)
 	button.Parent = getGui()
 	table.insert(entries, { button = button, slot = slot })
 	refresh()
 	return button
+end
+
+-- Dimmed and dead while what it does is not possible.
+function TouchButtons.SetEnabled(button: TextButton, enabled: boolean)
+	if (button:GetAttribute("Disabled") == true) == not enabled then
+		return
+	end
+	button:SetAttribute("Disabled", not enabled)
+	button.AutoButtonColor = enabled
+	button.TextTransparency = if enabled then 0 else 0.6
+	button.BackgroundTransparency = if enabled then 0.35 else 0.7
 end
 
 local function find(title: string): TextButton?

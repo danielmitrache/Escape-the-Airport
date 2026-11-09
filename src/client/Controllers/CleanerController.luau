@@ -11,6 +11,7 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Cleaner
 local RunUtil = require(Shared:WaitForChild("RunUtil") :: ModuleScript) :: any
+local Feedback = require(script.Parent:WaitForChild("FeedbackController") :: ModuleScript) :: any
 
 local CleanerController = {}
 
@@ -69,6 +70,7 @@ local function onPhase(phase: string?, entering: boolean)
 	end
 	if phase == "Warning" then
 		warningSound:Play()
+		Feedback.Alert("HIDE!", "The Cleaner is coming")
 	elseif phase == "Gone" and previous == "Roaming" then
 		goneSound:Play()
 	end

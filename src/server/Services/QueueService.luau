@@ -15,6 +15,7 @@ local Services = script.Parent
 local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript) :: any
 local ExitService = require(Services:WaitForChild("ExitService") :: ModuleScript) :: any
 local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) :: any
+local Perks = require(Shared:WaitForChild("Perks") :: ModuleScript) :: any
 
 -- Seeing its head or its chest counts as looking at it.
 local WATCH_OFFSETS = { Vector3.new(0, 3, 0), Vector3.new(0, 1, 0) }
@@ -126,7 +127,8 @@ local function isLookingAt(player: Player, point: Vector3, dark: boolean): boole
 		return false
 	end
 	-- In the dark it cannot be seen, unless the flashlight is on or it is right there.
-	if dark and player:GetAttribute("FlashlightOn") ~= true and (point - head).Magnitude > Config.DarkWatchRange then
+	-- NIGHT VISION GOGGLES see it in the dark like any light would.
+	if dark and player:GetAttribute("FlashlightOn") ~= true and not Perks.Has(player, "NightVision") and (point - head).Magnitude > Config.DarkWatchRange then
 		return false
 	end
 	if (offset / distance):Dot(look.direction) < minDot then
@@ -212,7 +214,8 @@ local function stepQueue(queue: Queue, players: { Player }, seconds: number)
 		local dark = queue.room:GetAttribute("Dark") == true
 		for _, player in players do
 			if not RunService.IsInTransition(player) and isLookingAtFigure(player, queue, dark) then
-				local gaze = (queue.gaze[player] or 0) + seconds
+				-- QUEUE MASK (Robux) and gear make it build up slower.
+				local gaze = (queue.gaze[player] or 0) + seconds * Perks.Get(player, "GazeMult")
 				queue.gaze[player] = gaze
 				if gaze >= Config.GazeLimit then
 					take(queue, player)

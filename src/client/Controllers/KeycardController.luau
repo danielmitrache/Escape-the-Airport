@@ -1,7 +1,7 @@
 --!strict
--- Displays the keycard state: the text on locked doors, who holds a keycard or a master key in the
--- HUD, and no master key prompts for a player who already holds one. The server owns the Locked,
--- HasKeycard and HasMasterKey attributes and validates everything.
+-- Displays the keycard state: the text on locked doors, and no master key prompts for a player who
+-- already holds one (RunHudController shows what is held). The server owns the Locked, HasKeycard
+-- and HasMasterKey attributes and validates everything.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,8 +13,6 @@ local MASTER_KEY_NAME = "MasterKey"
 local KeycardController = {}
 
 local player: Player
-local keycardLabel: TextLabel
-local masterLabel: TextLabel
 local roomsFolders: { [Instance]: boolean } = {}
 local masterPrompts: { [ProximityPrompt]: boolean } = {}
 
@@ -57,45 +55,6 @@ local function refreshMasterPrompts()
 	end
 end
 
--- The local player first, then whoever else holds one.
-local function describeHolder(attribute: string, title: string): string?
-	local holder: Player? = nil
-	for _, other in Players:GetPlayers() do
-		if holds(other, attribute) then
-			holder = other
-			if other == player then
-				break
-			end
-		end
-	end
-	if not holder then
-		return nil
-	end
-	return if holder == player then title else `{title}: {holder.Name}`
-end
-
-local function showLabel(label: TextLabel, text: string?)
-	label.Visible = text ~= nil
-	label.Text = text or ""
-end
-
-local function refreshHud()
-	showLabel(keycardLabel, describeHolder("HasKeycard", "KEYCARD"))
-	showLabel(masterLabel, describeHolder("HasMasterKey", "MASTER KEY"))
-end
-
-local function watchPlayer(other: Player)
-	for _, attribute in { "HasKeycard", "HasMasterKey" } do
-		other:GetAttributeChangedSignal(attribute):Connect(function()
-			refreshHud()
-			if other == player then
-				refreshDoors()
-				refreshMasterPrompts()
-			end
-		end)
-	end
-end
-
 local function watchRoom(room: Instance)
 	room:GetAttributeChangedSignal("Locked"):Connect(function()
 		refreshDoor(room)
@@ -132,9 +91,6 @@ end
 
 function KeycardController.Start()
 	player = Players.LocalPlayer
-	local gui = (player:WaitForChild("PlayerGui") :: PlayerGui):WaitForChild("KeycardHUD")
-	keycardLabel = gui:WaitForChild("Label") :: TextLabel
-	masterLabel = gui:WaitForChild("MasterLabel") :: TextLabel
 	-- Every run's rooms, and the prompts of every run (rooms and wings).
 	RunUtil.WatchRunChild("Rooms", function(roomsFolder: Instance)
 		roomsFolders[roomsFolder] = true
@@ -145,17 +101,12 @@ function KeycardController.Start()
 	end)
 	watchPrompts(RunUtil.GetRunsFolder())
 
-	Players.PlayerAdded:Connect(function(other: Player)
-		watchPlayer(other)
-		refreshHud()
-	end)
-	Players.PlayerRemoving:Connect(function()
-		task.defer(refreshHud)
-	end)
-	for _, other in Players:GetPlayers() do
-		watchPlayer(other)
+	for _, attribute in { "HasKeycard", "HasMasterKey" } do
+		player:GetAttributeChangedSignal(attribute):Connect(function()
+			refreshDoors()
+			refreshMasterPrompts()
+		end)
 	end
-	refreshHud()
 end
 
 return KeycardController

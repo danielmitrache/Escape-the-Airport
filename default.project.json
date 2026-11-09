@@ -35,7 +35,37 @@
         },
         "TutorialSkip": {
           "$className": "RemoteEvent"
+        },
+        "SellGhost": {
+          "$className": "RemoteEvent"
+        },
+        "RackChoice": {
+          "$className": "RemoteEvent"
+        },
+        "Locker": {
+          "$className": "RemoteEvent"
+        },
+        "GiveUp": {
+          "$className": "RemoteEvent"
         }
+      }
+    },
+
+    "StarterGui": {
+      "GhostBuyerHUD": {
+        "$path": "src/ui/GhostBuyerHUD.model.json"
+      },
+      "RackFullHUD": {
+        "$path": "src/ui/RackFullHUD.model.json"
+      },
+      "ItemShopHUD": {
+        "$path": "src/ui/ItemShopHUD.model.json"
+      },
+      "InventoryHUD": {
+        "$path": "src/ui/InventoryHUD.model.json"
+      },
+      "SecondWindHUD": {
+        "$path": "src/ui/SecondWindHUD.model.json"
       }
     },
 
