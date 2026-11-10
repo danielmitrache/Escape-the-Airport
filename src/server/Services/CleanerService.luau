@@ -105,6 +105,7 @@ local function leaveLocker(player: Player, placeOutside: boolean)
 	hiding[player] = nil
 	spot.prompt.ActionText = "Hide"
 	player:SetAttribute("Hidden", nil)
+	player:SetAttribute("HiddenFacing", nil)
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root then
 		root.Anchored = false
@@ -141,9 +142,13 @@ local function onLockerTriggered(player: Player, locker: BasePart, prompt: Proxi
 	FlashlightService.TurnOff(player)
 	hiding[player] = { locker = locker, prompt = prompt }
 	prompt.ActionText = "Leave"
-	player:SetAttribute("Hidden", true)
+	-- Facing the locker's door (the way out), which the client's view inside looks through.
+	local exit = lockerExits[locker]
+	local facing = if exit then exit.LookVector else Vector3.new(0, 0, -1)
+	player:SetAttribute("HiddenFacing", facing)
 	root.Anchored = true
-	;(player.Character :: Model):PivotTo(CFrame.new(locker.Position))
+	;(player.Character :: Model):PivotTo(CFrame.lookAt(locker.Position, locker.Position + facing))
+	player:SetAttribute("Hidden", true)
 end
 
 -- A hidden player can still be carried off (fainting, dying); the locker must not stay taken.
@@ -426,6 +431,13 @@ function CleanerService.Init()
 	end)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		hiding[player] = nil
+	end)
+	-- The LEAVE button inside a locker (CleanerController): only ever lets a hiding player out.
+	local leave = (ReplicatedStorage:WaitForChild("Remotes") :: Folder):WaitForChild("LeaveLocker") :: RemoteEvent
+	leave.OnServerEvent:Connect(function(player: Player)
+		if hiding[player] then
+			leaveLocker(player, true)
+		end
 	end)
 end
 

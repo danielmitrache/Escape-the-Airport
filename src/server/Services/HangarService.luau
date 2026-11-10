@@ -14,6 +14,7 @@ local RunsConfig = (require(Shared:WaitForChild("Config") :: ModuleScript) :: an
 local Services = script.Parent
 local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) :: any
 local CellLayout = require(Services.Parent.Util.CellLayout)
+local FaceSeparator = require(Services.Parent.Util.FaceSeparator)
 local CellConfig = (require(Shared.Config) :: any).Cell
 
 local HangarService = {}
@@ -100,7 +101,27 @@ end
 function HangarService.Init()
 	local template = ServerStorage:WaitForChild("Hangar") :: Model
 	hangar = template:Clone()
+	-- Floor marks, trims and walls built flush with each other flicker (z-fighting), seen from
+	-- above most of all: each smaller face is lifted just past the other's.
+	-- Layers keep their order, so a mark pushed up close to a surface it never touched (a floor
+	-- joint under a cell's raised floor) is caught by the next pass, which lifts that surface instead.
+	local moved = 0
+	for _ = 1, 3 do
+		-- Closer than 0.045 counts as flush; flush faces end 0.05 apart, so a pass never undoes another.
+		local pass = FaceSeparator.Separate(hangar, "Face", 0.045, 0.05)
+		moved += pass
+		if pass == 0 then
+			break
+		end
+	end
+	print(`[HangarService] {moved} flush faces separated`)
 	hangar.Parent = workspace
+	-- The place's Baseplate lies just under the hangar's floor and its checkers showed through it
+	-- from afar; nothing stands on it, so it goes well below.
+	local baseplate = workspace:FindFirstChild("Baseplate")
+	if baseplate and baseplate:IsA("BasePart") then
+		baseplate.Position = Vector3.new(baseplate.Position.X, -4 - baseplate.Size.Y / 2, baseplate.Position.Z)
+	end
 
 	local cellsFolder = hangar:FindFirstChild("Cells") :: Folder
 	assert(cellsFolder, "Hangar: missing Cells")

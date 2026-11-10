@@ -179,8 +179,13 @@ function GhostListView.New(gui: ScreenGui, title: string, activate: (any) -> ())
 	function api.Open(open: boolean)
 		if open then WindowUtil.Open(gui) else gui.Enabled = false end
 	end
-	local close = face:FindFirstChild("Close") :: TextButton
-	close.Modal = true
+	-- The same red X as the Ghost Index, where the old one was.
+	local oldClose = face:FindFirstChild("Close") :: GuiButton
+	local close = require(script.Parent.MenuVisuals).CloseButton(face, oldClose.Position).Root :: GuiButton
+	close.AnchorPoint = oldClose.AnchorPoint
+	close.ZIndex = math.max(close.ZIndex, oldClose.ZIndex)
+	oldClose:Destroy()
+	close.Name = "Close"
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() WindowUtil.Fit(gui) end)
 	return api
 end

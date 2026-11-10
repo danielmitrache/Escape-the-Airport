@@ -12,6 +12,9 @@
         "ToggleFlashlight": {
           "$className": "RemoteEvent"
         },
+        "LeaveLocker": {
+          "$className": "RemoteEvent"
+        },
         "RequestSit": {
           "$className": "RemoteEvent"
         },
@@ -180,6 +183,12 @@
       "$properties": {
         "AmbientReverb": "Hangar",
         "RespectFilteringEnabled": true
+      },
+      "Music": {
+        "$className": "SoundGroup",
+        "$properties": {
+          "Volume": 1
+        }
       }
     }
   }

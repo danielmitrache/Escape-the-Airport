@@ -45,7 +45,7 @@ local PASS_ART: { [string]: any } = {
 	DoubleMiles = { "2x Miles", Art.Miles, BLUE, "Double your Miles, forever!", "x2" },
 	FastHatch = { "Fast Hatch", Art.Hatch, PURPLE, "Hatch your suitcases twice as fast!", "x2" },
 	BigBackpack = { "Big Backpack", Art.Inventory, Color3.fromRGB(255, 142, 18), "Carry 5 suitcases on every run!", "+2" },
-	NightVision = { "Night Vision", Art.NightVision, Color3.fromRGB(24, 186, 125), "See clearly in the dark!", "ON" },
+	NightVision = { "Night Vision", Art.NightVision, Color3.fromRGB(24, 186, 125), "See clearly in the dark!", "24/7" },
 	QueueMask = { "Entity Mask", Art.Shield, Color3.fromRGB(233, 74, 111), "Twice the time to look away!", "x2" },
 	GuardianAngel = { "Guardian Angel", Art.Angel, Color3.fromRGB(213, 145, 24), "One free revive every run!", "+1" },
 	KeycardXray = { "Keycard Xray", Art.Key, Color3.fromRGB(69, 113, 244), "Spot the hidden keycard through walls!", "XRAY" },
@@ -69,7 +69,15 @@ local function refresh()
 	for _, card in cards do
 		local entry, data = card.Entry, card.Entry.Data
 		local owned, available = owns(entry), productId(entry) > 0
-		V.SetButton(card.Buy, if owned then "OWNED" elseif not available then "COMING SOON" else tostring(price(entry)), available and not owned, owned)
+		if owned and entry.Pass and data.Toggle then
+			-- An owned pass that acts in a run turns off and on right here (a harder run, say).
+			local off = player:GetAttribute(`PassOff_{data.Id}`) == true
+			V.SetButton(card.Buy, if off then "OFF" else "ON", false, not off)
+			card.Buy.Root.Active = true
+			card.Buy.Price.TextSize = card.Buy.FontSize
+		else
+			V.SetButton(card.Buy, if owned then "OWNED" elseif not available then "COMING SOON" else tostring(price(entry)), available and not owned, owned)
+		end
 		if card.Status then
 			if entry.Section == "Revives" then
 				card.Status.Text = `{player:GetAttribute("ReviveTokens") or 0} saved`
@@ -104,6 +112,10 @@ local function register(entry: any, root: Frame, buy: any, extra: any?): any
 	table.insert(cards, card)
 	table.insert(sections[entry.Section].Cards, card)
 	buy.Root.Activated:Connect(function()
+		if owns(entry) and entry.Pass and entry.Data.Toggle then
+			(RS:WaitForChild("Remotes"):WaitForChild("Locker") :: RemoteEvent):FireServer("Toggle", entry.Data.Id)
+			return
+		end
 		if owns(entry) or productId(entry) <= 0 then return end
 		if entry.Pass and (entry.Data.GamePassId or 0) > 0 then Market:PromptGamePassPurchase(player, entry.Data.GamePassId)
 		else Market:PromptProductPurchase(player, entry.Data.ProductId) end
@@ -453,6 +465,9 @@ function Shop.Start()
 	end)
 	layout()
 	refresh()
+	for _, data in Config.Passes do
+		if data.Toggle then player:GetAttributeChangedSignal(`PassOff_{data.Id}`):Connect(refresh) end
+	end
 	task.spawn(function() while true do task.wait(0.5) if gui.Enabled then refresh() end end end)
 end
 

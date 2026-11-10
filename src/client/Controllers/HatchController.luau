@@ -273,6 +273,8 @@ end
 -- itself is only as long as the columns that are open (each upgrade adds a column of two).
 local RACK_COLUMN = 5
 local RACK_FRONT = 7.2
+-- Shelves and rails stop this far inside the uprights' faces (front and sides): flush faces flicker.
+local RACK_RECESS = 0.08
 
 local function fitRack(rack: Instance, spots: BasePart, open: number)
     local extra = math.clamp(math.ceil((open - AllConfig.Cell.RackSpots) / 2), 0, 2)
@@ -293,9 +295,10 @@ local function fitRack(rack: Instance, spots: BasePart, open: number)
                     part.CFrame = spots.CFrame * CFrame.new(localPosition.X, localPosition.Y, back - 0.2) * spots.CFrame.Rotation:Inverse() * full.Rotation
                 end
             else
-                local length = RACK_FRONT - (back - 0.2)
-                part.Size = Vector3.new(size.X, size.Y, length)
-                part.CFrame = spots.CFrame * CFrame.new(localPosition.X, localPosition.Y, (RACK_FRONT + back - 0.2) / 2) * spots.CFrame.Rotation:Inverse() * full.Rotation
+                local front = RACK_FRONT - RACK_RECESS
+                local length = front - (back - 0.2)
+                part.Size = Vector3.new(size.X - RACK_RECESS * 2, size.Y, length)
+                part.CFrame = spots.CFrame * CFrame.new(localPosition.X, localPosition.Y, (front + back - 0.2) / 2) * spots.CFrame.Rotation:Inverse() * full.Rotation
             end
         end
     end

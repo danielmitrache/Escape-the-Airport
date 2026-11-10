@@ -26,6 +26,8 @@ type WingState = {
 	variantRng: Random,
 	redBalls: number,
 	blackBalls: number,
+	-- Rooms that could have had a wing and had none, since the last one.
+	misses: number,
 	bounds: { [number]: Bounds },
 }
 
@@ -35,16 +37,25 @@ local doorPrefab: Model
 local variants: { Model } = {}
 local inTransition: { [Player]: boolean } = {}
 
+-- The bag's odds, plus Config.Wing.PityPerMiss for every room that could have had a wing and had
+-- none since the last one: the longer without, the likelier.
 local function drawBall(state: WingState): boolean
 	if state.redBalls + state.blackBalls == 0 then
 		state.redBalls = Config.BagRedBalls
 		state.blackBalls = Config.BagBlackBalls
 	end
-	if state.bagRng:NextInteger(1, state.redBalls + state.blackBalls) <= state.redBalls then
-		state.redBalls -= 1
+	local chance = state.redBalls / (state.redBalls + state.blackBalls) + state.misses * Config.PityPerMiss
+	if state.bagRng:NextNumber() < chance then
+		state.redBalls = math.max(0, state.redBalls - 1)
+		state.misses = 0
 		return true
 	end
-	state.blackBalls -= 1
+	if state.blackBalls > 0 then
+		state.blackBalls -= 1
+	else
+		state.redBalls -= 1
+	end
+	state.misses += 1
 	return false
 end
 
@@ -84,6 +95,40 @@ local function travel(player: Player, run, destination: CFrame, wingIndex: numbe
 	inTransition[player] = nil
 end
 
+-- A ceiling bay (CeilingVoid) sits above the ceiling with nothing round its sides, and the night
+-- sky showed through the gap. Four walls close it, from the ceiling up to the bay's lid.
+local function closeCeilingVoids(wing: Model)
+	local ceilingTop = -math.huge
+	for _, part in wing:GetDescendants() do
+		if part:IsA("BasePart") and part.Name == "CeilingSegment" then
+			ceilingTop = math.max(ceilingTop, part.Position.Y + part.Size.Y / 2)
+		end
+	end
+	for _, void in wing:GetDescendants() do
+		if void:IsA("BasePart") and void.Name == "CeilingVoid" and ceilingTop > -math.huge then
+			local bottom, top = ceilingTop - 0.1, void.Position.Y - void.Size.Y / 2 + 0.1
+			if top > bottom then
+				local lo, hi = void.Position - void.Size / 2, void.Position + void.Size / 2
+				local y = (top + bottom) / 2
+				for _, wall in {
+					{ Vector3.new(void.Size.X + 2, top - bottom, 1), Vector3.new(void.Position.X, y, lo.Z - 0.5) },
+					{ Vector3.new(void.Size.X + 2, top - bottom, 1), Vector3.new(void.Position.X, y, hi.Z + 0.5) },
+					{ Vector3.new(1, top - bottom, void.Size.Z), Vector3.new(lo.X - 0.5, y, void.Position.Z) },
+					{ Vector3.new(1, top - bottom, void.Size.Z), Vector3.new(hi.X + 0.5, y, void.Position.Z) },
+				} do
+					local part = Instance.new("Part")
+					part.Name = "CeilingVoidWall"
+					part.Size, part.CFrame = wall[1], CFrame.new(wall[2])
+					part.Anchored, part.CanCollide, part.CanTouch = true, false, false
+					part.Color, part.Material = void.Color, void.Material
+					part.TopSurface, part.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+					part.Parent = void.Parent
+				end
+			end
+		end
+	end
+end
+
 local function buildWing(room: Model, index: number, point: Attachment, run)
 	local state: WingState = run.data.Wings
 	local template = variants[state.variantRng:NextInteger(1, #variants)]
@@ -91,6 +136,10 @@ local function buildWing(room: Model, index: number, point: Attachment, run)
 	wing.Name = `Wing_{index}`
 	wing:SetAttribute("Template", template.Name)
 	wing:SetAttribute("WingIndex", index)
+	-- Built only once a template has none of its own (a saved place may already have them).
+	if not wing:FindFirstChild("CeilingVoidWall", true) then
+		closeCeilingVoids(wing)
+	end
 	wing:PivotTo(run.origin * CFrame.new(Config.OriginX + index * Config.Spacing, Config.OriginY, Config.OriginZ))
 
 	local center, size = wing:GetBoundingBox()
@@ -200,6 +249,7 @@ function WingService.Init()
 			variantRng = Random.new(run.seed + 12),
 			redBalls = 0,
 			blackBalls = 0,
+			misses = 0,
 			bounds = {},
 		} :: WingState
 	end)

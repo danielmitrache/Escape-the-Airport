@@ -19,7 +19,8 @@ local MalaiseController = {}
 local worldSounds: SoundGroup
 
 local function adopt(instance: Instance)
-	if instance:IsA("Sound") then
+	-- A sound already in a group of its own (the hangar's music, in Music) keeps it.
+	if instance:IsA("Sound") and instance.SoundGroup == nil then
 		instance.SoundGroup = worldSounds
 	end
 end

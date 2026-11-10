@@ -9,6 +9,14 @@ M.Pink = Color3.fromRGB(222, 31, 205)
 M.Gold = Color3.fromRGB(255, 181, 8)
 M.Green = Color3.fromRGB(98, 240, 32)
 
+-- The red X that closes a window (the Ghost Index's, and every window that wants to match it).
+function M.CloseButton(parent: Instance, position: UDim2): any
+	local close = V.Button(parent, "Close", UDim2.fromOffset(66, 64), position, 40)
+	close.Robux.Visible, close.Price.Text, close.Root.Modal = false, "X", true
+	close.Gradient.Color = ColorSequence.new(Color3.fromRGB(255, 93, 122), Color3.fromRGB(223, 5, 44))
+	return close
+end
+
 function M.Header(gui: ScreenGui, window: Frame, title: string, color: Color3, icon: string?): any
 	gui:SetAttribute("IllustratedShop", true)
 	window.BackgroundColor3, window.BackgroundTransparency = Color3.fromRGB(43, 47, 50), 0
@@ -29,9 +37,7 @@ function M.Header(gui: ScreenGui, window: Frame, title: string, color: Color3, i
 	if title ~= "" then
 		label = V.Text(header, "MenuTitle", title, UDim2.new(0.59, -30, 1, -10), UDim2.fromOffset(if icon then 105 else 22, 4), 44, nil, true)
 	end
-	local close = V.Button(header, "Close", UDim2.fromOffset(66, 64), UDim2.new(1, -76, 0, 8), 40)
-	close.Robux.Visible, close.Price.Text, close.Root.Modal = false, "X", true
-	close.Gradient.Color = ColorSequence.new(Color3.fromRGB(255, 93, 122), Color3.fromRGB(223, 5, 44))
+	local close = M.CloseButton(header, UDim2.new(1, -76, 0, 8))
 	local api: any = { Header = header, Close = close.Root }
 	-- A thinner bar for small screens; what is in it shrinks with it.
 	function api.SetHeight(height: number)
@@ -65,12 +71,16 @@ function M.Progress(parent: Instance, name: string, color: Color3, size: UDim2, 
 	local bar = V.Frame(parent, name, size, pos, M.Ink, 8)
 	V.Corner(bar, 16)
 	V.Stroke(bar, M.Ink, 3)
-	local fill = V.Frame(bar, "Fill", UDim2.fromScale(0, 1), UDim2.new(), color, 9)
-	V.Corner(fill, 14)
-	-- Never narrower than the bar is tall, or its rounded corners turn into a square sliver.
-	local minimum = Instance.new("UISizeConstraint")
-	minimum.MinSize = Vector2.new(math.max(size.Y.Offset, 8), 0)
-	minimum.Parent = fill
+	-- The fill sits in a rounded CanvasGroup that clips it, so even a sliver near 0 keeps the bar's
+	-- rounded shape and the bar can show any value down to empty.
+	local clip = Instance.new("CanvasGroup")
+	clip.Name = "FillClip"
+	clip.BackgroundTransparency = 1
+	clip.Size = UDim2.fromScale(1, 1)
+	clip.ZIndex = 9
+	clip.Parent = bar
+	V.Corner(clip, 14)
+	local fill = V.Frame(clip, "Fill", UDim2.fromScale(0, 1), UDim2.new(), color, 9)
 	fill.Visible = false
 	V.Gradient(fill, color)
 	V.Texture(fill, Art.ShopDiagonal, 0.80)

@@ -10,6 +10,7 @@ local Economy = require(Shared.Economy) :: any
 local Presentation = require(Shared.GhostPresentation)
 local Util = script.Parent.Parent.Util
 local Rig = require(Util.GhostRig)
+local FaceSeparator = require(Util.FaceSeparator)
 local Costumes = require(Util.GhostCostumes)
 local Effects = require(Util.GhostEffects)
 local GhostService = {}
@@ -147,6 +148,16 @@ function GhostService.Spawn(data: GhostData, stand: CFrame, parent: Instance, ow
 	model:ScaleTo(scale)
 	Presentation.Capture(model)
 	Presentation.BakePose(model, data.type)
+	-- Parts barely see-through are drawn as see-through all the same, sorted part by part, so
+	-- overlapping ones flicker as the camera turns (the Ghost Index's spin most of all). They are
+	-- made solid; the clearly faded ones (legs, feet) and glass stay as they are.
+	for _, node in model:GetDescendants() do
+		if node:IsA("BasePart") and node.Transparency > 0 and node.Transparency < 0.25 and node.Material ~= Enum.Material.Glass then
+			node.Transparency = 0
+		end
+	end
+	-- Flush faces flicker too: the smaller part grows just past the other's face.
+	FaceSeparator.Separate(model, "Grow", 0.03, math.max(0.03, 0.03 * scale))
 	model:SetAttribute("RarityScale", Config.RarityScale[data.rarity] or 1)
 	model:SetAttribute("VisualScale", scale)
 	model:SetAttribute("RarityRank", rank)

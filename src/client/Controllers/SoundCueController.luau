@@ -148,6 +148,8 @@ function SoundCueController.Start()
 	music.Name = "LobbyMusic"
 	music.Volume = 0
 	music.Looped = false
+	-- In the Music group, which the release cut scene silences while it plays.
+	music.SoundGroup = SoundService:FindFirstChild("Music") :: SoundGroup?
 	music.Parent = SoundService
 	music.Ended:Connect(function()
 		if musicWanted then

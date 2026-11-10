@@ -516,6 +516,9 @@ local Config = {
 		MinRoomIndex = 5,
 		BagRedBalls = 2,
 		BagBlackBalls = 7,
+		-- On top of the bag: +10 points of chance for every such room without a wing since the
+		-- last one (or the run's start), so a long dry spell soon ends.
+		PityPerMiss = 0.1,
 		-- Wings stand far from the route, in a row, relative to their run's origin: below the run's
 		-- layer, well above the run under it.
 		OriginX = 6000,
@@ -844,7 +847,8 @@ local Config = {
 		FlashlightVolume = 1,
 		RunStartSoundIds = { "rbxassetid://1840084286", "rbxassetid://134785366676981" },
 		RunStartVolume = 0.6,
-		WingSoundId = "rbxassetid://125909120236588",
+		-- An eerie gong (APM "Horror Cue 4 (A)"): the Cleaner's wing is a danger, not a reward.
+		WingSoundId = "rbxassetid://1846714517",
 		WingVolume = 0.7,
 		ExtractedSoundId = "rbxassetid://77836720354344",
 		ExtractedVolume = 0.8,

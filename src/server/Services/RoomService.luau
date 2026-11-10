@@ -247,23 +247,12 @@ local function overlapsExistingRooms(state: RoomState, room: Model): boolean
 	return #workspace:GetPartBoundsInBox(center, shrunk, state.overlapParams) > 0
 end
 
--- The whole door goes: its panel and the details on it (windows, push plates...). Each part's own
--- look is kept in an attribute, so a door that closes again comes back as it was.
+-- The server only lets players through and says the door is open (the Door model's Open
+-- attribute); each client swings its two leaves open (DoorController).
 local function setDoorOpen(room: Model, open: boolean)
 	local panel = getPanel(room)
 	panel.CanCollide = not open
-	for _, part in (room:FindFirstChild("Door") :: Model):GetDescendants() do
-		if part:IsA("BasePart") then
-			local closed = part:GetAttribute("ClosedTransparency") :: number?
-			if closed == nil then
-				closed = part.Transparency
-				part:SetAttribute("ClosedTransparency", closed)
-			end
-			part.Transparency = if open then 1 else closed
-		elseif part:IsA("SurfaceGui") then
-			part.Enabled = not open
-		end
-	end
+	;(room:FindFirstChild("Door") :: Model):SetAttribute("Open", open)
 	getPrompt(room).Enabled = false
 end
 
@@ -326,6 +315,17 @@ local function generateNext(run: Run): boolean
 				prompt.Triggered:Connect(function(player: Player)
 					onDoorTriggered(run, index, player)
 				end)
+				-- A tap or click anywhere on the door does the same (on phones the prompt's button
+				-- is small); it is live only while the prompt is, and checked the same way.
+				local click = Instance.new("ClickDetector")
+				click.MaxActivationDistance = if prompt.Enabled then Config.DoorMaxDistance else 0
+				prompt:GetPropertyChangedSignal("Enabled"):Connect(function()
+					click.MaxActivationDistance = if prompt.Enabled then Config.DoorMaxDistance else 0
+				end)
+				click.MouseClick:Connect(function(player: Player)
+					onDoorTriggered(run, index, player)
+				end)
+				click.Parent = room:FindFirstChild("Door")
 				spawnProps(state, room)
 				if index == 1 then
 					sealEntrance(room)
