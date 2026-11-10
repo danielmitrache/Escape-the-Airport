@@ -4,6 +4,7 @@ local Rig = require(script.Parent.GhostRig)
 local E = {}
 local CF, V, A = CFrame.new, Vector3.new, CFrame.Angles
 local INK, GOLD = Color3.fromRGB(25, 33, 55), Color3.fromRGB(255, 203, 70)
+local WHITE = Color3.fromRGB(237, 239, 245)
 
 function E.Build(model: Model, ghostType: string, rank: number, glow: Color3)
 	local folder = Instance.new("Folder")
@@ -41,6 +42,45 @@ function E.Build(model: Model, ghostType: string, rank: number, glow: Color3)
 		piece(g, "BoardingPass", V(0.43, 0.67, 0.07), CF(), color)
 		for i = 1, 3 do piece(g, "PassPrint" .. i, V(0.27, 0.045, 0.025), CF(0, 0.20 - i * 0.12, -0.065), INK) end
 	end
+	-- A type's own particles, from a point on the root (or a part): soft, locked to the ghost.
+	local function emit(name: string, at: Vector3 | BasePart, texture: string, color: Color3, rate: number, size: number, rise: number?, spread: number?): ParticleEmitter
+		local parent: Instance
+		if typeof(at) == "Vector3" then
+			local a = Instance.new("Attachment")
+			a.Name, a.Position, a.Parent = name .. "Source", at, root
+			parent = a
+		else
+			parent = at
+		end
+		local e = Instance.new("ParticleEmitter")
+		e.Name, e.Texture = name, "rbxasset://textures/particles/" .. texture .. "_main.dds"
+		e.Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.4), color)
+		e.LightEmission, e.LightInfluence, e.Rate = 0.8, 0, rate
+		e.Lifetime, e.Speed = NumberRange.new(1.2, 2.2), NumberRange.new(0.3, 0.8)
+		e.SpreadAngle, e.Rotation, e.RotSpeed = Vector2.new(spread or 40, spread or 40), NumberRange.new(-180, 180), NumberRange.new(-40, 40)
+		e.Acceleration = Vector3.new(0, rise or 0.6, 0)
+		e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size * 0.3), NumberSequenceKeypoint.new(0.4, size), NumberSequenceKeypoint.new(1, size * 0.5) })
+		e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.2, 0.25), NumberSequenceKeypoint.new(0.7, 0.55), NumberSequenceKeypoint.new(1, 1) })
+		e.LockedToPart, e.Parent = true, parent
+		return e
+	end
+	local function lightAt(g: BasePart, color: Color3, range: number, brightness: number)
+		local l = Instance.new("PointLight")
+		l.Color, l.Range, l.Brightness, l.Shadows = color, range, brightness, false
+		l:SetAttribute("AuraBrightness", brightness)
+		l.Parent = g
+	end
+	local function sign(g: BasePart, label: string, color: Color3, size: Vector3)
+		piece(g, "SignFace", size, CF(), INK)
+		local surface = Instance.new("SurfaceGui")
+		surface.Name, surface.Face, surface.CanvasSize, surface.LightInfluence = "SignText", Enum.NormalId.Front, Vector2.new(300, 90), 0
+		surface.Parent = (g.Parent :: Model):FindFirstChild("SignFace")
+		local text = Instance.new("TextLabel")
+		text.Size, text.BackgroundTransparency, text.Font, text.TextScaled = UDim2.fromScale(1, 1), 1, Enum.Font.FredokaOne, true
+		text.Text, text.TextColor3, text.Parent = label, color, surface
+	end
+	-- A ring lying flat (a Spin about it turns it round the vertical).
+	local FLAT = A(math.pi / 2, 0, 0)
 	if ghostType == "Flight Attendant" then
 		for i = 1, 2 do ticket(group("FloatingTicket" .. i, CF(0, 0.3, 0), "Orbit", 0.55, 2.15, i * math.pi), Color3.fromRGB(190, 225, 255)) end
 	elseif ghostType == "Pilot" then
@@ -105,6 +145,202 @@ function E.Build(model: Model, ghostType: string, rank: number, glow: Color3)
 		local text = Instance.new("TextLabel")
 		text.Size, text.BackgroundTransparency, text.Font, text.TextScaled = UDim2.fromScale(1, 1), 1, Enum.Font.FredokaOne, true
 		text.Text, text.TextColor3, text.Parent = "GATE 0", GOLD, surface
+	elseif ghostType == "The Shopper" then
+		-- Price tags float round her; a pink cloud of perfume hangs about.
+		for i = 1, 3 do
+			local tag = group("PriceTag" .. i, CF(0, 0.1 + i * 0.5, 0), "Orbit", 0.45, 1.75, i * 2.1)
+			piece(tag, "Tag", V(0.34, 0.48, 0.04), CF(), WHITE)
+			piece(tag, "TagPrice", V(0.24, 0.10, 0.03), CF(0, -0.06, -0.03), Color3.fromRGB(229, 58, 82))
+			piece(tag, "TagHole", V(0.07, 0.07, 0.05), CF(0, 0.16, 0), INK, false, Enum.PartType.Ball)
+			piece(tag, "TagString", V(0.03, 0.30, 0.03), CF(0, 0.38, 0), GOLD)
+		end
+		emit("PerfumeCloud", V(0, 0.6, 0), "smoke", Color3.fromRGB(255, 150, 205), 3, 0.9, 0.35, 180)
+		emit("PriceGlint", V(0, 0.2, 0), "sparkles", GOLD, 2, 0.18, 0.5, 180)
+	elseif ghostType == "Plane Spotter" then
+		-- The plane it is waiting for, circling high above; a lens ring behind; camera flashes.
+		local plane = group("SpottedAirliner", CF(0, 3.0, 0), "Orbit", 0.25, 2.6)
+		piece(plane, "Fuselage", V(0.24, 0.26, 1.40), CF(), WHITE)
+		piece(plane, "Windows", V(0.25, 0.06, 1.0), CF(0, 0.05, -0.05), Color3.fromRGB(120, 210, 255), true)
+		piece(plane, "Wings", V(1.60, 0.06, 0.38), CF(0, -0.04, 0.05), Color3.fromRGB(190, 198, 210))
+		piece(plane, "Tailplane", V(0.60, 0.05, 0.20), CF(0, 0.06, 0.60), Color3.fromRGB(190, 198, 210))
+		piece(plane, "Tailfin", V(0.06, 0.36, 0.22), CF(0, 0.22, 0.58), Color3.fromRGB(229, 58, 82))
+		for _, side in { -1, 1 } do piece(plane, "Engine", V(0.24, 0.12, 0.12), CF(side * 0.42, -0.12, -0.02) * A(0, math.pi / 2, 0), INK, false, Enum.PartType.Cylinder) end
+		local lens = group("LensRing", CF(0, 0.60, 1.05), "Spin", 0.3)
+		ring(lens, "LensRim", 1.15, 16, Color3.fromRGB(120, 210, 255), true, 0.06)
+		emit("CameraFlash", V(0, 0.2, -1.0), "sparkles", Color3.new(1, 1, 1), 1.5, 0.35, 0, 70)
+	elseif ghostType == "Baggage Handler" then
+		-- An orange beacon turning on the head, sparks off it, and two cones keeping their distance.
+		local beacon = group("Beacon", CF(0, 3.0, 0))
+		piece(beacon, "BeaconBase", V(0.20, 0.52, 0.52), A(0, 0, math.pi / 2), INK, false, Enum.PartType.Cylinder)
+		piece(beacon, "BeaconDome", V(0.42, 0.42, 0.42), CF(0, 0.22, 0), Color3.fromRGB(255, 140, 30), true, Enum.PartType.Ball)
+		lightAt(beacon, Color3.fromRGB(255, 150, 50), 8, 1.2)
+		local sweep = group("BeaconSweep", CF(0, 3.22, 0) * FLAT, "Spin", 2.4)
+		for _, side in { -1, 1 } do piece(sweep, "BeaconBeam", V(0.55, 0.12, 0.06), CF(side * 0.42, 0, 0), Color3.fromRGB(255, 170, 60), true) end
+		emit("BeaconSparks", V(0, 3.2, 0), "sparkles", Color3.fromRGB(255, 150, 40), 3, 0.12, -2, 180)
+		for i = 1, 2 do
+			local cone = group("TrafficCone" .. i, CF(0, -2.4, 0), "Orbit", 0.3, 2.1, i * math.pi)
+			piece(cone, "ConeBase", V(0.62, 0.08, 0.62), CF(0, -0.30, 0), Color3.fromRGB(255, 120, 30))
+			piece(cone, "ConeLow", V(0.42, 0.25, 0.42), CF(0, -0.15, 0), Color3.fromRGB(255, 120, 30))
+			piece(cone, "ConeStripe", V(0.34, 0.14, 0.34), CF(0, 0.04, 0), Color3.fromRGB(240, 240, 240), true)
+			piece(cone, "ConeTop", V(0.24, 0.30, 0.24), CF(0, 0.25, 0), Color3.fromRGB(255, 120, 30))
+		end
+	elseif ghostType == "Security Guard" then
+		-- A green scanning ring sweeps up and down the body; a scanned bag circles, its contents showing.
+		local scan = group("ScanSweep", CF(0, -0.2, 0) * FLAT, "Lift", 0.9, 1.9)
+		ring(scan, "ScanRing", 1.55, 22, Color3.fromRGB(90, 255, 140), true, 0.06)
+		local bag = group("ScannedBag", CF(0, 0.3, 0), "Orbit", 0.35, 2.3)
+		for _, e in { { V(1.0, 0.06, 0.06), CF(0, 0.35, 0) }, { V(1.0, 0.06, 0.06), CF(0, -0.35, 0) }, { V(0.06, 0.76, 0.06), CF(0.5, 0, 0) }, { V(0.06, 0.76, 0.06), CF(-0.5, 0, 0) } } do
+			piece(bag, "BagOutline", e[1] :: Vector3, e[2] :: CFrame, Color3.fromRGB(110, 230, 255), true)
+		end
+		piece(bag, "BagHandle", V(0.36, 0.06, 0.06), CF(0, 0.48, 0), Color3.fromRGB(110, 230, 255), true)
+		piece(bag, "XrayKeys", V(0.20, 0.12, 0.04), CF(-0.22, 0.10, 0), Color3.fromRGB(255, 160, 60), true)
+		piece(bag, "XrayBottle", V(0.12, 0.36, 0.04), CF(0.20, -0.04, 0), Color3.fromRGB(90, 255, 140), true)
+		piece(bag, "XrayRubberDuck", V(0.18, 0.18, 0.04), CF(-0.15, -0.18, 0), Color3.fromRGB(255, 230, 90), true, Enum.PartType.Ball)
+		local wand = model:FindFirstChild("WandRing", true) :: BasePart?
+		if wand then emit("AlarmBeep", wand, "sparkles", Color3.fromRGB(255, 60, 60), 3, 0.16, 0.4, 180) end
+	elseif ghostType == "Sky Chef" then
+		-- Steam off the meal, a warm smell all round, and the cutlery waltzing past.
+		local knob = model:FindFirstChild("ClocheKnob", true) :: BasePart?
+		if knob then emit("MealSteam", knob, "smoke", Color3.fromRGB(245, 245, 245), 5, 0.6, 1.4, 15) end
+		emit("Aroma", V(0, 0.5, 0), "smoke", Color3.fromRGB(255, 205, 110), 2, 1.0, 0.3, 180)
+		local silver = Color3.fromRGB(205, 212, 222)
+		local fork = group("FlyingFork", CF(0, 0.8, 0), "Orbit", 0.40, 1.95, 0)
+		piece(fork, "Handle", V(0.07, 0.62, 0.04), CF(0, -0.22, 0), silver)
+		for _, x in { -0.08, 0, 0.08 } do piece(fork, "Tine", V(0.035, 0.24, 0.035), CF(x, 0.20, 0), silver) end
+		local knife = group("FlyingKnife", CF(0, 0.3, 0), "Orbit", 0.40, 1.95, math.pi * 2 / 3)
+		piece(knife, "Handle", V(0.08, 0.32, 0.05), CF(0, -0.30, 0), INK)
+		piece(knife, "Blade", V(0.14, 0.50, 0.03), CF(0, 0.12, 0), silver)
+		local spoon = group("FlyingSpoon", CF(0, 1.3, 0), "Orbit", 0.40, 1.95, math.pi * 4 / 3)
+		piece(spoon, "Handle", V(0.07, 0.56, 0.04), CF(0, -0.20, 0), silver)
+		piece(spoon, "Bowl", V(0.22, 0.28, 0.08), CF(0, 0.20, 0), silver, false, Enum.PartType.Ball)
+	elseif ghostType == "Air Traffic Controller" then
+		-- A radar scope on the floor: rims, a turning sweep, and blips crawling over it.
+		local scope = group("RadarScope", CF(0, -2.75, 0) * FLAT)
+		ring(scope, "RadarRim", 2.40, 28, Color3.fromRGB(80, 255, 140), true, 0.07)
+		ring(scope, "RadarRange", 1.50, 20, Color3.fromRGB(40, 150, 90), true, 0.04)
+		piece(scope, "RadarHub", V(0.20, 0.20, 0.20), CF(), Color3.fromRGB(120, 255, 170), true, Enum.PartType.Ball)
+		local sweep = group("RadarSweep", CF(0, -2.73, 0) * FLAT, "Spin", 1.2)
+		piece(sweep, "SweepArm", V(2.40, 0.09, 0.03), CF(1.20, 0, 0), Color3.fromRGB(150, 255, 190), true)
+		piece(sweep, "SweepAfterglow", V(2.30, 0.06, 0.02), CF(1.15, 0, 0) * A(0, 0, -0.18) * CF(0, -0.10, 0), Color3.fromRGB(40, 150, 90), true)
+		for i = 1, 4 do
+			local blip = group("RadarBlip" .. i, CF(0, -2.70, 0), "Orbit", 0.12 + i * 0.03, 0.7 + i * 0.38, i * 1.7)
+			piece(blip, "Blip", V(0.16, 0.16, 0.16), CF(), Color3.fromRGB(200, 255, 210), true, Enum.PartType.Ball)
+		end
+		emit("RadarPing", V(0, -2.6, 0), "sparkles", Color3.fromRGB(80, 255, 140), 4, 0.15, 0.3, 180)
+	elseif ghostType == "Lost Property" then
+		-- Everything nobody came back for, circling slowly in the dust.
+		local orbit = { 0.28, 0.34, 0.24, 0.30, 0.26, 0.32 }
+		local function item(name: string, height: number, radius: number, i: number): BasePart
+			return group(name, CF(0, height, 0), "Orbit", (if i % 2 == 0 then -1 else 1) * orbit[i], radius, i * math.pi / 3)
+		end
+		local brown = Color3.fromRGB(150, 104, 64)
+		local teddy = item("LostTeddy", 0.9, 2.2, 1)
+		piece(teddy, "TeddyBody", V(0.50, 0.56, 0.44), CF(), brown, false, Enum.PartType.Ball)
+		piece(teddy, "TeddyHead", V(0.42, 0.42, 0.42), CF(0, 0.44, 0), brown, false, Enum.PartType.Ball)
+		piece(teddy, "TeddySnout", V(0.16, 0.14, 0.14), CF(0, 0.40, -0.20), Color3.fromRGB(230, 205, 170), false, Enum.PartType.Ball)
+		for _, side in { -1, 1 } do piece(teddy, "TeddyEar", V(0.16, 0.16, 0.16), CF(side * 0.17, 0.64, 0), brown, false, Enum.PartType.Ball) end
+		local phone = item("LostPhone", 1.8, 2.4, 2)
+		piece(phone, "Phone", V(0.30, 0.56, 0.06), CF(), INK)
+		piece(phone, "PhoneScreen", V(0.24, 0.44, 0.02), CF(0, 0, -0.04), Color3.fromRGB(120, 200, 255), true)
+		local hat = item("LostBeanie", 0.2, 2.0, 3)
+		piece(hat, "Beanie", V(0.56, 0.36, 0.56), CF(), Color3.fromRGB(200, 60, 60))
+		piece(hat, "BeaniePom", V(0.22, 0.22, 0.22), CF(0, 0.26, 0), WHITE, false, Enum.PartType.Ball)
+		local key = item("LostKey", 1.3, 1.9, 4)
+		piece(key, "KeyRing", V(0.06, 0.30, 0.30), CF(0, 0.22, 0) * A(0, math.pi / 2, 0), GOLD, false, Enum.PartType.Cylinder)
+		piece(key, "KeyShaft", V(0.07, 0.40, 0.05), CF(0, -0.10, 0), GOLD)
+		piece(key, "KeyBit", V(0.14, 0.08, 0.05), CF(0.07, -0.24, 0), GOLD)
+		local glove = item("LostGlove", 0.5, 2.5, 5)
+		piece(glove, "GlovePalm", V(0.36, 0.38, 0.14), CF(), Color3.fromRGB(80, 110, 180))
+		for f = 1, 3 do piece(glove, "GloveFinger", V(0.09, 0.22, 0.10), CF(-0.13 + f * 0.09, 0.28, 0), Color3.fromRGB(80, 110, 180)) end
+		local shades = item("LostSunglasses", 2.2, 2.1, 6)
+		for _, side in { -1, 1 } do piece(shades, "Lens", V(0.26, 0.18, 0.04), CF(side * 0.17, 0, 0), INK) end
+		piece(shades, "Bridge", V(0.10, 0.04, 0.04), CF(0, 0.04, 0), GOLD)
+		-- Built at the size of the real things, then made larger, so they read from a distance.
+		for _, g in { teddy, phone, hat, key, glove, shades } do (g.Parent :: Model):ScaleTo(1.45) end
+		emit("OldDust", V(0, 0.2, 0), "smoke", Color3.fromRGB(190, 160, 110), 3, 1.0, 0.15, 180)
+		emit("FallingTags", V(0, 2.8, 0), "sparkles", Color3.fromRGB(250, 235, 196), 2, 0.22, -0.8, 120)
+	elseif ghostType == "Jet Lag" then
+		-- Clocks from every time zone, two afterimages a moment behind, a little moon, and stars.
+		for i = 1, 4 do
+			local clock = group("TimeZoneClock" .. i, CF(0, 0.2 + (i % 2) * 1.1, 0), "Orbit", (if i % 2 == 0 then -1 else 1) * 0.35, 2.05, i * math.pi / 2)
+			piece(clock, "ClockBack", V(0.06, 0.70, 0.70), CF(0, 0, 0.04) * A(0, math.pi / 2, 0), INK, false, Enum.PartType.Cylinder)
+			piece(clock, "ClockFace", V(0.06, 0.62, 0.62), A(0, math.pi / 2, 0), WHITE, false, Enum.PartType.Cylinder)
+			local hour, minute = i * 1.4, i * 2.3
+			piece(clock, "HourHand", V(0.05, 0.18, 0.03), CF(0, 0, -0.06) * A(0, 0, -hour) * CF(0, 0.09, 0), INK)
+			piece(clock, "MinuteHand", V(0.04, 0.26, 0.03), CF(0, 0, -0.07) * A(0, 0, -minute) * CF(0, 0.13, 0), Color3.fromRGB(229, 58, 82))
+		end
+		-- Two afterimages, a step behind on either side: whole, faint silhouettes, a moment late.
+		for _, side in { -1, 1 } do
+			local echo = group("Afterimage" .. side, CF(side * 1.75, 0.10, 1.35) * A(0, side * -0.25, 0), "Bob", 1.1, 0, side * 1.3)
+			local violet = Color3.fromRGB(160, 140, 255)
+			local shapes = {
+				{ "EchoHead", V(1.05, 1.10, 1.05), CF(0, 1.95, 0), Enum.PartType.Ball }, { "EchoTorso", V(1.80, 1.25, 0.80), CF(0, 0.60, 0) },
+				{ "EchoHips", V(1.55, 0.60, 0.75), CF(0, -0.42, 0) }, { "EchoArmL", V(0.55, 1.75, 0.65), CF(-1.25, 0.30, 0) },
+				{ "EchoArmR", V(0.55, 1.75, 0.65), CF(1.25, 0.30, 0) }, { "EchoLegL", V(0.62, 1.50, 0.65), CF(-0.45, -1.55, 0) },
+				{ "EchoLegR", V(0.62, 1.50, 0.65), CF(0.45, -1.55, 0) },
+			}
+			for _, shape in shapes do
+				local p = piece(echo, shape[1] :: string, shape[2] :: Vector3, shape[3] :: CFrame, violet, true, shape[4] :: Enum.PartType?)
+				p.Transparency = 0.8
+			end
+		end
+		local moon = group("SleepyMoon", CF(0, 2.9, 0), "Orbit", 0.18, 2.6, 1)
+		piece(moon, "Moon", V(0.58, 0.58, 0.58), CF(), Color3.fromRGB(255, 240, 170), true, Enum.PartType.Ball)
+		piece(moon, "MoonShadow", V(0.52, 0.52, 0.52), CF(0.20, 0.06, -0.10), Color3.fromRGB(30, 26, 60), false, Enum.PartType.Ball)
+		emit("NightStars", V(0, 1.0, 0), "sparkles", Color3.fromRGB(230, 225, 255), 4, 0.12, 0, 180)
+		emit("Snooze", V(0, 2.7, 0), "smoke", Color3.fromRGB(170, 150, 255), 1.5, 0.45, 0.8, 25)
+	elseif ghostType == "Flight 404" then
+		-- Not quite here: shards of it jitter, scan lines circle, a lost signal turns, 404 floats overhead.
+		local cyan = Color3.fromRGB(110, 230, 255)
+		local shards = { CF(1.6, 1.2, -0.3), CF(-1.7, 0.4, 0.2), CF(1.2, -1.2, 0.5), CF(-1.1, 2.3, -0.4), CF(0.4, -0.4, -1.4) }
+		for i, at in shards do
+			local shard = group("GlitchShard" .. i, at, "Jitter", 6 + i, 0.18, i)
+			piece(shard, "Shard", V(0.55 - i * 0.05, 0.20 + (i % 2) * 0.15, 0.04), CF(), if i % 2 == 0 then cyan else WHITE, true)
+		end
+		for i, h in { -1.2, 0.4, 1.9 } do
+			local band = group("ScanLine" .. i, CF(0, h, 0), "Orbit", 0.8 * (if i % 2 == 0 then -1 else 1), 1.75, i * 2)
+			piece(band, "Line", V(0.95, 0.05, 0.22), CF(), cyan, true)
+		end
+		local signal = group("LostSignal", CF(0, 0.7, 1.35), "Spin", 0.5)
+		for i = 1, 18 do
+			if i % 3 ~= 0 then
+				local t = i * math.pi * 2 / 18
+				piece(signal, "SignalArc" .. i, V(0.50, 0.07, 0.07), CF(math.cos(t) * 1.65, math.sin(t) * 1.65, 0) * A(0, 0, t + math.pi / 2), cyan, true)
+			end
+		end
+		local board = group("Error404", CF(0, 3.15, 0.8), "Jitter", 3, 0.05, 0)
+		sign(board, "404", cyan, V(1.40, 0.55, 0.15))
+		lightAt(signal, cyan, 9, 0.9)
+		emit("Static", V(0, 0.6, 0), "sparkles", cyan, 6, 0.14, 0.2, 180)
+		emit("Interference", V(0, 0.2, 0), "smoke", Color3.fromRGB(120, 150, 190), 2, 1.2, 0.3, 180)
+	elseif ghostType == "The Carousel" then
+		-- A baggage belt round the waist, turning for ever with suitcases riding it; a still rim and a
+		-- warm strip of light; the belt's sign overhead; destination stickers flying off.
+		local rubber, steel, warm = Color3.fromRGB(45, 46, 56), Color3.fromRGB(176, 184, 196), Color3.fromRGB(255, 170, 60)
+		local belt = group("CarouselBelt", CF(0, -0.9, 0) * FLAT, "Spin", 0.35)
+		for i = 1, 26 do
+			local t = i * math.pi * 2 / 26
+			piece(belt, "BeltSlat" .. i, V(math.pi * 2 * 2.3 / 26 * 0.92, 0.70, 0.12), CF(math.cos(t) * 2.3, math.sin(t) * 2.3, 0) * A(0, 0, t + math.pi / 2), rubber)
+		end
+		local cases = { Color3.fromRGB(229, 58, 82), Color3.fromRGB(80, 190, 255), GOLD, Color3.fromRGB(120, 220, 130), Color3.fromRGB(200, 120, 255), Color3.fromRGB(255, 150, 60), Color3.fromRGB(120, 90, 70) }
+		for i, color in cases do
+			local t = i * math.pi * 2 / #cases
+			local at = CF(math.cos(t) * 2.3, math.sin(t) * 2.3, -0.36) * A(0, 0, t + math.pi / 2)
+			piece(belt, "BeltCase" .. i, V(0.70, 0.40, 0.58), at, color)
+			piece(belt, "BeltCaseHandle", V(0.30, 0.08, 0.10), at * CF(0, 0, -0.34), INK)
+			piece(belt, "BeltCaseSticker", V(0.22, 0.03, 0.22), at * CF(0.15, -0.21, 0), WHITE)
+		end
+		local rim = group("CarouselRim", CF(0, -0.9, 0) * FLAT)
+		ring(rim, "RimSteel", 2.80, 32, steel, false, 0.22)
+		ring(rim, "RimLight", 1.82, 26, warm, true, 0.08)
+		lightAt(rim, warm, 9, 0.9)
+		local sign_ = group("BeltSign", CF(0, 4.15, 0.5), "Bob", 0.7)
+		sign(sign_, "BELT 00", warm, V(2.10, 0.55, 0.15))
+		for i = 1, 5 do
+			local sticker = group("FlyingSticker" .. i, CF(0, -0.4 + i * 0.55, 0), "Orbit", 0.6 + i * 0.05, 3.1, i * 1.25)
+			piece(sticker, "Sticker", V(0.34, 0.34, 0.03), A(0, 0, i * 0.4), cases[i], true)
+		end
+		emit("BeltDust", V(0, -0.9, 0), "sparkles", warm, 3, 0.16, 0.5, 180)
 	end
 	-- The legs dissolve; skin and clothes above remain readable rather than see-through stacked planes.
 	for _, side in { "Left", "Right" } do

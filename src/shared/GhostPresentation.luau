@@ -82,7 +82,15 @@ function P.Step(state: any, time: number, distance: number?)
 			if item.Kind == "Orbit" then
 				m.C0 = base * CFrame.new(math.cos(t) * item.Radius, math.sin(t * 1.7) * 0.12 * state.Scale, math.sin(t) * item.Radius) * CFrame.Angles(0, -t, 0)
 			elseif item.Kind == "Spin" then m.C0 = base * CFrame.Angles(0, 0, t)
-			elseif item.Kind == "Bob" then m.C0 = base * CFrame.new(0, math.sin(t) * 0.10 * state.Scale, 0) * CFrame.Angles(0, math.sin(t * 0.7) * 0.06, 0) end
+			elseif item.Kind == "Bob" then m.C0 = base * CFrame.new(0, math.sin(t) * 0.10 * state.Scale, 0) * CFrame.Angles(0, math.sin(t * 0.7) * 0.06, 0)
+			-- Up and down the body, whatever way the piece itself faces.
+			elseif item.Kind == "Lift" then m.C0 = CFrame.new(0, math.sin(t) * item.Radius, 0) * base
+			-- Snaps from one spot to the next, Speed times a second: a picture that will not hold.
+			elseif item.Kind == "Jitter" then
+				local step = math.floor(time * item.Speed)
+				local function n(k: number): number return math.noise(step * 0.731, item.Phase * 3.1, k) * 2 end
+				m.C0 = base * CFrame.new(n(1) * item.Radius, n(2) * item.Radius, n(3) * item.Radius) * CFrame.Angles(0, 0, n(4) * 0.4)
+			end
 			if state.Static then
 				m.Part1.CFrame = m.Part0.CFrame * m.C0 * m.C1:Inverse()
 				for _, w in item.Welds do if w.Part.Parent then w.Part.CFrame = m.Part1.CFrame * w.Offset end end
@@ -109,7 +117,19 @@ function P.BakePose(model: Model, ghostType: string)
 	elseif ghostType == "Influencer" then pose = { RightShoulder = a(1.80, 0, 0.15), RightElbow = a(0.35, 0, 0), LeftShoulder = a(0.45, 0, -0.25) }
 	elseif ghostType == "Lost Kid" then pose = { RightShoulder = a(0.42, 0, 0.22) }
 	elseif ghostType == "Final Call" then pose = { RightShoulder = a(0.85, 0, 0.16), RightElbow = a(0.40, 0, 0) }
-	elseif ghostType == "The Surfer" then pose = { LeftShoulder = a(0.10, 0, -0.50), RightShoulder = a(0.10, 0, 0.50) } end
+	elseif ghostType == "The Surfer" then pose = { LeftShoulder = a(0.10, 0, -0.50), RightShoulder = a(0.10, 0, 0.50) }
+	elseif ghostType == "The Shopper" then pose = { LeftShoulder = a(0, 0, -0.18), RightShoulder = a(0, 0, 0.18) }
+	elseif ghostType == "Plane Spotter" then
+		pose = { LeftShoulder = a(0.95, 0, -0.15), LeftElbow = a(0.50, 0, 0), RightShoulder = a(0.80, 0, 0.20), RightElbow = a(0.60, 0, 0), Neck = a(-0.30, 0, 0) }
+	elseif ghostType == "Baggage Handler" then pose = { RightShoulder = a(2.70, 0, 0.35), RightElbow = a(1.20, 0, 0) }
+	elseif ghostType == "Security Guard" then
+		pose = { RightShoulder = a(0.90, 0, 0.15), RightElbow = a(0.20, 0, 0), LeftShoulder = a(0.70, 0, -0.10), LeftElbow = a(0.70, 0, 0) }
+	elseif ghostType == "Sky Chef" then pose = { LeftShoulder = a(0, 0, -1.45), LeftElbow = a(0, 0, 1.45), RightShoulder = a(0.30, 0, 0.20) }
+	elseif ghostType == "Air Traffic Controller" then pose = { LeftShoulder = a(0, 0, -2.30), RightShoulder = a(0, 0, 2.30) }
+	elseif ghostType == "Lost Property" then pose = { RightShoulder = a(0.25, 0, 0.10), LeftShoulder = a(0.15, 0, -0.10), Neck = a(0.15, 0.30, 0) }
+	elseif ghostType == "Jet Lag" then pose = { Neck = a(0.35, 0, 0.15), Waist = a(0.12, 0, 0), RightShoulder = a(1.00, 0, 0.10), RightElbow = a(0.90, 0, 0) }
+	elseif ghostType == "Flight 404" then pose = { RightShoulder = a(2.20, 0, 0.45), RightElbow = a(1.70, 0, 0) }
+	elseif ghostType == "The Carousel" then pose = { LeftShoulder = a(0.30, 0, -0.60), RightShoulder = a(0.30, 0, 0.60) } end
 	local motors, welds = {}, {}
 	for _, item in model:GetDescendants() do
 		if item:IsA("Motor6D") then table.insert(motors, item)

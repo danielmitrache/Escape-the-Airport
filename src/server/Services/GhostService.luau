@@ -194,7 +194,7 @@ function GhostService.Spawn(data: GhostData, stand: CFrame, parent: Instance, ow
 	model:SetAttribute("GroundY", stand.Position.Y)
 	model:SetAttribute("GroundPropCount", groundProps)
 	model:SetAttribute("HoverClearance", math.max(0, stand.Position.Y - lowest) + 0.22 * scale)
-	model:SetAttribute("FootprintRadius", math.max(radius + 0.25 * scale, ((model:GetAttribute("AuraRadius") :: number?) or 0) * scale * 1.08 + 0.25 * scale, if data.type == "The Surfer" then 3.1 * scale else 0))
+	model:SetAttribute("FootprintRadius", math.max(radius + 0.25 * scale, ((model:GetAttribute("AuraRadius") :: number?) or 0) * scale * 1.08 + 0.25 * scale, if data.type == "The Surfer" then 3.1 * scale elseif data.type == "The Carousel" then 3.0 * scale else 0))
 	CollectionService:AddTag(model, "Ghost")
 	model.Parent = parent
 	return model

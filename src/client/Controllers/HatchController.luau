@@ -112,6 +112,74 @@ local IDLES: { [string]: (t: number, motors: Motors) -> () } = {
 		set(m, "RightShoulder", angles(0.7, 0, 0))
 		set(m, "Neck", angles(-0.2 + math.sin(t * 0.5) * 0.05, 0, 0))
 	end,
+	["The Shopper"] = function(t, m)
+		-- Window shopping: the bags swing, the head turns from shop to shop.
+		local swing = math.sin(t * 1.3)
+		set(m, "LeftShoulder", angles(swing * 0.15, 0, -0.18))
+		set(m, "RightShoulder", angles(-swing * 0.15, 0, 0.18))
+		set(m, "Neck", angles(0, math.sin(t * 0.5) * 0.5, 0))
+	end,
+	["Plane Spotter"] = function(t, m)
+		set(m, "Neck", angles(-0.35 + math.sin(t * 0.4) * 0.05, math.sin(t * 0.3) * 0.6, 0))
+		set(m, "LeftShoulder", angles(0.95, 0, -0.15))
+		set(m, "LeftElbow", angles(0.50, 0, 0))
+		set(m, "RightShoulder", angles(0.80, 0, 0.20))
+		set(m, "RightElbow", angles(0.60 + math.sin(t * 6) * 0.08, 0, 0))
+	end,
+	["Baggage Handler"] = function(t, m)
+		set(m, "RightShoulder", angles(2.70, 0, 0.35))
+		set(m, "RightElbow", angles(1.20, 0, 0))
+		set(m, "LeftShoulder", angles(math.sin(t * 1.6) * 0.3, 0, -0.05))
+		set(m, "Waist", angles(0, math.sin(t * 0.8) * 0.15, 0))
+	end,
+	["Security Guard"] = function(t, m)
+		-- The wand sweeps side to side; the eyes follow it.
+		local sweep = math.sin(t * 1.5)
+		set(m, "RightShoulder", angles(0.90, 0, 0.15 + sweep * 0.35))
+		set(m, "RightElbow", angles(0.20, 0, 0))
+		set(m, "LeftShoulder", angles(0.70, 0, -0.10))
+		set(m, "LeftElbow", angles(0.70, 0, 0))
+		set(m, "Neck", angles(0.15, sweep * 0.3, 0))
+	end,
+	["Sky Chef"] = function(t, m)
+		set(m, "LeftShoulder", angles(0, 0, -1.45 + math.sin(t * 1.1) * 0.05))
+		set(m, "LeftElbow", angles(0, 0, 1.45))
+		set(m, "RightShoulder", angles(0.30 + math.sin(t * 2) * 0.15, 0, 0.20))
+		set(m, "Waist", angles(0.05 + math.sin(t * 0.9) * 0.04, 0, 0))
+	end,
+	["Air Traffic Controller"] = function(t, m)
+		-- Waving a plane in: the wands go up and down in turn.
+		local wave = math.sin(t * 1.6)
+		set(m, "LeftShoulder", angles(0, 0, -2.30 + wave * 0.45))
+		set(m, "RightShoulder", angles(0, 0, 2.30 + wave * 0.45))
+		set(m, "Neck", angles(-0.15, 0, 0))
+	end,
+	["Lost Property"] = function(t, m)
+		set(m, "Neck", angles(0.15, math.sin(t * 0.4) * 0.6, 0))
+		set(m, "RightShoulder", angles(0.25, 0, 0.10))
+		set(m, "LeftShoulder", angles(0.15, 0, -0.10))
+	end,
+	["Jet Lag"] = function(t, m)
+		-- Nodding off, slowly, then snapping awake.
+		local nod = (t * 0.45) % 1
+		set(m, "Neck", angles(0.10 + nod ^ 2 * 0.55, 0, 0.15))
+		set(m, "Waist", angles(0.12, 0, 0))
+		set(m, "RightShoulder", angles(1.00, 0, 0.10))
+		set(m, "RightElbow", angles(0.90, 0, 0))
+	end,
+	["Flight 404"] = function(t, m)
+		-- Listening for the tower; now and then the picture twitches.
+		local twitch = math.noise(math.floor(t * 3) * 0.37, 1.2) > 0.25
+		set(m, "RightShoulder", angles(2.20, 0, 0.45))
+		set(m, "RightElbow", angles(1.70, 0, 0))
+		set(m, "Neck", if twitch then angles(0.30, 0.40, 0.20) else angles(0, math.sin(t * 0.5) * 0.15, 0))
+		set(m, "LeftShoulder", if twitch then angles(0.6, 0, -0.5) else angles(0.05, 0, -0.08))
+	end,
+	["The Carousel"] = function(t, m)
+		set(m, "LeftShoulder", angles(0.30, 0, -0.60))
+		set(m, "RightShoulder", angles(0.30, 0, 0.60))
+		set(m, "Waist", angles(0, math.sin(t * 0.35) * 0.2, 0))
+	end,
 }
 
 local player: Player

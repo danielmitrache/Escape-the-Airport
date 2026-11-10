@@ -369,24 +369,38 @@ local Config = {
 				{ Name = "The Napper", Color = Color3.fromRGB(140, 120, 230), Note = "Fell asleep at the gate. Never heard the boarding call." },
 				{ Name = "Backpacker", Color = Color3.fromRGB(200, 160, 70), Note = "Forty countries on the bag. This airport is the last one." },
 				{ Name = "Lost Kid", Color = Color3.fromRGB(90, 170, 240), Scale = 0.72, Note = "Was told to wait right here. Still is." },
+				{ Name = "The Shopper", Color = Color3.fromRGB(240, 150, 190), Note = "Bought everything in Duty Free. Still can't afford the flight home." },
 			},
 			Uncommon = {
 				{ Name = "Businessman", Color = Color3.fromRGB(120, 130, 150), Note = "Missed the meeting. Missed every meeting since." },
 				{ Name = "The Surfer", Color = Color3.fromRGB(255, 160, 90), Note = "Waiting for a flight to a wave that is long gone." },
+				{ Name = "Plane Spotter", Color = Color3.fromRGB(120, 170, 120), Note = "Logged every plane that ever landed here. Waiting for one more." },
+				{ Name = "Baggage Handler", Color = Color3.fromRGB(240, 150, 70), Note = "Loaded ten thousand bags. Never found his own." },
 			},
 			Rare = {
 				{ Name = "Influencer", Color = Color3.fromRGB(255, 130, 200), Note = "Posting from the lounge. Nobody has seen the posts." },
 				{ Name = "Flight Attendant", Color = Color3.fromRGB(110, 140, 220), Note = "Still checking that the seatbelts are fastened." },
+				{ Name = "Security Guard", Color = Color3.fromRGB(100, 120, 170), Note = "Please remove your belt, your shoes, your soul." },
+				{ Name = "Sky Chef", Color = Color3.fromRGB(250, 235, 210), Note = "Cooked the in-flight meal for a flight that never left." },
 			},
 			Epic = {
 				{ Name = "Pilot", Color = Color3.fromRGB(200, 215, 240), Note = "Cleared for take-off. The tower never answered." },
 				{ Name = "The DJ", Color = Color3.fromRGB(170, 110, 255), Note = "Plays the same boarding chime on loop. Forever." },
+				{ Name = "Air Traffic Controller", Color = Color3.fromRGB(130, 210, 160), Note = "Still guiding planes no one else can see." },
 			},
 			Legendary = {
 				{ Name = "The Cleaner", Color = Color3.fromRGB(110, 200, 190), Scale = 1.15, Note = "Kept the terminal spotless. Kept it, and kept it." },
+				{ Name = "Lost Property", Color = Color3.fromRGB(205, 180, 140), Note = "Everything nobody came back for. It came back for them." },
+				{ Name = "Jet Lag", Color = Color3.fromRGB(160, 150, 235), Note = "Lives in every time zone at once. Sleeps in none." },
 			},
-			Mythic = { { Name = "Final Call", Color = Color3.fromRGB(255, 200, 90), Note = "The last announcement, given a body." } },
-			Secret = { { Name = "Still Waiting", Color = Color3.fromRGB(120, 220, 130), Note = "Ordered a pizza to Gate 0. It is on its way." } },
+			Mythic = {
+				{ Name = "Final Call", Color = Color3.fromRGB(255, 200, 90), Note = "The last announcement, given a body." },
+				{ Name = "Flight 404", Color = Color3.fromRGB(160, 210, 240), Note = "Departed 1962. Not found." },
+			},
+			Secret = {
+				{ Name = "Still Waiting", Color = Color3.fromRGB(120, 220, 130), Note = "Ordered a pizza to Gate 0. It is on its way." },
+				{ Name = "The Carousel", Color = Color3.fromRGB(230, 190, 130), Note = "Has been turning since opening day. It will not stop for you." },
+			},
 		},
 		-- Each era tints the body towards its colour by this much. Years: when a ghost of that era
 		-- started waiting, rolled per ghost and shown in the Registry.
