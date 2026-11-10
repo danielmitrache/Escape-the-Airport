@@ -94,5 +94,11 @@ function GhostsController.Start()
 	task.spawn(function()
 		while true do task.wait(0.5) if gui.Enabled then refresh() end end
 	end)
+	-- A ghost that came out with no room in the cell: storage opens on it.
+	require(script.Parent.FeedbackController).OnGhostStored(function(id)
+		GhostsController.SetOpen(true)
+		task.wait(0.2)
+		view.Highlight(id)
+	end)
 end
 return GhostsController

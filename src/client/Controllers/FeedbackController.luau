@@ -16,6 +16,7 @@ local RunUtil = require(Shared:WaitForChild("RunUtil") :: ModuleScript) :: any
 local Economy = require(Shared:WaitForChild("Economy") :: ModuleScript) :: any
 local Config = AllConfig.Feedback
 local Art = require(Shared.UIAssets)
+local ReleaseCinematic = require(script.Parent:WaitForChild("ReleaseCinematic") :: ModuleScript) :: any
 
 local CONFETTI_COUNT = 45
 local CELEBRATION_SECONDS = 3.6
@@ -35,6 +36,7 @@ local gui: ScreenGui? = nil
 local bannerVersion = 0
 local bannerQueue: { { title: string, subtitle: string?, color: Color3, size: number? } } = {}
 local bannerBusy = false
+local storedCallbacks: { (id: any) -> () } = {}
 local shakeAmount = 0
 
 -- Helpers -----------------------------------------------------------------------------------------
@@ -336,6 +338,12 @@ function FeedbackController.Banner(title: string, subtitle: string?, color: Colo
 	end)
 end
 
+-- A ghost of this player's went to storage after its cut scene, with its id (GhostsController
+-- opens the storage on it).
+function FeedbackController.OnGhostStored(callback: (id: any) -> ())
+	table.insert(storedCallbacks, callback)
+end
+
 -- Danger: a red title now, ahead of whatever banners were waiting.
 function FeedbackController.Alert(title: string, subtitle: string?)
 	table.clear(bannerQueue)
@@ -558,18 +566,38 @@ handlers.Ghost = function(payload)
 	local color = FeedbackController.GetRarityColor(rarity)
 	local pad = payload.pad
 	local mine = isMe(payload.owner)
-	if typeof(pad) == "Instance" and pad:IsA("BasePart") then
+	-- The owner gets the cut scene (ReleaseCinematic); everyone else sees it come out from afar.
+	if typeof(pad) == "Instance" and pad:IsA("BasePart") and not mine then
 		local ghost = pad:WaitForChild("Ghost", 3)
 		if ghost then
 			fadeIn(ghost, 1.2 + FeedbackController.GetRarityRank(rarity) * 0.2)
 		end
 		lightColumn(pad.Position, color, 10 + FeedbackController.GetRarityRank(rarity) * 3)
 		FeedbackController.Burst(pad.Position + Vector3.new(0, 3, 0), color, tier.Burst, tier.Flash)
-		if not mine then
-			FeedbackController.PlaySound(tier.Sound, tier.Volume * 0.6, tier.Pitch, pad)
-		end
+		FeedbackController.PlaySound(tier.Sound, tier.Volume * 0.6, tier.Pitch, pad)
 	end
 	if not mine then
+		return
+	end
+	local machine = payload.machine
+	local stored = typeof(pad) ~= "Instance" and typeof(machine) == "Instance" and machine:IsA("BasePart")
+	if (typeof(pad) == "Instance" and pad:IsA("BasePart")) or stored then
+		local at = (if stored then machine else pad) :: BasePart
+		-- A preview (/cutscene in Studio) is only the scene: nothing came out in the hangar.
+		if not payload.preview then
+			lightColumn(at.Position, color, 10 + FeedbackController.GetRarityRank(rarity) * 3)
+		end
+		ReleaseCinematic.Play(FeedbackController, data, at, payload.isNew == true, stored)
+		if payload.isNew and not payload.preview then
+			FeedbackController.PlaySound(Config.NewGhostSoundId, 0.6)
+			FeedbackController.Toast(`NEW GHOST: {string.upper(data.type)} · added to the Registry`, color)
+		end
+		-- No room in the cell: the ghost waits in storage, which opens on it.
+		if stored then
+			for _, callback in storedCallbacks do
+				task.spawn(callback, data.id)
+			end
+		end
 		return
 	end
 	FeedbackController.Celebrate(rarity, nil)
@@ -579,16 +607,8 @@ handlers.Ghost = function(payload)
 		table.insert(details, string.upper(data.mutation))
 	end
 	table.insert(details, Economy.FormatRate(data.rate or 0))
-	if typeof(pad) ~= "Instance" then
-		FeedbackController.Toast(`{name} WAS LET GO — saved in the Registry`, color)
-		return
-	end
-	if payload.isNew then
-		FeedbackController.PlaySound(Config.NewGhostSoundId, 0.6)
-		FeedbackController.Banner(`NEW GHOST: {name}`, table.concat(details, " · ") .. " · added to the Registry", color, math.max(tier.Banner, 1.1))
-	else
-		FeedbackController.Banner(`{name} ×{payload.count or 1}`, table.concat(details, " · "), color, math.max(tier.Banner, 0.85))
-	end
+	-- Let go straight away (no room in the cell): no cut scene, just the news.
+	FeedbackController.Toast(`{name} ({table.concat(details, " · ")}) WAS LET GO — saved in the Registry`, color)
 end
 
 handlers.Purchase = function(payload)
@@ -846,6 +866,11 @@ handlers.HatchReady = function(payload)
 		FeedbackController.Toast(`{string.upper(rarity)} SUITCASE HATCHED · release it!`, color)
 	end
 end
+-- A plain line from the server (Studio test commands).
+handlers.Toast = function(payload)
+	FeedbackController.Toast(tostring(payload.text or ""), WHITE)
+end
+
 handlers.Record = function(payload)
 	FeedbackController.PlaySound(Config.RecordSoundId, 0.8)
 	FeedbackController.Banner("NEW RECORD!", `GATE {payload.gate} · your best was GATE {payload.previous}`, GOLD, 1.3)

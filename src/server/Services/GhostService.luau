@@ -58,14 +58,36 @@ function GhostService.FillSpecimen(data: GhostData): GhostData
 	return data
 end
 
-function GhostService.Roll(rarity: string, gate: number): GhostData
+-- How much likelier something rare has become after `drought` releases without it (Config.Pity).
+local function pityBoost(drought: number?, growth: number): number
+	return math.min(Config.Pity.MaxMultiplier, 1 + growth * (drought or 0))
+end
+
+-- pity: the player's droughts (profile Pity), or nil for a roll that ignores them.
+function GhostService.Roll(rarity: string, gate: number, pity: any?): GhostData
 	local types = Config.Types[rarity] or Config.Types.Common
 	local depthBonus = 1 + gate / Config.DepthFactor
-	local mutation = pickWeighted(Config.Mutations, function(entry): number return if entry.Name == "None" then entry.Weight else entry.Weight * depthBonus end)
-	local destinations = if rng:NextNumber() < Config.RareDestinationChance * depthBonus then Config.RareDestinations else Config.Destinations
+	local mutations = pity and pity.Mutations or {}
+	local mutation = pickWeighted(Config.Mutations, function(entry): number
+		return if entry.Name == "None" then entry.Weight else entry.Weight * depthBonus * pityBoost(mutations[entry.Name], Config.Pity.MutationGrowth)
+	end)
+	local rareChance = Config.RareDestinationChance * depthBonus * pityBoost(pity and pity.RareDestination, Config.Pity.DestinationGrowth)
+	local destinations = if rng:NextNumber() < rareChance then Config.RareDestinations else Config.Destinations
 	return GhostService.FillSpecimen({ type = types[rng:NextInteger(1, #types)].Name, rarity = rarity,
 		era = Config.Eras[rng:NextInteger(1, #Config.Eras)].Name, mutation = mutation.Name,
 		destination = destinations[rng:NextInteger(1, #destinations)], gate = gate })
+end
+
+-- After a release: the drought of whatever it had ends, every other one grows by one.
+function GhostService.RecordPity(pity: any, data: GhostData)
+	local rare = table.find(Config.RareDestinations, data.destination) ~= nil
+	pity.RareDestination = if rare then 0 else (pity.RareDestination or 0) + 1
+	pity.Mutations = pity.Mutations or {}
+	for _, mutation in Config.Mutations do
+		if mutation.Name ~= "None" then
+			pity.Mutations[mutation.Name] = if data.mutation == mutation.Name then 0 else (pity.Mutations[mutation.Name] or 0) + 1
+		end
+	end
 end
 
 function GhostService.GetRate(data: GhostData): number return Economy.GhostRate(data) end
@@ -81,7 +103,8 @@ end
 local function tag(model: Model, data: GhostData, glow: Color3)
 	local gui = Instance.new("BillboardGui")
 	gui.Name, gui.Size, gui.StudsOffset = "GhostTag", UDim2.fromScale(4.2, 1.25), Vector3.new(0, 1.1 * model:GetScale(), 0)
-	gui.MaxDistance, gui.LightInfluence, gui.Parent = 18, 0, model:FindFirstChild("Head")
+	-- Drawn over everything, or the ghost's own hat and aura cover it.
+	gui.MaxDistance, gui.LightInfluence, gui.AlwaysOnTop, gui.Parent = 18, 0, true, model:FindFirstChild("Head")
 	for index, line in { string.upper(data.type), string.upper(data.rarity), Economy.FormatRate(GhostService.GetRate(data)) } do
 		local label = Instance.new("TextLabel")
 		label.Name, label.Text, label.Font = ({"Name", "Rarity", "Rate"})[index], line, Enum.Font.FredokaOne

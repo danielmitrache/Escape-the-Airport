@@ -44,6 +44,8 @@ local function attach(player: Player, character: Model)
 	tag.StudsOffset = Vector3.new(0, 2.9, 0)
 	tag.MaxDistance = 60
 	tag.LightInfluence = 0
+	-- Drawn over everything: ghosts' hats and auras stood in front of it.
+	tag.AlwaysOnTop = true
 	local layout = Instance.new("UIListLayout")
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = tag

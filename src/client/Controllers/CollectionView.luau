@@ -96,6 +96,30 @@ function Collection.New(gui: ScreenGui, activate: (any) -> (), picture: (Viewpor
 		end
 		for key, row in rows do if not keep[key] then row.Card:Destroy() rows[key] = nil end end
 	end
+	-- A ghost that just arrived: scrolled into view, with a gold frame that pulses for a while.
+	function api.Highlight(id: any)
+		for _, row in rows do
+			if row.Entry.data.id == id then
+				local card = row.Card
+				local old = card:FindFirstChild("Spotlight")
+				if old then old:Destroy() end
+				local spotlight = V.Frame(card, "Spotlight", UDim2.fromScale(1, 1), UDim2.new(), nil, 30)
+				V.Corner(spotlight, 20)
+				local stroke = V.Stroke(spotlight, M.Gold, 6)
+				local badge = V.Text(spotlight, "New", "JUST ARRIVED", UDim2.fromOffset(190, 30), UDim2.new(1, -200, 0, 6), 22, M.Gold)
+				badge.ZIndex = 31
+				task.defer(function()
+					list.CanvasPosition = Vector2.new(0, math.max(0, card.AbsolutePosition.Y - list.AbsolutePosition.Y + list.CanvasPosition.Y - 20))
+				end)
+				local pulse = TweenService:Create(stroke, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Thickness = 2, Transparency = 0.4 })
+				pulse:Play()
+				task.delay(6, function()
+					pulse:Cancel()
+					spotlight:Destroy()
+				end)
+			end
+		end
+	end
 	function api.Open(open: boolean)
 		if open then
 			Windows.CloseOthers(gui.Name)

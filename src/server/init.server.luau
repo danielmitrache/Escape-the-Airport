@@ -37,6 +37,8 @@ local services = {
 	load("MonetizationService"),
 	load("LockerService"),
 	load("ReviveService"),
+	load("LeaderboardService"),
+	load("NpcService"),
 }
 -- The Queue (M8); off with Config.Queue.Enabled.
 if Config.Queue.Enabled then

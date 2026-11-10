@@ -126,6 +126,16 @@ local Config = {
 		MaxDistance = 12,
 		GlowBrightness = 1.2,
 	},
+	-- The two global boards in the hangar (LeaderboardService): how often values are written and
+	-- read back, how many are read (a player outside that sees no rank) and how many are shown.
+	Leaderboards = {
+		GateStore = "BestGate_v1",
+		EarnersStore = "MilesPerHour_v1",
+		StudioSuffix = "_Studio",
+		Refresh = 60,
+		Size = 100,
+		Shown = 10,
+	},
 	Data = {
 		-- Studio tests write to their own store, so they never touch real players' data.
 		StoreName = "PlayerData_v1",
@@ -208,6 +218,7 @@ local Config = {
 		Upgrades = {
 			{ Id = "GhostSpace", Name = "+2 GHOST SPACES", PerLevel = 2, Prices = { 250000, 1000000 }, Section = "Space" },
 			{ Id = "Incubators", Name = "+1 INCUBATOR", PerLevel = 1, Prices = { 500000, 2000000 }, Section = "Space" },
+			{ Id = "RackSpace", Name = "+2 RACK SPACE", PerLevel = 2, Prices = { 150000, 600000 }, Section = "Space" },
 		},
 	},
 	Shop = {
@@ -421,6 +432,10 @@ local Config = {
 		Destinations = { "NEW YORK", "DUBAI", "LONDON", "PARIS", "ROME", "BERLIN", "MADRID", "VIENNA", "ISTANBUL", "TOKYO" },
 		RareDestinations = { "ATLANTIS", "YESTERDAY", "GATE 0", "HOME", "NOWHERE", "THE MOON" },
 		RareDestinationChance = 0.03,
+		-- Every release without a rare destination makes the next one DestinationGrowth likelier
+		-- (0.12 = 12% of its base chance); every release without a given mutation does the same for
+		-- that mutation. Up to MaxMultiplier times as likely; it starts over once it comes.
+		Pity = { DestinationGrowth = 0.12, MutationGrowth = 0.1, MaxMultiplier = 5 },
 		Material = Enum.Material.SmoothPlastic,
 		Transparency = 0.35,
 		-- Their clothes and props read a little more solid than they do.
@@ -782,14 +797,12 @@ local Config = {
 				{ SoundId = "rbxassetid://121538758381608", Volume = 0.7, Pitch = 0.5 },
 			} },
 		},
-		-- Sounds that had none: every button, a menu opening or closing, sitting, hiding in a locker,
+		-- Sounds that had none: every button, sitting, hiding in a locker,
 		-- a key used on a door, the flashlight's battery running low and out, eating, the heart
 		-- beating as Malaise gets high, and the fanfare of a Robux purchase.
 		ClickSoundId = "rbxassetid://9125746460",
 		ClickVolume = 0.4,
 		ClickPitch = 1.4,
-		MenuSoundId = "rbxassetid://9125539780",
-		MenuVolume = 0.35,
 		SitSoundId = "rbxassetid://9113384209",
 		SitVolume = 0.6,
 		LockerSoundId = "rbxassetid://9119633507",
@@ -803,6 +816,19 @@ local Config = {
 		HeartbeatFrom = 70,
 		HeartbeatVolume = 1,
 		FanfareSoundId = "rbxassetid://9041792228",
+		-- The release cut scene (ReleaseCinematic): camera cuts, impacts as each fact lands, the
+		-- build-up before a rare destination, and the scare of the Red-Eye.
+		Cinematic = {
+			Whoosh = "rbxassetid://9114159659",
+			WhooshFly = "rbxassetid://9114157694",
+			Spirit = "rbxassetid://9119466852",
+			Thump = "rbxassetid://1837830314",
+			Boom = "rbxassetid://9125484526",
+			DrumRoll = "rbxassetid://1840444182",
+			Riser = "rbxassetid://1837834284",
+			Scare = "rbxassetid://9043343295",
+			Thunder = "rbxassetid://72113341430811",
+		},
 		SpotSoundId = "rbxassetid://9116395085",
 		PickupSoundId = "rbxassetid://2575934454",
 		CoinSoundId = "rbxassetid://1169806635",

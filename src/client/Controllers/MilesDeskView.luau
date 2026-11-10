@@ -9,6 +9,7 @@ local View = {}
 local ART: {[string]: any} = {
 	GhostSpace = {Art.Ghosts, Color3.fromRGB(166, 67, 245), "+2 GHOSTS"},
 	Incubators = {Art.Hatch, Color3.fromRGB(0, 164, 242), "+1 HATCHER"},
+	RackSpace = {Art.Inventory, Color3.fromRGB(226, 96, 70), "+2 SPOTS"},
 	HatchSpeed = {Art.Hatch, Color3.fromRGB(237, 124, 24), "HATCH FASTER"},
 	Battery = {Art.Energy, Color3.fromRGB(27, 177, 190), "LAST LONGER"},
 	Malaise = {Art.Shield, Color3.fromRGB(157, 61, 228), "STAY STRONG"},
@@ -94,8 +95,8 @@ function View.New(gui: ScreenGui, products: {any}, buy: (string) -> (), selectTa
 			local level = (player:GetAttribute("Upgrade_" .. product.Id) :: number?) or 0
 			local max = #product.Prices
 			local shown = if product.PerLevel < 1 then math.floor(product.PerLevel * 100 + 0.5) else product.PerLevel
-			state.Effect.Text = if product.Id == "GhostSpace" then "Place 2 more ghosts and earn more Miles!" elseif product.Id == "Incubators" then "Hatch one more suitcase at the same time!" else string.format(product.Effect, shown) .. (if max > 1 then " per level" else "")
-			state.Level.Text = if product.Id == "GhostSpace" then `{Config.Cell.Pads + level * 2} GHOST SPACES / LEVEL {level}/{max}` elseif product.Id == "Incubators" then `{Config.Cell.Machines + level} HATCHERS / LEVEL {level}/{max}` else `LEVEL {level}/{max}`
+			state.Effect.Text = if product.Id == "GhostSpace" then "Place 2 more ghosts and earn more Miles!" elseif product.Id == "Incubators" then "Hatch one more suitcase at the same time!" elseif product.Id == "RackSpace" then "Keep 2 more suitcases on your rack!" else string.format(product.Effect, shown) .. (if max > 1 then " per level" else "")
+			state.Level.Text = if product.Id == "GhostSpace" then `{Config.Cell.Pads + level * 2} GHOST SPACES / LEVEL {level}/{max}` elseif product.Id == "Incubators" then `{Config.Cell.Machines + level} HATCHERS / LEVEL {level}/{max}` elseif product.Id == "RackSpace" then `{Config.Cell.RackSpots + level * 2} RACK SPOTS / LEVEL {level}/{max}` else `LEVEL {level}/{max}`
 			M.SetProgress(state.Progress, level / max, "")
 			local price = product.Prices[level + 1]
 			local affordable = price ~= nil and miles >= price

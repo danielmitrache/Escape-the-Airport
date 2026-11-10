@@ -111,12 +111,29 @@ local function runClock()
 			break
 		end
 	end
-	local dial = face and face:FindFirstChild("Dial")
-	local hour = dial and dial:FindFirstChild("Hour") :: Frame?
-	local minute = dial and dial:FindFirstChild("Minute") :: Frame?
-	if not hour or not minute then
+	local dial = face and face:FindFirstChild("Dial") :: SurfaceGui?
+	local hourHand = dial and dial:FindFirstChild("Hour") :: Frame?
+	local minuteHand = dial and dial:FindFirstChild("Minute") :: Frame?
+	if not dial or not hourHand or not minuteHand then
 		return
 	end
+	-- The face is square; a non-square canvas squashes the dial.
+	dial.CanvasSize = Vector2.new(600, 600)
+	-- A GUI object turns about its own centre, so each hand rides a full-size frame centred on the
+	-- dial, and that frame is what turns.
+	local function pivot(hand: Frame): Frame
+		local holder = Instance.new("Frame")
+		holder.Name = hand.Name .. "Pivot"
+		holder.BackgroundTransparency = 1
+		holder.Size = UDim2.fromScale(1, 1)
+		holder.AnchorPoint = Vector2.new(0.5, 0.5)
+		holder.Position = UDim2.fromScale(0.5, 0.5)
+		holder.Parent = dial
+		hand.Rotation = 0
+		hand.Parent = holder
+		return holder
+	end
+	local hour, minute = pivot(hourHand), pivot(minuteHand)
 	while true do
 		local now = os.date("*t")
 		minute.Rotation = now.min * 6 + now.sec * 0.1

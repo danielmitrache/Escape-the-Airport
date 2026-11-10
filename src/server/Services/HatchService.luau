@@ -39,8 +39,10 @@ export type Suitcase = {
 local HatchService = {}
 
 local templates: { [string]: Model } = {}
-local releasedCallbacks: { (player: Player, data: any, pad: BasePart?) -> () } = {}
+local releasedCallbacks: { (player: Player, data: any, pad: BasePart?, machine: BasePart?) -> () } = {}
 local finishRequested: ((Player, BasePart) -> ())? = nil
+-- The player's droughts of rare things, from their profile (DataService), for the roll.
+local pitySource: ((Player) -> any?)? = nil
 -- A ghost rolled once for a Ready machine; failed avatar requests keep the same roll.
 local pendingGhosts: { [BasePart]: any } = {}
 local inventoryRemote: RemoteEvent
@@ -267,7 +269,7 @@ local function onRelease(player: Player, cell: Model, machine: BasePart)
 	if not data then
 		local rarity = machine:GetAttribute("Suitcase") :: string
 		local gate = (machine:GetAttribute("SuitcaseGate") :: number?) or 1
-		data = GhostService.Roll(rarity, gate)
+		data = GhostService.Roll(rarity, gate, if pitySource then pitySource(player) else nil)
 		pendingGhosts[machine] = data
 	end
 	local pad = freePad(cell)
@@ -280,7 +282,7 @@ local function onRelease(player: Player, cell: Model, machine: BasePart)
 	emptyMachine(machine)
 	HatchService.RefreshRate(cell)
 	for _, callback in releasedCallbacks do
-		callback(player, data)
+		callback(player, data, nil, machine)
 	end
 end
 
@@ -534,8 +536,14 @@ function HatchService.PlaceGhost(cell: Model, pad: BasePart, data: any, owner: P
 	ghost.Name = "Ghost"
 end
 
--- A ghost came out of a suitcase (for the registry); pad is where it stands, nil if it was let go.
-function HatchService.OnGhostReleased(callback: (player: Player, data: any, pad: BasePart?) -> ())
+-- Where a player's droughts of rare destinations and mutations are kept (DataService's profiles).
+function HatchService.SetPitySource(source: (Player) -> any?)
+	pitySource = source
+end
+
+-- A ghost came out of a suitcase (for the registry); pad is where it stands, nil if it went to
+-- storage (then machine is the one it came out of, when there was one).
+function HatchService.OnGhostReleased(callback: (player: Player, data: any, pad: BasePart?, machine: BasePart?) -> ())
 	table.insert(releasedCallbacks, callback)
 end
 

@@ -268,17 +268,69 @@ local function refreshRateSign(cell: Instance)
     end
 end
 
--- Capsule layout and visibility are owned by the server. Only the luggage rack's locks are local.
+-- Capsule layout and visibility are owned by the server. The rack is local: spots not bought yet
+-- (+2 RACK SPACE at the Miles Desk) are simply not there, no mark and no lock sign, and the rack
+-- itself is only as long as the columns that are open (each upgrade adds a column of two).
+local RACK_COLUMN = 5
+local RACK_FRONT = 7.2
+
+local function fitRack(rack: Instance, spots: BasePart, open: number)
+    local extra = math.clamp(math.ceil((open - AllConfig.Cell.RackSpots) / 2), 0, 2)
+    -- Along the rack (the holder's Z), from its front end to just past the last open column.
+    local back = -7 - extra * RACK_COLUMN
+    for _, part in rack:GetChildren() do
+        if part:IsA("BasePart") and (part.Name == "Shelf" or part.Name == "TopRail" or part.Name == "Upright") then
+            if part:GetAttribute("FullCFrame") == nil then
+                part:SetAttribute("FullCFrame", part.CFrame)
+                part:SetAttribute("FullSize", part.Size)
+            end
+            local full = part:GetAttribute("FullCFrame") :: CFrame
+            local size = part:GetAttribute("FullSize") :: Vector3
+            local localPosition = spots.CFrame:PointToObjectSpace(full.Position)
+            if part.Name == "Upright" then
+                -- The uprights at the far end follow it.
+                if localPosition.Z < -7.5 then
+                    part.CFrame = spots.CFrame * CFrame.new(localPosition.X, localPosition.Y, back - 0.2) * spots.CFrame.Rotation:Inverse() * full.Rotation
+                end
+            else
+                local length = RACK_FRONT - (back - 0.2)
+                part.Size = Vector3.new(size.X, size.Y, length)
+                part.CFrame = spots.CFrame * CFrame.new(localPosition.X, localPosition.Y, (RACK_FRONT + back - 0.2) / 2) * spots.CFrame.Rotation:Inverse() * full.Rotation
+            end
+        end
+    end
+end
+
 local function refreshLocks(cell: Instance)
     local rack = cell:FindFirstChild("LuggageRack")
     local spots = rack and rack:FindFirstChild("SpotHolder")
-    if not spots then return end
-    local owned = cell:GetAttribute("OwnerUserId") ~= nil
+    if not rack or not spots or not spots:IsA("BasePart") then return end
     local open = (cell:GetAttribute("OpenSpots") :: number?) or AllConfig.Cell.RackSpots
+    if rack:GetAttribute("FittedTo") ~= open then
+        rack:SetAttribute("FittedTo", open)
+        fitRack(rack, spots, open)
+    end
+    local positions: { [number]: Vector3 } = {}
     for _, slot in spots:GetChildren() do
         local index = tonumber(string.match(slot.Name, "^Spot_(%d+)$"))
         local tag = slot:FindFirstChild("LockTag") :: BillboardGui?
-        if index and tag then tag.Enabled = owned and index > open end
+        if tag then tag.Enabled = false end
+        if index and slot:IsA("Attachment") then positions[index] = slot.WorldPosition end
+    end
+    -- Each mark belongs to the spot nearest to it.
+    for _, mark in rack:GetChildren() do
+        if mark:IsA("BasePart") and mark.Name == "SpotMark" then
+            local spot = mark:GetAttribute("Spot") :: number?
+            if not spot then
+                local best = math.huge
+                for index, position in positions do
+                    local distance = (position - mark.Position).Magnitude
+                    if distance < best then best, spot = distance, index end
+                end
+                mark:SetAttribute("Spot", spot)
+            end
+            mark.LocalTransparencyModifier = if spot and spot > open then 1 else 0
+        end
     end
 end
 

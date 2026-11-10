@@ -434,6 +434,10 @@ function SuitcaseService.Init()
 		assert(model and model.PrimaryPart, `Suitcases/{rarity.Name}: missing, or no PrimaryPart`)
 		templates[rarity.Name] = model
 	end
+	-- The release cut scene shows the suitcase a ghost came out of (ReleaseCinematic).
+	local previews = folder:Clone()
+	previews.Name = "SuitcasePreviews"
+	previews.Parent = ReplicatedStorage
 	for _, wing in (ServerStorage:WaitForChild("Wings") :: Folder):GetChildren() do
 		local point = (wing:FindFirstChild("Spawns") :: Folder):FindFirstChild("Suitcase")
 		assert(point and point:IsA("Attachment"), `{wing.Name}: needs a Spawns/Suitcase attachment`)

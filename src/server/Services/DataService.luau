@@ -54,6 +54,8 @@ local TEMPLATE = {
 	-- Suitcases taken, and how many since the last of each rarity with a drought limit
 	-- (SuitcaseService, Config.Suitcases.LuckyBreak).
 	Luck = { Taken = 0, Epic = 0, Legendary = 0 },
+	-- Releases since the last rare destination, and since the last of each mutation (GhostService).
+	Pity = { RareDestination = 0, Mutations = {} },
 }
 
 local DataService = {}
@@ -188,7 +190,7 @@ local function migrate(data: any)
 	end
 end
 
-local function recordDiscovery(player: Player, ghost: any, pad: BasePart?)
+local function recordDiscovery(player: Player, ghost: any, pad: BasePart?, machine: BasePart?)
 	local profile = profiles[player]
 	if not profile then
 		return
@@ -205,10 +207,11 @@ local function recordDiscovery(player: Player, ghost: any, pad: BasePart?)
 	entry.Mutations[ghost.mutation] = true
 	entry.Destinations[ghost.destination] = true
 	addSpecimen(entry, ghost)
+	GhostService.RecordPity(profile.Data.Pity, ghost)
 	publishRegistry(player)
 	local payload = table.clone(ghost)
 	payload.rate = GhostService.GetRate(ghost)
-	Feedback.Broadcast("Ghost", { data = payload, isNew = isNew, count = entry.Count, pad = pad, owner = player })
+	Feedback.Broadcast("Ghost", { data = payload, isNew = isNew, count = entry.Count, pad = pad, machine = machine, owner = player })
 	if AllConfig.Feedback.Tiers[ghost.rarity] and AllConfig.Feedback.Tiers[ghost.rarity].Server then
 		Feedback.Broadcast("Announce", {
 			text = `{player.DisplayName} hatched {if isNew then "a NEW " else ""}{string.upper(ghost.rarity)} ghost: {string.upper(ghost.type)}`,
@@ -321,6 +324,10 @@ function DataService.Init()
 	local name = if RunServiceRoblox:IsStudio() then Config.StudioStoreName else Config.StoreName
 	store = ProfileStore.New(name, TEMPLATE)
 	HatchService.OnGhostReleased(recordDiscovery)
+	HatchService.SetPitySource(function(player: Player): any?
+		local profile = profiles[player]
+		return profile and profile.Data.Pity
+	end)
 end
 
 function DataService.Start()

@@ -53,6 +53,7 @@ function RunTester.Init()
 	if not RunServiceRoblox:IsStudio() then
 		return
 	end
+	require(script.Parent:WaitForChild("CutsceneCommand") :: ModuleScript).Init()
 	local hook = Instance.new("BindableFunction")
 	hook.Name = "RunTester"
 	hook.OnInvoke = function(command: string, id: any, n: number?): any

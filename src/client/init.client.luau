@@ -41,6 +41,8 @@ local controllers = {
 	load("HudChipController"),
 	load("RunHudController"),
 	load("UIPolishController"),
+	load("LeaderboardController"),
+	load("NpcController"),
 	load("MobileLayoutController"),
 	load("UIStyleController"),
 	load("GhostPreviewController"),

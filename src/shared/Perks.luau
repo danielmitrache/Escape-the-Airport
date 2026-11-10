@@ -107,7 +107,7 @@ function Perks.CellCapacity(player: Player): (number, number, number)
 	local cell = Config.Cell
 	return cell.Pads + 2 * math.clamp((player:GetAttribute("Upgrade_GhostSpace") :: number?) or 0, 0, #cell.Upgrades[1].Prices),
 		cell.Machines + math.clamp((player:GetAttribute("Upgrade_Incubators") :: number?) or 0, 0, #cell.Upgrades[2].Prices),
-		cell.RackSpots + Perks.Get(player, "RackBonus")
+		cell.RackSpots + 2 * math.clamp((player:GetAttribute("Upgrade_RackSpace") :: number?) or 0, 0, #cell.Upgrades[3].Prices) + Perks.Get(player, "RackBonus")
 end
 
 function Perks.MaxSuitcases(player: Player): number

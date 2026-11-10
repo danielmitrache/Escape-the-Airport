@@ -25,4 +25,7 @@ return {
 	Shoe = "rbxassetid://76761102163832",
 	Clover = "rbxassetid://73709878970123",
 	Energy = "rbxassetid://92727458323305",
+	-- White dots on transparent, equirectangular, longitude -180..180 and latitude 80..-60, made from
+	-- Natural Earth (public domain) for the release cut scene.
+	WorldMap = "rbxassetid://84939705212894",
 }
