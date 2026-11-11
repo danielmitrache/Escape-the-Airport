@@ -253,8 +253,6 @@ local function setupCompactor(room: Model, index: number, run: any)
 			end
 			valves[box] = { Real = k == real, Zone = zone, Open = false }
 			local prompt = interaction(box, "RELEASE VALVE", "Turn", 0.8)
-			-- Always shown: in a hurry, the valve in front of you must never hide behind another prompt.
-			prompt.Exclusivity = Enum.ProximityPromptExclusivity.AlwaysShow
 			local function turn(player: Player)
 				local valve = valves[box]
 				if not started or stopped or valve.Open or not canInteract(run, index, player, box) then

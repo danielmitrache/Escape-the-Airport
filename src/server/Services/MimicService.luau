@@ -1,5 +1,5 @@
 --!strict
--- The unclaimed hold (Server/Rooms/MimicHold): one real suitcase among look-alikes. All of them are
+-- The unclaimed hold (Server/Rooms/MimicWing, a wing): one real suitcase among look-alikes. All of them are
 -- the same model and rarity, with the same glow; the mimics differ in colour, the shell or the
 -- trim, and the claim sample in the glass case by the door shows the real one's colours. Taking the
 -- real one is a normal take (two rows rarer than the room). Taking a mimic: it takes you (a faint,
@@ -127,6 +127,11 @@ local function setup(room: Model, index: number, run: any)
 	sample.Name = "ClaimSample"
 	sample:PivotTo(sampleSpot.CFrame * CFrame.new(0, sample:GetExtentsSize().Y / 2 - sampleSpot.Size.Y / 2, 0))
 	sample.Parent = hold
+end
+
+-- The annex (WingService): the same hold, behind a DO NOT ENTER door.
+function MimicService.SetupWing(wing: Model, index: number, run: any)
+	setup(wing, index, run)
 end
 
 function MimicService.Init()

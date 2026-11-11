@@ -19,6 +19,7 @@ local ItemService = require(Services:WaitForChild("ItemService") :: ModuleScript
 local CleanerService = require(Services:WaitForChild("CleanerService") :: ModuleScript) :: any
 local KeycardService = require(Services:WaitForChild("KeycardService") :: ModuleScript) :: any
 local SuitcaseService = require(Services:WaitForChild("SuitcaseService") :: ModuleScript) :: any
+local MimicService = require(Services:WaitForChild("MimicService") :: ModuleScript) :: any
 local Teleport = require(Services.Parent:WaitForChild("Util"):WaitForChild("Teleport") :: ModuleScript) :: any
 
 type Bounds = { center: CFrame, half: Vector3 }
@@ -133,7 +134,18 @@ end
 
 local function buildWing(room: Model, index: number, point: Attachment, run)
 	local state: WingState = run.data.Wings
-	local template = variants[state.variantRng:NextInteger(1, #variants)]
+	-- In the baggage halls every other wing is the unclaimed hold (Wing_Mimic); elsewhere only the
+	-- old dark wings, with The Cleaner.
+	local pool: { Model } = {}
+	local mimics: { Model } = {}
+	for _, v in variants do
+		table.insert(if v:GetAttribute("Mimic") == true then mimics else pool, v)
+	end
+	if Revamp.DistrictIndex(index) == 2 and #mimics > 0 and state.variantRng:NextNumber() < 0.5 then
+		pool = mimics
+	end
+	local template = pool[state.variantRng:NextInteger(1, #pool)]
+	local isMimic = template:GetAttribute("Mimic") == true
 	local wing = template:Clone()
 	wing.Name = `Wing_{index}`
 	wing:SetAttribute("Template", template.Name)
@@ -161,8 +173,13 @@ local function buildWing(room: Model, index: number, point: Attachment, run)
 
 	ItemService.PlaceWingItems(wing, run)
 	KeycardService.PlaceWingMasterKey(wing)
-	SuitcaseService.PlaceWingSuitcase(wing, index, run)
-	CleanerService.SetupWing(wing, index, run)
+	if isMimic then
+		-- No Cleaner here: the danger is the bags themselves.
+		MimicService.SetupWing(wing, index, run)
+	else
+		SuitcaseService.PlaceWingSuitcase(wing, index, run)
+		CleanerService.SetupWing(wing, index, run)
+	end
 
 	local arrival = (wing:GetPivot() * CFrame.new(0, Config.ArrivalHeight, 0))
 	local returnDoor = wing:FindFirstChild("ReturnDoor") :: Model
@@ -198,7 +215,9 @@ local function buildWing(room: Model, index: number, point: Attachment, run)
 	wing.Parent = run.wings
 	room.Destroying:Connect(function()
 		state.bounds[index] = nil
-		CleanerService.RemoveWing(wing)
+		if not isMimic then
+			CleanerService.RemoveWing(wing)
+		end
 		wing:Destroy()
 	end)
 end

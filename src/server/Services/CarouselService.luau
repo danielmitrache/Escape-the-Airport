@@ -243,6 +243,10 @@ end
 function CarouselService.Init()
 	RoomService.OnRoomGenerated(function(room, index, run)
 		if room:GetAttribute("Carousel") == true then
+			-- Found: the odds go back to one in ten (RoomService raised them with every run without it).
+			for _, player in run.players do
+				player:SetAttribute("CarouselMisses", 0)
+			end
 			setup(room, index, run)
 		end
 	end)

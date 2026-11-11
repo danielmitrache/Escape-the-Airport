@@ -127,6 +127,9 @@ function Room.Build(): Model
 	r:Spawn("Prop_Pizza_7", Vector3.new(-2, 0, -15))
 	r:Spawn("Prop_Pizza_8", Vector3.new(14, 8, -30))
 
+	-- A side door to a dark annex (WingService decides if there is one).
+	r:Spawn("WingDoor", Vector3.new(-18, 0, -48.5), math.rad(-90))
+
 	r:Exit(Vector3.new(0, 0, -L), Vector3.new(0, 0, -1))
 	return r:Finish()
 end

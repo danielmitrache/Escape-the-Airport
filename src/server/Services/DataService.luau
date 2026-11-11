@@ -39,6 +39,8 @@ local TEMPLATE = {
 	BestGate = 0,
 	-- Only successful non-tutorial extractions unlock advanced terminal departures.
 	BestExtractionGate = 0,
+	-- Runs through the baggage halls without the claim carousel since it last came up (its odds rise).
+	CarouselMisses = 0,
 	-- The first-time tutorial's step (TutorialService); "" until decided, "Done" once over.
 	Tutorial = "",
 	LastSeen = 0,
@@ -83,6 +85,7 @@ local function snapshot(player: Player)
 	profile.Data.Cell = HatchService.Export(player)
 	profile.Data.BestGate = math.max(profile.Data.BestGate or 0, (player:GetAttribute("BestGate") :: number?) or 0)
 	profile.Data.BestExtractionGate = math.max(profile.Data.BestExtractionGate or 0, (player:GetAttribute("BestExtractionGate") :: number?) or 0)
+	profile.Data.CarouselMisses = (player:GetAttribute("CarouselMisses") :: number?) or 0
 	local step = player:GetAttribute("TutorialStep") :: string?
 	if step then
 		profile.Data.Tutorial = step
@@ -287,6 +290,7 @@ local function onPlayerAdded(player: Player)
 	player:SetAttribute("BestGate", math.max(data.BestGate or 0, (player:GetAttribute("BestGate") :: number?) or 0))
 	-- Old BestGate records include failed runs, so they cannot prove an extraction.
 	player:SetAttribute("BestExtractionGate", math.max(0, data.BestExtractionGate or 0))
+	player:SetAttribute("CarouselMisses", data.CarouselMisses or 0)
 	-- Profiles from before the tutorial, with progress in them, have nothing to learn.
 	if data.Tutorial == "" then
 		local played = (data.BestGate or 0) > 0 or next(data.Registry) ~= nil or (data.Miles or 0) > 0 or next(data.Cell.Ghosts) ~= nil

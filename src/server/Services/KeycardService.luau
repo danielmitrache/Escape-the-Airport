@@ -114,11 +114,11 @@ local function setupPrompt(card: Model, actionText: string, holdSeconds: number)
 	local prompt = part:FindFirstChildOfClass("ProximityPrompt") :: ProximityPrompt
 	prompt.ActionText = actionText
 	prompt.HoldDuration = holdSeconds
-	-- A hidden card sits low, inside furniture: a little more reach than the prefab's, and never
-	-- hidden behind another prompt on the same key (a battery, a slice) that is nearer the centre of
-	-- the view, which made the player aim right at the box to see it.
+	-- A hidden card sits low, inside furniture: a little more reach than the prefab's. One prompt per
+	-- key, the one looked at: with AlwaysShow, a card next to another prompt (the carousel's button, a
+	-- battery) was taken by the same key press as the other.
 	prompt.MaxActivationDistance = Config.PromptDistance
-	prompt.Exclusivity = Enum.ProximityPromptExclusivity.AlwaysShow
+	prompt.Exclusivity = Enum.ProximityPromptExclusivity.OnePerButton
 	prompt.RequiresLineOfSight = false
 	return prompt
 end

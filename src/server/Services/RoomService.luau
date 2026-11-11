@@ -35,6 +35,9 @@ type RoomState = {
 	-- How often each template has been used in this run: an unused one is strongly preferred, so every
 	-- room of a district shows up once before any repeats.
 	usedCount: { [string]: number },
+	-- Rare rooms (RareChance attribute): whether this run drew each one, decided the first time it
+	-- could come up. The odds grow with the player's runs without it (CarouselService keeps count).
+	rareDrawn: { [string]: boolean },
 	lastGenerated: number,
 	-- The only door that can be opened.
 	currentDoor: number,
@@ -108,8 +111,35 @@ local function validateTemplate(template: Model)
 	end
 end
 
+-- A rare room is in this run only if its draw came up: RareChance, plus RarePity for every run the
+-- player has had without it (the CarouselMisses attribute), up to certain.
+local function isRareDrawn(run: Run, state: RoomState, template: Model): boolean
+	local base = template:GetAttribute("RareChance") :: number?
+	if not base then
+		return true
+	end
+	local drawn = state.rareDrawn[template.Name]
+	if drawn == nil then
+		-- The most unlucky player in the run sets the odds.
+		local misses = 0
+		for _, p in run.players do
+			misses = math.max(misses, (p:GetAttribute("CarouselMisses") :: number?) or 0)
+		end
+		local chance = math.min(1, base + misses * ((template:GetAttribute("RarePity") :: number?) or 0))
+		drawn = Random.new(run.seed + 4242):NextNumber() < chance
+		state.rareDrawn[template.Name] = drawn
+		-- Missed: likelier next run, for everyone in this one. (Found resets it: CarouselService.)
+		if not drawn then
+			for _, p in run.players do
+				p:SetAttribute("CarouselMisses", ((p:GetAttribute("CarouselMisses") :: number?) or 0) + 1)
+			end
+		end
+	end
+	return drawn
+end
+
 -- With variety on, also rejects the previous room type and recently used models.
-local function getCandidates(state: RoomState, index: number, variety: boolean, needsExit: boolean): { Model }
+local function getCandidates(run: Run, state: RoomState, index: number, variety: boolean, needsExit: boolean): { Model }
 	local candidates = {}
 	local approach = Revamp.IsApproach(index)
 	for _, template in templates do
@@ -122,6 +152,7 @@ local function getCandidates(state: RoomState, index: number, variety: boolean, 
 			and (not maxIndex or index <= maxIndex)
 			and inDistrict
 			and not (template:GetAttribute("Unique") == true and state.usedUnique[template.Name])
+			and isRareDrawn(run, state, template)
 			and not (variety and state.lastWasUnique and template:GetAttribute("Unique") == true)
 			and template:GetAttribute("RunChallenge") == nil
 			-- Before a set piece: a straight plain room (a corridor, or a hand-built straight one that is
@@ -328,7 +359,7 @@ local function generateNext(run: Run): boolean
 	local fixedName = if run.tutorial then TutorialConfig.Rooms[index] else Revamp.FeatureAt(index)
 	local fixed = if fixedName then templatesByName[fixedName] else nil
 	for _, variety in { true, false } do
-		local candidates = if fixed then { fixed } else getCandidates(state, index, variety, Progression.RequiresExit(run, index))
+		local candidates = if fixed then { fixed } else getCandidates(run, state, index, variety, Progression.RequiresExit(run, index))
 		for _ = 1, Config.MaxPlacementAttempts do
 			if #candidates == 0 then
 				break
@@ -575,6 +606,7 @@ function RoomService.GenerateInitial(run: Run)
 		usedUnique = {},
 		lastWasUnique = false,
 		usedCount = {},
+		rareDrawn = {},
 		lastGenerated = run.startGate - 1,
 		currentDoor = run.startGate,
 		lastTurn = 0,

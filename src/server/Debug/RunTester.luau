@@ -68,6 +68,16 @@ function RunTester.Init()
 			local room = run and Rooms.GetRoom(run, Rooms.GetCurrentDoor(run))
 			return room ~= nil and require(script.Parent.Parent.Services.RunChallengeService).DebugTurnValve(player, room, tostring(id))
 		end
+		-- Every room that can have a wing gets one from now on (the bag of balls always draws red).
+		if command == "forceWings" then
+			local player = Players:GetPlayers()[1]
+			local run = player and RunService.GetRun(player)
+			if run and run.data.Wings then
+				run.data.Wings.redBalls, run.data.Wings.blackBalls = 1000, 0
+				return true
+			end
+			return false
+		end
 		if command == "openDoor" then
 			local player = Players:GetPlayers()[1]
 			local run = player and RunService.GetRun(player)

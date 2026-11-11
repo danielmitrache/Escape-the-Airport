@@ -56,6 +56,9 @@ function Room.Build(): Model
 	r.Model:SetAttribute("Unique", true)
 	r.Model:SetAttribute("HasExitDoor", false)
 	r.Model:SetAttribute("Carousel", true)
+	-- A rare room: in one run of ten, a tenth likelier for every run without it (RoomService).
+	r.Model:SetAttribute("RareChance", 0.1)
+	r.Model:SetAttribute("RarePity", 0.1)
 	r.Model:SetAttribute("OwnLights", true)
 	local W, L, H = 20, 54, 17
 	local c = Room.Center
@@ -150,6 +153,8 @@ function Room.Build(): Model
 	-- (The card hides in a bin by the benches, well away from the post's own prompt.)
 	r:Box(Vector3.new(-18.6, 0, -42), Vector3.new(-16.8, 2.6, -43.8), P.Steel, M.Metal, { Name = "Bin" })
 	r:Hidden("Item_3", Vector3.new(-17.7, 0.3, -42.9))
+	-- Hung over the way in, facing whoever walks in: this room is a find.
+	r:Sign(Vector3.new(0, 14, -6), Vector3.new(0, 0, 1), Vector2.new(11, 1.8), "RARE ROOM  ·  FOUND IN 1 OF 10 RUNS", P.SignDark, P.Beacon)
 	-- The rules, plainly, on a panel standing on the post.
 	r:Part(Vector3.new(0.2, 2.4, 0.2), Vector3.new(12.5, 4.8, -10.8), P.Dark, M.Metal, { Collide = false }, r.Decor)
 	r:Sign(Vector3.new(12.5, 7.4, -10.6), Vector3.new(0, 0, 1), Vector2.new(5.4, 3.2),

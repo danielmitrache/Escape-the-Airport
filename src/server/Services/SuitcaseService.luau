@@ -314,9 +314,9 @@ spawnSuitcase = function(parent: Instance, cframe: CFrame, rarity: string, gate:
 	prompt.HoldDuration = Config.TakeSeconds
 	prompt.MaxActivationDistance = 8
 	prompt.RequiresLineOfSight = false
-	-- Never hidden behind another prompt on the same key (a slice of pizza, a battery) nearer the
-	-- centre of the view.
-	prompt.Exclusivity = Enum.ProximityPromptExclusivity.AlwaysShow
+	-- One prompt per key, the one you look at: with AlwaysShow, two suitcases side by side both showed
+	-- and one press of the key took both.
+	prompt.Exclusivity = Enum.ProximityPromptExclusivity.OnePerButton
 	prompt.Parent = model.PrimaryPart
 	prompt.Triggered:Connect(function(player: Player)
 		take(player, model, rarity, gate, run)
