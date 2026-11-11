@@ -23,6 +23,7 @@ local services = {
 	load("KeycardService"),
 	load("SuitcaseService"),
 	load("CarouselService"),
+	load("MimicService"),
 	load("ItemService"),
 	load("CleanerService"),
 	load("WingService"),

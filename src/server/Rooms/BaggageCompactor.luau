@@ -130,6 +130,9 @@ function Room.Build(): Model
 		"IN EMERGENCY\nOPEN THE 3 RELEASE VALVES\nONLY A GREEN LAMP WORKS", P.Hazard, P.Dark)
 	r:Spawn("Entity_1", Vector3.new(0, 0, -64))
 
+	-- Pizza boxes (a slice in some of them).
+	r:Spawn("Prop_Pizza_7", Vector3.new(-12, 0, -6))
+
 	r:Exit(Vector3.new(0, 0, -L), Vector3.new(0, 0, -1))
 	return r:Finish()
 end

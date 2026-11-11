@@ -250,7 +250,13 @@ end
 
 local spawnSuitcase: any
 
+-- A room can stop a take and deal with it itself (MimicService: the wrong bag bites).
+local takeGuard: ((player: Player, model: Model) -> boolean)? = nil
+
 local function take(player: Player, model: Model, rarity: string, gate: number, run)
+	if takeGuard and not takeGuard(player, model) then
+		return
+	end
 	local root = getAliveRoot(player)
 	local list = carried[player] or {}
 	local handle = model.PrimaryPart
@@ -406,8 +412,17 @@ end
 
 -- A suitcase set down at a given point (its floor), `rowsDeeper` rows deeper in the rarity table
 -- than the room: the carousel's bags (CarouselService), each one rarer than the last.
-function SuitcaseService.PlaceAt(room: Model, at: CFrame, index: number, run, rowsDeeper: number): Model
-	return spawnSuitcase(room, at, rollFor(run, index, rowsDeeper), index, run)
+function SuitcaseService.PlaceAt(room: Model, at: CFrame, index: number, run, rowsDeeper: number, rarity: string?): Model
+	return spawnSuitcase(room, at, rarity or rollFor(run, index, rowsDeeper), index, run)
+end
+
+-- A rarity rolled for a room, `rowsDeeper` rows deeper (CarouselService keeps its drops rising).
+function SuitcaseService.RollRarity(run, index: number, rowsDeeper: number): string
+	return rollFor(run, index, rowsDeeper)
+end
+
+function SuitcaseService.SetTakeGuard(guard: (player: Player, model: Model) -> boolean)
+	takeGuard = guard
 end
 
 -- A challenge's prize (RunChallengeService): one row deeper in the rarity table than the room,

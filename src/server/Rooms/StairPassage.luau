@@ -46,13 +46,17 @@ function Room.Build(): Model
 	r:Box(Vector3.new(W - 2, y, -40), Vector3.new(W - 0.4, y + 2.6, -41.6), P.Steel, M.Metal, { Name = "Bin" })
 	r:Hidden("Item_2", Vector3.new(W - 1.2, y + 0.3, -40.8))
 	r:Item("Item_1", Vector3.new(-W + 3.4, y, -42.5))
-	r:Item("Item_3", Vector3.new(4, 0, -3))
+	r:Item("Item_3", Vector3.new(5.5, 0, -7.4))
 	r:Luggage(CFrame.new(-4, y + 0.9, -27) * CFrame.Angles(0, math.rad(30), 0), 2)
 
 	r:Spawn("Entity_1", Vector3.new(0, y, -34))
 	r:Spawn("Queue_1", Vector3.new(-2, y, -38))
 	r:Spawn("Queue_2", Vector3.new(-2, y, -30))
 	r:Spawn("Prop_Papers_1", Vector3.new(2, y, -28))
+
+	-- Pizza boxes (a slice in some of them).
+	r:Spawn("Prop_Pizza_7", Vector3.new(3, -8, -40))
+	r:Spawn("Prop_Pizza_8", Vector3.new(-4, -8, -30))
 
 	r:Exit(Vector3.new(0, y, -L), Vector3.new(0, 0, -1))
 	return r:Finish()

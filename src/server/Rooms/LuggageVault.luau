@@ -123,6 +123,10 @@ function Room.Build(): Model
 	r:Spawn("Prop_Boxes_1", Vector3.new(4, 0, -44))
 	r:Spawn("Prop_Papers_2", Vector3.new(2, 0, -10))
 
+	-- Pizza boxes (a slice in some of them).
+	r:Spawn("Prop_Pizza_7", Vector3.new(-2, 0, -15))
+	r:Spawn("Prop_Pizza_8", Vector3.new(14, 8, -30))
+
 	r:Exit(Vector3.new(0, 0, -L), Vector3.new(0, 0, -1))
 	return r:Finish()
 end

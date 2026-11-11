@@ -95,6 +95,10 @@ function Room.Build(): Model
 	r:Spawn("Queue_1", Vector3.new(-2, 0, -L + 3))
 	r:Spawn("ExitDoor", Vector3.new(W, 0, -L + 4), math.rad(90))
 
+	-- Pizza boxes (a slice in some of them).
+	r:Spawn("Prop_Pizza_7", Vector3.new(-8, 0, -48))
+	r:Spawn("Prop_Pizza_8", Vector3.new(8, 0, -24))
+
 	r:Exit(Vector3.new(0, 0, -L), Vector3.new(0, 0, -1))
 	return r:Finish()
 end

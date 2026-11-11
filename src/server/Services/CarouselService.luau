@@ -33,6 +33,15 @@ end
 
 local Config = require(game:GetService("ReplicatedStorage").Shared.Config) :: any
 
+local function rankOf(name: string): number
+	for i, entry in Config.Suitcases.Rarities do
+		if entry.Name == name then
+			return i
+		end
+	end
+	return 1
+end
+
 local function rarityColor(name: string): Color3
 	for _, entry in Config.Suitcases.Rarities do
 		if entry.Name == name then
@@ -109,46 +118,84 @@ local function setup(room: Model, index: number, run: any)
 		setText(screen, "CAROUSEL 4 · RUNNING", WARN)
 		setText(board, "BAGGAGE CLAIM 4  ·  BAGS ARRIVING", WARN)
 
-		local bag: Model? = nil
-		local s = 0
+		-- The bags on the belt: the one riding, and any older one still on its way to the flaps.
+		type Rider = { Model: Model, S: number, GoneAt: number? }
+		local riders: { Rider } = {}
+		local current: Model? = nil
 		local taken = false
+		local total = Carousel.Length()
+		-- Distance along the loop to the middle of the flaps on the left straight.
+		local flapsAt = Carousel.Half * 2 + math.pi * Carousel.Radius + Carousel.Half
 		local function alive(): boolean
 			return not run.ended and room.Parent ~= nil
 		end
-		-- Moves the riding bag round the loop until it is taken or replaced.
-		local mover = RunServiceRoblox.Heartbeat:Connect(function(dt)
-			local current = bag
-			if not current then
-				return
-			end
-			if not current.Parent then
-				-- Taken (SuitcaseService destroys the model as it goes on the player's back).
-				bag = nil
-				taken = true
-				return
-			end
-			s += SPEED * dt
+		local function poseAt(model: Model, s: number)
 			local at, dir = Carousel.PathAt(s)
 			local world = floor * CFrame.lookAt(at, at + dir)
-			current:PivotTo(world * CFrame.new(0, current:GetExtentsSize().Y / 2, 0) * CFrame.Angles(0, math.rad(90), 0))
+			model:PivotTo(world * CFrame.new(0, model:GetExtentsSize().Y / 2, 0) * CFrame.Angles(0, math.rad(90), 0))
+		end
+		-- Moves every bag round the loop. A bag that leaves without us destroying it was taken.
+		local mover = RunServiceRoblox.Heartbeat:Connect(function(dt)
+			for i = #riders, 1, -1 do
+				local rider = riders[i]
+				if not rider.Model.Parent then
+					table.remove(riders, i)
+					taken = true
+					continue
+				end
+				rider.S += SPEED * dt
+				if rider.GoneAt and rider.S >= rider.GoneAt then
+					-- Through the flaps and gone down the line.
+					table.remove(riders, i)
+					rider.Model:Destroy()
+					continue
+				end
+				poseAt(rider.Model, rider.S)
+			end
 		end)
+		-- A new bag slides down the chute onto the belt, then rides.
+		local function dropBag(model: Model)
+			local landing = Carousel.Half
+			local at, dir = Carousel.PathAt(landing)
+			local belt = floor * CFrame.lookAt(at, at + dir)
+			local top = belt * CFrame.new(4.2, 5, 0)
+			local t0 = os.clock()
+			while os.clock() - t0 < 0.6 and model.Parent do
+				local a = (os.clock() - t0) / 0.6
+				model:PivotTo(top:Lerp(belt, a * a) * CFrame.new(0, model:GetExtentsSize().Y / 2, 0))
+				task.wait()
+			end
+			if model.Parent then
+				table.insert(riders, { Model = model, S = landing })
+			end
+		end
 
+		local best = 1
 		task.wait(FIRST_DROP)
 		for drop = 1, DROPS do
 			if not alive() or taken then
 				break
 			end
-			if bag and bag.Parent then
-				-- Through the flaps: whatever was riding is gone.
-				bag:Destroy()
+			-- The bag still riding is sent on to the flaps: it can be grabbed until it gets there.
+			for _, rider in riders do
+				if not rider.GoneAt then
+					rider.GoneAt = rider.S + ((flapsAt - rider.S) % total)
+				end
 			end
-			s = Carousel.Half
-			local at, dir = Carousel.PathAt(s)
-			local placed = Suitcases.PlaceAt(room, floor * CFrame.lookAt(at, at + dir), index, run, drop - 1)
-			bag = placed
+			local at, dir = Carousel.PathAt(Carousel.Half)
+			local start = floor * CFrame.lookAt(at, at + dir) * CFrame.new(4.2, 5, 0)
+			-- Never worse than the last one: each drop is at least as rare as the one before.
+			local rolled = Suitcases.RollRarity(run, index, drop - 1)
+			if rankOf(rolled) < best then
+				rolled = Config.Suitcases.Rarities[best].Name
+			end
+			best = rankOf(rolled)
+			local placed = Suitcases.PlaceAt(room, start, index, run, drop - 1, rolled)
+			current = placed
 			local rarity = placed:GetAttribute("Rarity") :: string
 			local color = rarityColor(rarity)
 			label(placed, `BAG {drop}/{DROPS} · {string.upper(rarity)}`, color)
+			task.spawn(dropBag, placed)
 			killLamp(room, drop)
 			room:SetAttribute("MalaiseMult", 1 + MALAISE_PER_DROP * drop)
 			setText(screen, `BAG {drop} / {DROPS}`, if drop < DROPS then WARN else STOP)
@@ -163,6 +210,16 @@ local function setup(room: Model, index: number, run: any)
 				task.wait(1)
 			end
 		end
+		-- The last one, if nobody took it, goes through the flaps too.
+		if not taken and alive() then
+			for _, rider in riders do
+				rider.GoneAt = rider.GoneAt or rider.S + ((flapsAt - rider.S) % total)
+			end
+			while #riders > 0 and not taken and alive() do
+				task.wait(0.2)
+			end
+		end
+		local bag = current
 		mover:Disconnect()
 		room:SetAttribute("MalaiseMult", nil)
 		if not alive() then

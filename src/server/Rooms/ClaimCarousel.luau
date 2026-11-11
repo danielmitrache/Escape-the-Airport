@@ -18,6 +18,8 @@ Room.Center = Vector3.new(0, 0, -27)
 Room.Half = 10 -- half the straights' length
 Room.Radius = 6
 Room.BeltTop = 1.4
+-- The round ends sit this much lower than the straights: equal tops fought (z-fighting) where they overlap.
+Room.EndDrop = 0.15
 Room.Lamps = 5
 
 -- A point and heading on the loop at distance s along it (room space, belt top).
@@ -33,7 +35,7 @@ function Room.PathAt(s: number): (Vector3, Vector3)
 	s -= 2 * H
 	if s < arc then
 		local a = s / R
-		return Vector3.new(c.X + R * math.cos(a), Room.BeltTop, c.Z - H - R * math.sin(a)), Vector3.new(-math.sin(a), 0, -math.cos(a))
+		return Vector3.new(c.X + R * math.cos(a), Room.BeltTop - Room.EndDrop, c.Z - H - R * math.sin(a)), Vector3.new(-math.sin(a), 0, -math.cos(a))
 	end
 	s -= arc
 	if s < 2 * H then
@@ -41,7 +43,7 @@ function Room.PathAt(s: number): (Vector3, Vector3)
 	end
 	s -= 2 * H
 	local a = s / R
-	return Vector3.new(c.X - R * math.cos(a), Room.BeltTop, c.Z + H + R * math.sin(a)), Vector3.new(math.sin(a), 0, math.cos(a))
+	return Vector3.new(c.X - R * math.cos(a), Room.BeltTop - Room.EndDrop, c.Z + H + R * math.sin(a)), Vector3.new(math.sin(a), 0, math.cos(a))
 end
 
 function Room.Length(): number
@@ -82,7 +84,8 @@ function Room.Build(): Model
 	end
 	for _, z in { c.Z + Hf, c.Z - Hf } do
 		local away = if z < c.Z then -1 else 1
-		local disc = r:Part(Vector3.new(top - 0.02, outer * 2, outer * 2), CFrame.new(c.X, (top - 0.02) / 2, z) * CFrame.Angles(0, 0, math.rad(90)), P.Belt, M.Rubber,
+		local endTop = top - Room.EndDrop
+		local disc = r:Part(Vector3.new(endTop, outer * 2, outer * 2), CFrame.new(c.X, endTop / 2, z) * CFrame.Angles(0, 0, math.rad(90)), P.Belt, M.Rubber,
 			{ Shape = Enum.PartType.Cylinder, Name = "CarouselEnd" })
 		disc.TopSurface = Enum.SurfaceType.Smooth
 		-- Radial seams over the round end, and the rim in segments round its outer half.
@@ -90,7 +93,7 @@ function Room.Build(): Model
 		for k = 0, segments do
 			local a = math.pi * k / segments
 			local dir = Vector3.new(math.cos(a), 0, away * math.sin(a))
-			local mid = Vector3.new(c.X, top + 0.01, z) + dir * (inner + outer) / 2
+			local mid = Vector3.new(c.X, endTop + 0.012, z) + dir * (inner + outer) / 2
 			r:Part(Vector3.new(0.1, 0.02, outer - inner), CFrame.lookAt(mid, mid + dir), P.Dark, M.SmoothPlastic, { Collide = false }, r.Decor)
 			if k < segments then
 				local a2 = math.pi * (k + 1) / segments
@@ -105,7 +108,8 @@ function Room.Build(): Model
 	-- The island: a box over the straights' inner edges and a drum at each end.
 	r:Box(Vector3.new(c.X - inner, 0, c.Z + Hf), Vector3.new(c.X + inner, 2.6, c.Z - Hf), P.Steel, M.Metal, { Variant = "PH_MetalPlate", Name = "Island" })
 	for _, z in { c.Z + Hf, c.Z - Hf } do
-		r:Part(Vector3.new(2.6, inner * 2, inner * 2), CFrame.new(c.X, 1.3, z) * CFrame.Angles(0, 0, math.rad(90)), P.Steel, M.Metal, { Shape = Enum.PartType.Cylinder, Name = "IslandEnd" })
+		-- A little taller than the island box: equal tops fought where the drum overlaps it.
+		r:Part(Vector3.new(2.8, inner * 2, inner * 2), CFrame.new(c.X, 1.4, z) * CFrame.Angles(0, 0, math.rad(90)), P.Steel, M.Metal, { Shape = Enum.PartType.Cylinder, Name = "IslandEnd" })
 	end
 	-- The chute that feeds the right straight, and the curtain of flaps on the left one where the
 	-- bag that nobody took disappears.
@@ -143,7 +147,9 @@ function Room.Build(): Model
 	post.Name = "CarouselPost"
 	local screen = r:Part(Vector3.new(2.6, 1.2, 0.2), CFrame.new(12.5, 3.2, -8.85) * CFrame.Angles(math.rad(-15), math.pi, 0), P.Screen, M.Neon, { Collide = false, Name = "CarouselScreen" })
 	r:Label(screen, "CAROUSEL 4 · OFF", P.Emergency, Enum.NormalId.Back)
-	r:Hidden("Item_3", Vector3.new(12.5, 0.4, -10.2))
+	-- (The card hides in a bin by the benches, well away from the post's own prompt.)
+	r:Box(Vector3.new(-18.6, 0, -42), Vector3.new(-16.8, 2.6, -43.8), P.Steel, M.Metal, { Name = "Bin" })
+	r:Hidden("Item_3", Vector3.new(-17.7, 0.3, -42.9))
 	-- The rules, plainly, on a panel standing on the post.
 	r:Part(Vector3.new(0.2, 2.4, 0.2), Vector3.new(12.5, 4.8, -10.8), P.Dark, M.Metal, { Collide = false }, r.Decor)
 	r:Sign(Vector3.new(12.5, 7.4, -10.6), Vector3.new(0, 0, 1), Vector2.new(5.4, 3.2),
@@ -166,6 +172,8 @@ function Room.Build(): Model
 	r:Spawn("Queue_2", Vector3.new(14, 0, -24))
 	r:Spawn("Prop_Trash_1", Vector3.new(16, 0, -16))
 	r:Spawn("Prop_Papers_2", Vector3.new(-12, 0, -40))
+	r:Spawn("Prop_Pizza_3", Vector3.new(-13, 0, -22))
+	r:Spawn("Prop_Pizza_4", Vector3.new(16, 0, -30))
 
 	r:Exit(Vector3.new(0, 0, -L), Vector3.new(0, 0, -1))
 	return r:Finish()

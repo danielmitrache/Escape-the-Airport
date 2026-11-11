@@ -279,6 +279,15 @@ local function applyLighting(fadeSeconds: number)
 	local black = waveActive or currentDarkRoom ~= nil
 	local night = black and Perks.Has(Players.LocalPlayer, "NightVision")
 	setNightVision(night, fadeSeconds)
+	-- In the dark the haze goes black too: left its colour, unlit rooms read as a flat grey screen.
+	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
+	if atmosphere then
+		local dark = black and not night
+		TweenService:Create(atmosphere, TweenInfo.new(fadeSeconds), {
+			Color = if dark then BLACK else currentLook.AtmosphereColor,
+			Decay = if dark then BLACK else currentLook.Decay,
+		}):Play()
+	end
 	TweenService:Create(Lighting, TweenInfo.new(fadeSeconds), {
 		Ambient = if night then NIGHT_AMBIENT elseif black then BLACK else baseAmbient,
 		OutdoorAmbient = if night then NIGHT_AMBIENT elseif black then BLACK else baseOutdoorAmbient,

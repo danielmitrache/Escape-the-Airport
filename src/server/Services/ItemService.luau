@@ -192,6 +192,12 @@ local function onRoomGenerated(room: Model, index: number, run)
 		return
 	end
 	placeSlices(room, run)
+	-- Battery_* points always get one: rooms that need light to be played (the mimic hold).
+	for _, child in (room:FindFirstChild("Spawns") :: Folder):GetChildren() do
+		if child:IsA("Attachment") and string.match(child.Name, "^Battery_") then
+			spawnBattery(room, child)
+		end
+	end
 	local rng: Random = run.data.Items.rng
 	local chance: number = if PowerService.WillLoseLights(run, index + 1) then Config.ChanceBeforeDark else Config.Chance
 	if rng:NextNumber() >= chance then
