@@ -61,6 +61,13 @@ function RunTester.Init()
 	hook.OnInvoke = function(command: string, id: any, n: number?): any
 		if command == "revampTest" then return require(script.Parent.RunRevampQA).Generation(n) end
 		if command == "revampAdvance" then return require(script.Parent.RunRevampQA).Advance(Players:GetPlayers()[1], n or 20) end
+		if command == "turnValve" then
+			local player = Players:GetPlayers()[1]
+			local run = player and RunService.GetRun(player)
+			local Rooms = require(script.Parent.Parent.Services.RoomService)
+			local room = run and Rooms.GetRoom(run, Rooms.GetCurrentDoor(run))
+			return room ~= nil and require(script.Parent.Parent.Services.RunChallengeService).DebugTurnValve(player, room, tostring(id))
+		end
 		if command == "openDoor" then
 			local player = Players:GetPlayers()[1]
 			local run = player and RunService.GetRun(player)

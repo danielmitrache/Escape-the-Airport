@@ -174,10 +174,12 @@ end
 -- one real one among three boxes in each third of the hall (its lamp blinks green). Open all three
 -- and the ram draws back to show the exit and the prize; get caught by it and you are crushed.
 -- All decided here: the ram's position, who is caught, which valves are real.
-local RAM_DELAY = 4
-local RAM_SECONDS = 80 -- from its start to the entrance end of the hall
+local RAM_DELAY = 6
+local RAM_SECONDS = 110 -- from its start to the entrance end of the hall
 local RAM_END = -5 -- room space z the ram's face stops at, if nobody stops it first
 local COMPACTOR_TICK = 0.05
+-- Studio tests turn a valve as its prompt would (RunTester "turnValve").
+local valveTurners: { [BasePart]: (Player) -> () } = {}
 local GREEN = Color3.fromRGB(80, 255, 120)
 local DARK_LAMP = Color3.fromRGB(40, 50, 40)
 
@@ -251,7 +253,9 @@ local function setupCompactor(room: Model, index: number, run: any)
 			end
 			valves[box] = { Real = k == real, Zone = zone, Open = false }
 			local prompt = interaction(box, "RELEASE VALVE", "Turn", 0.8)
-			prompt.Triggered:Connect(function(player)
+			-- Always shown: in a hurry, the valve in front of you must never hide behind another prompt.
+			prompt.Exclusivity = Enum.ProximityPromptExclusivity.AlwaysShow
+			local function turn(player: Player)
 				local valve = valves[box]
 				if not started or stopped or valve.Open or not canInteract(run, index, player, box) then
 					return
@@ -280,7 +284,9 @@ local function setupCompactor(room: Model, index: number, run: any)
 				if opened >= 3 then
 					stopped = true
 				end
-			end)
+			end
+			prompt.Triggered:Connect(turn)
+			valveTurners[box] = turn
 		end
 	end
 
@@ -412,6 +418,17 @@ function Challenges.Init()
 			setupLockdown(room, index, run)
 		end
 	end)
+end
+
+-- Studio only: the first player turns the named valve of their current room, as its prompt would.
+function Challenges.DebugTurnValve(player: Player, room: Model, name: string): boolean
+	local box = (room:FindFirstChild("Challenge") :: Folder):FindFirstChild(name)
+	local turn = box and valveTurners[box :: BasePart]
+	if not turn then
+		return false
+	end
+	turn(player)
+	return true
 end
 
 function Challenges.Start() end
