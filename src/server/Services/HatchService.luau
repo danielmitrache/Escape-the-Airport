@@ -39,7 +39,7 @@ export type Suitcase = {
 local HatchService = {}
 
 local templates: { [string]: Model } = {}
-local releasedCallbacks: { (player: Player, data: any, pad: BasePart?, machine: BasePart?) -> () } = {}
+local releasedCallbacks: { (player: Player, data: any, pad: BasePart?, machine: BasePart?, source: string?) -> () } = {}
 local finishRequested: ((Player, BasePart) -> ())? = nil
 -- The player's droughts of rare things, from their profile (DataService), for the roll.
 local pitySource: ((Player) -> any?)? = nil
@@ -89,24 +89,12 @@ local function now(): number
 	return workspace:GetServerTimeNow()
 end
 
--- The Faster Hatching upgrade: the share of the time it takes off, from the player's
--- Upgrade_HatchSpeed level and Config.Shop (no need for ShopService).
-local function hatchSpeed(player: Player): number
-	for _, product in AllConfig.Shop.Products do
-		if product.Id == "HatchSpeed" then
-			return math.min(0.9, ((player:GetAttribute("Upgrade_HatchSpeed") :: number?) or 0) * product.PerLevel)
-		end
-	end
-	return 0
-end
-
 local function getSeconds(rarity: string, player: Player): number
 	-- The tutorial's hatch is quick, whatever the rarity.
 	if player:GetAttribute("TutorialStep") == "Hatch" then
 		return AllConfig.Tutorial.HatchSeconds
 	end
-	-- The upgrade, then FAST HATCH (Robux).
-	local seconds = (Config.Seconds[rarity] or Config.Seconds.Common) * (1 - hatchSpeed(player)) * Perks.Get(player, "HatchMult")
+	local seconds = (Config.Seconds[rarity] or Config.Seconds.Common) * Perks.Get(player, "HatchMult")
 	return if RunServiceRoblox:IsStudio() then seconds / Config.StudioTimeScale else seconds
 end
 
@@ -484,10 +472,16 @@ local function payOut(player: Player, amount: number, what: string, rarity: stri
 	print(`[HatchService] {player.Name} sold {what} ({rarity}) for {amount} Miles`)
 end
 
+-- During the tutorial its suitcase is there to be hatched, not sold.
+local function inTutorial(player: Player): boolean
+	local step = player:GetAttribute("TutorialStep")
+	return step ~= nil and step ~= "Done"
+end
+
 local function onSellSuitcase(player: Player, cell: Model, spot: Attachment, model: Model)
 	local handle = model.PrimaryPart
 	local rarity = spot:GetAttribute("Suitcase") :: string?
-	if not model.Parent or not handle or not rarity or not canUse(player, cell, handle) then
+	if not model.Parent or not handle or not rarity or not canUse(player, cell, handle) or inTutorial(player) then
 		return
 	end
 	local position = handle.Position
@@ -543,7 +537,7 @@ end
 
 -- A ghost came out of a suitcase (for the registry); pad is where it stands, nil if it went to
 -- storage (then machine is the one it came out of, when there was one).
-function HatchService.OnGhostReleased(callback: (player: Player, data: any, pad: BasePart?, machine: BasePart?) -> ())
+function HatchService.OnGhostReleased(callback: (player: Player, data: any, pad: BasePart?, machine: BasePart?, source: string?) -> ())
 	table.insert(releasedCallbacks, callback)
 end
 
@@ -568,6 +562,15 @@ local function placeOnRack(cell: Model, spot: Attachment, suitcase: Suitcase)
 	sell.Triggered:Connect(function(who: Player)
 		onSellSuitcase(who, cell, spot, model)
 	end)
+	-- No SELL while the owner is in the tutorial (skipping it brings the prompt back).
+	local owner = getOwner(cell)
+	if owner then
+		sell.Enabled = not inTutorial(owner)
+		local watch = owner:GetAttributeChangedSignal("TutorialStep"):Connect(function()
+			sell.Enabled = not inTutorial(owner)
+		end)
+		model.Destroying:Connect(function() watch:Disconnect() end)
+	end
 end
 
 local function freeSpot(cell: Model): Attachment?
@@ -774,7 +777,7 @@ local function clearCell(cell: Model)
 	end
 	cell:SetAttribute("Unclaimed", 0)
 	cell:SetAttribute("MilesRate", 0)
-	cell:SetAttribute("IncomePerHour", 0)
+	cell:SetAttribute("IncomePerSecond", 0)
 end
 
 -- Saving (DataService) ----------------------------------------------------------------------------
@@ -918,7 +921,7 @@ local function refreshRate(cell: Model)
 	end
 	cell:SetAttribute("MilesRate", rate)
 	local owner = getOwner(cell)
-	cell:SetAttribute("IncomePerHour", rate * (if owner then Perks.Get(owner, "MilesMult") else 1) * 3600)
+	cell:SetAttribute("IncomePerSecond", rate * (if owner then Perks.Get(owner, "MilesMult") else 1))
 	if owner then
 		local entries = {}
 		for _, pad in (cell:FindFirstChild("GhostSlots") :: Instance):GetChildren() do
@@ -1015,15 +1018,55 @@ function HatchService.DebugTestShop(player: Player): any
 	return result
 end
 
--- Starter reward goes to storage even if every active slot is full. No avatar creation yields here.
+-- Starter reward: a Jet Lag whose era, year, mutation and destination are rolled like any release
+-- (gate 1, the player's droughts). It goes to storage first, so it is saved even if every active slot
+-- is full; nothing yields before that (receipts). Then, in the hangar, it moves onto a free pad if
+-- there is one, and the release cut scene plays (ending on SENT TO STORAGE when there is no room).
+-- During a run there is no scene, only the ghost waiting in storage.
 function HatchService.GrantStarterGhost(player: Player)
-	local data = GhostService.FillSpecimen({ type = "Pilot", rarity = "Epic", era = AllConfig.Ghosts.Eras[1].Name,
-		mutation = "None", destination = AllConfig.Ghosts.Destinations[1], gate = 1 })
+	local data = GhostService.Roll("Legendary", 1, if pitySource then pitySource(player) else nil, "Jet Lag")
 	storedGhosts[player] = storedGhosts[player] or {}
-	storedGhosts[player][HttpService:GenerateGUID(false)] = data
+	local key = HttpService:GenerateGUID(false)
+	storedGhosts[player][key] = data
 	local cell = getCell(player)
 	if cell then HatchService.RefreshRate(cell) end
-	for _, callback in releasedCallbacks do callback(player, data) end
+	print(`[HatchService] {player.Name} got the starter {data.type} ({data.era}, {data.mutation}, → {data.destination})`)
+	if not cell or player:GetAttribute("RunId") ~= nil then
+		for _, callback in releasedCallbacks do callback(player, data, nil, nil, "StarterPack") end
+		return
+	end
+	task.spawn(function()
+		local placed: BasePart? = nil
+		changeGhosts(player, function()
+			local stored = storedGhosts[player]
+			local pad = freePad(cell)
+			if not pad or not stored or stored[key] ~= data then return end
+			HatchService.PlaceGhost(cell, pad, data, player)
+			stored[key] = nil
+			placed = pad
+			HatchService.RefreshRate(cell)
+		end)
+		local machines = cell:FindFirstChild("HatchSlots")
+		local machine = if placed then nil elseif machines then machines:FindFirstChild("Slot_1") :: BasePart? else nil
+		for _, callback in releasedCallbacks do callback(player, data, placed, machine, "StarterPack") end
+	end)
+end
+
+-- Studio only (/allghosts): one ghost of every type into storage, to look at their models. They are
+-- saved like any other; nothing is added to the Registry.
+function HatchService.DebugGrantAll(player: Player): number
+	storedGhosts[player] = storedGhosts[player] or {}
+	local count = 0
+	for _, rarity in AllConfig.Suitcases.Rarities do
+		for _, entry in AllConfig.Ghosts.Types[rarity.Name] or {} do
+			storedGhosts[player][HttpService:GenerateGUID(false)] = GhostService.FillSpecimen({ type = entry.Name, rarity = rarity.Name,
+				era = "Modern", mutation = "None", destination = AllConfig.Ghosts.Destinations[1], gate = 1 })
+			count += 1
+		end
+	end
+	local cell = getCell(player)
+	if cell then HatchService.RefreshRate(cell) end
+	return count
 end
 
 -- What a cell has open, for its locked slots to show; waiting suitcases take newly opened spots.
@@ -1115,7 +1158,7 @@ function HatchService.Start()
 			end
 		end
 	end
-	-- Keep fractions and old uncollected savings, but pay directly every five seconds.
+	-- Keep fractions and old uncollected savings, but pay directly every PayoutInterval.
 	task.spawn(function()
 		local elapsed = 0
 		while true do
@@ -1128,7 +1171,7 @@ function HatchService.Start()
 				local owner = getOwner(cell)
 				if owner and owner:GetAttribute("DataLoaded") == true then
 					local rate = ((cell:GetAttribute("MilesRate") :: number?) or 0) * Perks.Get(owner, "MilesMult")
-					cell:SetAttribute("IncomePerHour", rate * 3600)
+					cell:SetAttribute("IncomePerSecond", rate)
 					local earned = ((cell:GetAttribute("Unclaimed") :: number?) or 0) + rate * seconds
 					local whole = if pay then math.floor(earned) else 0
 					if whole > 0 then

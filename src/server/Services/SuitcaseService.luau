@@ -12,6 +12,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AllConfig = require(Shared:WaitForChild("Config") :: ModuleScript) :: any
 local Config = AllConfig.Suitcases
+local Progression = require(Shared.TerminalProgression)
 local PizzaConfig = AllConfig.Pizza
 local Services = script.Parent
 local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript) :: any
@@ -143,6 +144,15 @@ local function rollFor(run, gate: number, rowsDeeper: number): string
 	if not luck then
 		return rolled
 	end
+	-- A player who has brought suitcases home but never an Epic (or better): the first suitcase of
+	-- the run is one (FirstEpic). Lost by fainting, it comes again in the next run.
+	local first = Config.LuckyBreak.FirstEpic
+	if first and not state.firstEpicChecked then
+		state.firstEpicChecked = true
+		if luck.Taken >= first.AfterSuitcases and (luck.Epic or 0) >= luck.Taken and rankOf(rolled) < rankOf("Epic") then
+			return "Epic"
+		end
+	end
 	local newPlayer = luck.Taken < Config.LuckyBreak.NewPlayerSuitcases
 	for _, tier in Config.LuckyBreak.Tiers do
 		if state.rng:NextNumber() < luckyChance(tier, (luck[tier.Rarity] or 0) + 1, newPlayer) then
@@ -152,7 +162,7 @@ local function rollFor(run, gate: number, rowsDeeper: number): string
 	return rolled
 end
 
--- A suitcase taken: the droughts of everything up to its rarity end, the others go on.
+-- A suitcase brought home: the droughts of everything up to its rarity end, the others go on.
 local function recordTaken(player: Player, rarity: string)
 	local luck = luckOf(player)
 	if not luck then
@@ -275,9 +285,6 @@ local function take(player: Player, model: Model, rarity: string, gate: number, 
 		table.insert(list, item)
 		attachToBack(player, item, #list)
 	end
-	if not run.tutorial then
-		recordTaken(player, rarity)
-	end
 	Feedback.Send(player, "Suitcase", { rarity = rarity, position = position })
 	local tier = AllConfig.Feedback.Tiers[rarity]
 	if tier and tier.Server then
@@ -374,7 +381,7 @@ end
 -- One suitcase every RoomsPerSuitcase rooms from MinRoomIndex (2, 4, 6...), on a steady beat a
 -- player can count on; if that room has no place for it, it goes in the next one that does.
 local function onRoomGenerated(room: Model, index: number, run)
-	if run.tutorial or index < Config.MinRoomIndex then
+	if run.tutorial or index < Config.MinRoomIndex or Progression.IsArrival(run, index) then
 		return
 	end
 	local state = run.data.Suitcases
@@ -404,9 +411,16 @@ function SuitcaseService.PlaceWingSuitcase(wing: Model, index: number, run)
 	spawnSuitcase(wing, CFrame.new(point.WorldPosition) * yaw, rollFor(run, index, 1), index, run)
 end
 
-local function onPlayerLeftRun(_run, player: Player, kind: string)
+local function onPlayerLeftRun(run, player: Player, kind: string)
 	local list = carried[player] or {}
 	carried[player] = nil
+	-- The lucky break counts suitcases brought home, not picked up: one lost by fainting (or left
+	-- for a better one) does not end a drought.
+	if kind == "Extracted" and not run.tutorial then
+		for _, item in list do
+			recordTaken(player, item.rarity)
+		end
+	end
 	for _, item in list do
 		if item.model then
 			item.model:Destroy()

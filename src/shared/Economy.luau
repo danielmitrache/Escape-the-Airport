@@ -6,11 +6,25 @@ local Config = require(script.Parent:WaitForChild("Config") :: ModuleScript) :: 
 
 local Economy = {}
 
--- Miles per hour of a ghost: its rarity's rate, times its mutation's bonus, times the rare
--- destination's. data needs rarity, mutation and destination.
-function Economy.GhostPerHour(data: any): number
+-- A ghost type's entry in Config.Ghosts.Types, or nil.
+function Economy.FindType(rarity: string, name: string?): any?
+	for _, entry in Config.Ghosts.Types[rarity] or {} do
+		if entry.Name == name then return entry end
+	end
+	return nil
+end
+
+-- Miles a second of a type, before mutation and destination.
+function Economy.TypeRate(rarity: string, name: string?): number
+	local entry = Economy.FindType(rarity, name)
+	return if entry then entry.Rate or 0 else 0
+end
+
+-- Miles a second of a ghost: its type's rate, times its mutation's bonus, times the rare
+-- destination's. data needs type, rarity, mutation and destination.
+function Economy.GhostRate(data: any): number
 	local ghosts = Config.Ghosts
-	local rate = ghosts.MilesPerHour[data.rarity] or 0
+	local rate = Economy.TypeRate(data.rarity, data.type)
 	rate *= ghosts.MutationMultiplier[data.mutation] or 1
 	if table.find(ghosts.RareDestinations, data.destination) then
 		rate *= ghosts.RareDestinationMultiplier
@@ -18,18 +32,25 @@ function Economy.GhostPerHour(data: any): number
 	return rate
 end
 
--- The same, per second: what production adds up.
-function Economy.GhostRate(data: any): number
-	return Economy.GhostPerHour(data) / 3600
+-- What a suitcase of this rarity makes on average: its types' rates by their weights.
+function Economy.AverageRate(rarity: string): number
+	local total, weights = 0, 0
+	for _, entry in Config.Ghosts.Types[rarity] or {} do
+		local weight = entry.Weight or 1
+		total += (entry.Rate or 0) * weight
+		weights += weight
+	end
+	return if weights > 0 then total / weights else 0
 end
 
 function Economy.GhostPrice(data: any): number
-	return math.floor(Economy.GhostPerHour(data) * Config.Sell.GhostHoursOfProduction)
+	return math.floor(Economy.GhostRate(data) * Config.Sell.GhostSecondsOfProduction)
 end
 
 function Economy.SuitcasePrice(rarity: string): number
-	local prices = Config.Sell.SuitcasePrices
-	return prices[rarity] or prices.Common
+	local rate = Economy.AverageRate(rarity)
+	if rate <= 0 then rate = Economy.AverageRate("Common") end
+	return math.floor(rate * Config.Sell.SuitcaseSecondsOfProduction)
 end
 
 -- Compact display only. Balances and purchase prices retain their exact values.
@@ -50,9 +71,9 @@ function Economy.FormatNumber(value: number): string
 	return sign .. text .. suffixes[index]
 end
 
--- A rate in Miles per second, written per hour: "+1,200/h".
+-- A rate in Miles per second: "+1.2K/s".
 function Economy.FormatRate(perSecond: number): string
-	return `+{Economy.FormatNumber(perSecond * 3600)}/h`
+	return `+{Economy.FormatNumber(perSecond)}/s`
 end
 
 return Economy

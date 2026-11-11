@@ -1,7 +1,8 @@
 --!strict
 -- Studio only: "/cutscene" in chat plays the release cut scene for the player who typed it, with
 -- any combination, and changes nothing (no ghost is made, nothing is saved). Every part is optional
--- and what is left out is rolled as a real release would roll it; spaces in a value are written _:
+-- and what is left out is rolled as a real release would roll it, except the type: without one, each
+-- rarity goes through its types in turn. Spaces in a value are written _:
 --   /cutscene rarity=Mythic mutation=Red-Eye dest=THE_MOON era=1980s year=1984 type=Pilot gate=40 new stored
 --   /cutscene help     lists the values
 -- "new" shows it as a first find; "stored" plays the no-room ending (SENT TO STORAGE).
@@ -18,6 +19,8 @@ local GhostService = require(Server:WaitForChild("Services"):WaitForChild("Ghost
 local Feedback = require(Server:WaitForChild("Util"):WaitForChild("Feedback") :: ModuleScript) :: any
 
 local CutsceneCommand = {}
+-- Without a type, each rarity goes through its types in order, so every one gets seen.
+local nextType: { [Player]: { [string]: number } } = {}
 
 -- The entry of a list whose name matches, ignoring case.
 local function match(list: { any }, value: string?, nameOf: ((any) -> string)?): any
@@ -84,6 +87,15 @@ local function play(player: Player, message: string)
 	local data = GhostService.Roll(rarity, tonumber(args.gate) or 1)
 	if ghostType then
 		data.type = ghostType
+	else
+		local list = Config.Types[rarity] or {}
+		local turns = nextType[player] or {}
+		nextType[player] = turns
+		local index = (turns[rarity] or 0) % math.max(1, #list) + 1
+		turns[rarity] = index
+		if list[index] then
+			data.type = list[index].Name
+		end
 	end
 	local era = match(Config.Eras, args.era, byName)
 	local year = tonumber(args.year)
@@ -141,6 +153,9 @@ function CutsceneCommand.Init()
 		end
 	end)
 	command.Parent = TextChatService
+	Players.PlayerRemoving:Connect(function(player: Player)
+		nextType[player] = nil
+	end)
 end
 
 return CutsceneCommand

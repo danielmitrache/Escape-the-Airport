@@ -11,7 +11,7 @@ function WindowUtil.CloseOthers(except: string)
 	local player = game:GetService("Players").LocalPlayer
 	local playerGui = player:FindFirstChildOfClass("PlayerGui")
 	if not playerGui then return end
-	for _, name in { "GhostsHUD", "InventoryHUD", "ItemShopHUD", "GhostBuyerHUD", "ShopHUD", "RegistryHUD" } do
+	for _, name in { "GhostsHUD", "InventoryHUD", "ItemShopHUD", "GhostBuyerHUD", "ShopHUD", "BaseUpgradeHUD", "RegistryHUD" } do
 		if name ~= except then
 			local gui = playerGui:FindFirstChild(name) :: ScreenGui?
 			if gui then

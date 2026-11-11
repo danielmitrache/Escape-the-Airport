@@ -26,6 +26,10 @@ local function picture(view: ViewportFrame, data: any): boolean
 	local previews = ReplicatedStorage:FindFirstChild("GhostPreviews")
 	local source = previews and previews:FindFirstChild(data.type) :: Model?
 	if not source then return false end
+	-- A portrait being redrawn for another ghost drops the old one first.
+	for _, old in view:GetChildren() do
+		if old:IsA("WorldModel") or old:IsA("Camera") then old:Destroy() end
+	end
 	local model = source:Clone()
 	-- The preview is a still portrait; no production, effects, tags or animation scripts.
 	for _, child in model:GetDescendants() do
@@ -138,7 +142,7 @@ function GhostListView.New(gui: ScreenGui, title: string, activate: (any) -> ())
 				text.TextSize = 25
 				text.TextScaled = false
 				text.TextWrapped = true
-				row = { card = card, entry = entry, portrait = view, pictured = false }
+				row = { card = card, entry = entry, portrait = view, pictured = nil :: string? }
 				rows[entry.key] = row
 				button.Activated:Connect(function() activate(row.entry) end)
 			end
@@ -170,7 +174,8 @@ function GhostListView.New(gui: ScreenGui, title: string, activate: (any) -> ())
 			WindowUtil.SetText(f, "State", if entry.active then "IN YOUR SPACE" else "IN STORAGE", if entry.active then Color3.fromRGB(120, 230, 140) else Color3.fromRGB(180, 180, 170))
 			local text, confirm = buttonText(entry)
 			WindowUtil.SetButton(f.Action, text, if confirm then WindowUtil.Colors.Red elseif entry.active and title == "YOUR GHOSTS" then WindowUtil.Colors.Grey else WindowUtil.Colors.Green)
-			if not row.pictured then row.pictured = picture(row.portrait, data) end
+			-- Rows are kept by key (an active ghost's is its pad), so redraw when the type changes.
+			if row.pictured ~= data.type and picture(row.portrait, data) then row.pictured = data.type end
 		end
 		for key, row in rows do
 			if not keep[key] then row.card:Destroy() rows[key] = nil end

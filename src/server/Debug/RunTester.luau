@@ -54,9 +54,16 @@ function RunTester.Init()
 		return
 	end
 	require(script.Parent:WaitForChild("CutsceneCommand") :: ModuleScript).Init()
+	require(script.Parent:WaitForChild("GhostGrantCommand") :: ModuleScript).Init()
 	local hook = Instance.new("BindableFunction")
 	hook.Name = "RunTester"
 	hook.OnInvoke = function(command: string, id: any, n: number?): any
+		if command == "revampTest" then return require(script.Parent.RunRevampQA).Generation(n) end
+		if command == "revampAdvance" then return require(script.Parent.RunRevampQA).Advance(Players:GetPlayers()[1], n or 20) end
+		if command == "revampTryDoor" then return require(script.Parent.RunRevampQA).TryChallengeDoor(Players:GetPlayers()[1]) end
+		if command == "terminalTest" then return require(script.Parent.TerminalQA).Generation() end
+		if command == "terminalGalleryTest" then return require(script.Parent.TerminalQA).Gallery() end
+		if command == "terminalIntegrationTest" then return require(script.Parent.TerminalQA).Integration() end
 		if command == "ghostGallery" then return require(script.Parent.GhostRevampQA).Gallery():GetFullName() end
 		if command == "ghostAudit" then return require(script.Parent.GhostRevampQA).Audit() end
 		if command == "ghostAuraTest" then return require(script.Parent.GhostRevampQA).Aura() end
@@ -98,7 +105,7 @@ function RunTester.Init()
 		elseif command == "enter" then
 			-- The first player into a run, as through the terminal gate.
 			local player = Players:GetPlayers()[1]
-			return player ~= nil and RunService.Enter(player)
+			return player ~= nil and RunService.Enter(player, if type(id)=="number" then id else nil)
 		elseif command == "finish" then
 			-- The first player out of their run: "Extracted" or "Fainted".
 			local player = Players:GetPlayers()[1]

@@ -10,6 +10,7 @@
 -- Studio only: "/grant <PassId>", "/ungrant <PassId>" and "/buy <ProductId>" in chat, for testing
 -- before the products exist (their ids are 0 in Config.Monetization).
 
+local HttpService = game:GetService("HttpService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -25,6 +26,7 @@ local HatchService = require(Services:WaitForChild("HatchService") :: ModuleScri
 local Util = Services.Parent:WaitForChild("Util")
 local Feedback = require(Util:WaitForChild("Feedback") :: ModuleScript) :: any
 local PerkEvents = require(Util:WaitForChild("PerkEvents") :: ModuleScript) :: any
+local OfflineMiles = require(Util.OfflineMiles)
 
 local MonetizationService = {}
 
@@ -33,6 +35,7 @@ local passesByGamePass: { [number]: any } = {}
 local productsById: { [string]: any } = {}
 local productsByProductId: { [number]: any } = {}
 local reviveCallbacks: { (player: Player) -> () } = {}
+local offlineCheckouts: { [Player]: { Id: string, Previous: any } } = {}
 
 local function now(): number
 	return workspace:GetServerTimeNow()
@@ -78,6 +81,11 @@ local function grant(player: Player, data: any, product: any, quiet: boolean?)
 	if what.Miles then
 		addMiles(player, what.Miles)
 	end
+	if what.DoubleOffline then
+		OfflineMiles.GrantDouble(player, data)
+		offlineCheckouts[player] = nil
+		player:SetAttribute("OfflineDoubleBusy", nil)
+	end
 	for _, id in what.Boosts or {} do
 		addBoost(player, data, id)
 	end
@@ -102,7 +110,8 @@ local function grant(player: Player, data: any, product: any, quiet: boolean?)
 	end
 	publishCredits(player, data)
 	if quiet then return end
-	Feedback.Send(player, "RobuxPurchase", { name = product.Name })
+	-- The STARTER PACK has a celebration of its own, with its ghost (StarterPackCelebration).
+	if not what.StarterGhost then Feedback.Send(player, "RobuxPurchase", { name = product.Name }) end
 	print(`[MonetizationService] {player.Name} got {product.Id}`)
 	if what.Revive then
 		for _, callback in reviveCallbacks do
@@ -140,6 +149,55 @@ local function processReceipt(info: any): Enum.ProductPurchaseDecision
 		task.wait(0.5)
 	end
 	return Enum.ProductPurchaseDecision.NotProcessedYet
+end
+
+local function cancelOfflineCheckout(player: Player, profile: any, id: string)
+	local checkout = offlineCheckouts[player]
+	if not checkout or checkout.Id ~= id then return end
+	local data = profile.Data
+	if data.OfflineDouble.Id == id then data.OfflineDouble = checkout.Previous end
+	offlineCheckouts[player] = nil
+	OfflineMiles.Publish(player, data)
+	player:SetAttribute("OfflineDoubleBusy", nil)
+end
+
+local function claimOfflineMiles(player: Player, choice: unknown, shownAmount: unknown)
+	if choice ~= "Collect" and choice ~= "Double" then return end
+	local profile = DataService.GetProfile(player)
+	if not profile or not profile:IsActive() or player:GetAttribute("DataLoaded") ~= true
+		or player:GetAttribute("OfflineClaimEligible") ~= true
+		or player:GetAttribute("RunId") ~= nil or offlineCheckouts[player] then return end
+	local data = profile.Data
+	local amount = OfflineMiles.Amount(data)
+	if amount <= 0 or shownAmount ~= amount then return end
+	if choice == "Collect" then
+		if OfflineMiles.Collect(player, data) then profile:Save() end
+		return
+	end
+	local product = productsById.DoubleOfflineMiles
+	if not product or product.ProductId <= 0 or data.OfflineDoubleCredits > 0 then return end
+	local id = HttpService:GenerateGUID(false)
+	offlineCheckouts[player] = { Id = id, Previous = data.OfflineDouble }
+	data.OfflineDouble = { Id = id, Amount = amount }
+	player:SetAttribute("OfflineDoubleBusy", true)
+	-- Confirm the quoted amount is on disk before allowing a Robux charge.
+	profile:Save()
+	local deadline = os.clock() + 15
+	while profile:IsActive() and player.Parent == Players and os.clock() < deadline do
+		local checkout = offlineCheckouts[player]
+		if not checkout or checkout.Id ~= id then return end
+		if player:GetAttribute("RunId") ~= nil then break end
+		local saved = profile.LastSavedData.OfflineDouble
+		if saved and saved.Id == id then
+			local ok = pcall(MarketplaceService.PromptProductPurchase, MarketplaceService, player, product.ProductId)
+			if ok then return end
+			break
+		end
+		task.wait(0.2)
+	end
+	if profile:IsActive() and player.Parent == Players then
+		cancelOfflineCheckout(player, profile, id)
+	end
 end
 
 local function checkPasses(player: Player)
@@ -343,6 +401,11 @@ function MonetizationService.Init()
 		end
 	end
 	MarketplaceService.ProcessReceipt = processReceipt
+	local claimRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ClaimOfflineMiles") :: RemoteEvent
+	claimRemote.OnServerEvent:Connect(claimOfflineMiles)
+	Players.PlayerRemoving:Connect(function(player: Player)
+		offlineCheckouts[player] = nil
+	end)
 	HatchService.OnFinishRequested(function(player: Player, machine: BasePart)
 		local profile = DataService.GetProfile(player)
 		local target = HatchService.GetFinishTarget(player, machine)
@@ -364,6 +427,16 @@ function MonetizationService.Init()
 		if not ok then data.PendingFinishHatch = {} end
 	end)
 	MarketplaceService.PromptProductPurchaseFinished:Connect(function(userId: number, productId: number, purchased: boolean)
+		local offlineProduct = productsById.DoubleOfflineMiles
+		if offlineProduct and productId == offlineProduct.ProductId then
+			local player = Players:GetPlayerByUserId(userId)
+			local checkout = player and offlineCheckouts[player]
+			local profile = player and DataService.GetProfile(player)
+			if not purchased and player and checkout and profile then
+				cancelOfflineCheckout(player, profile, checkout.Id)
+			end
+			return
+		end
 		local product = productsById.SkipHatch
 		if purchased or not product or productId ~= product.ProductId then return end
 		local player = Players:GetPlayerByUserId(userId)

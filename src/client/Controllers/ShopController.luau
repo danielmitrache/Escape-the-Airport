@@ -15,10 +15,8 @@ local Economy = require(Shared.Economy) :: any
 local MilesHud = require(script.Parent.MilesHud)
 local WindowUtil = require(script.Parent.WindowUtil) :: any
 local products = {}
-for _, product in AllConfig.Cell.Upgrades do table.insert(products, product) end
 for _, product in Config.Products do table.insert(products, product) end
 local cards: { [string]: Frame } = {}
-local section = "Space"
 
 local SHOP_PROMPT = "ShopPrompt"
 local CHECK_INTERVAL = 0.3
@@ -36,7 +34,7 @@ local baseColor = Color3.fromRGB(255, 205, 60)
 
 local desk: any
 local function refresh()
-	if desk then desk.Update(player, section) end
+	if desk then desk.Update(player) end
 end
 
 local function pop(instance: GuiObject, from: number)
@@ -140,10 +138,7 @@ function ShopController.Start()
 
     desk = require(script.Parent.MilesDeskView).New(gui, products, function(id: string)
         remote:FireServer(id)
-    end, function(name: string)
-        section = name
-        refresh()
-    end)
+    end, "Run Upgrades")
     window, cards = desk.Window, desk.Cards
     desk.Close.Activated:Connect(function() setOpen(false) end)
 

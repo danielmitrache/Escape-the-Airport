@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config") :: ModuleScript) :: any
 local Perks = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Perks") :: ModuleScript) :: any
+local GodMode = require(ReplicatedStorage.Shared.GodMode)
 
 local Movement = {}
 
@@ -18,7 +19,8 @@ function Movement.Refresh(player: Player)
 	local carried = (player:GetAttribute("SuitcaseCount") :: number?) or 0
 	-- Perks (Robux and locker gear): a speed multiplier, and suitcases weighing less.
 	local slow = carried * Config.Suitcases.SlowPerSuitcase * Perks.Get(player, "SlowMult")
-	humanoid.WalkSpeed = math.max(4, (Config.Movement.WalkSpeed + bonus) * Perks.Get(player, "SpeedMult") - slow)
+	local speed = math.max(4, (Config.Movement.WalkSpeed + bonus) * Perks.Get(player, "SpeedMult") - slow)
+	humanoid.WalkSpeed = speed * (if GodMode.IsActive(player) then 2 else 1)
 end
 
 return Movement

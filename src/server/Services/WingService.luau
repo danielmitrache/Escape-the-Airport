@@ -9,6 +9,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Progression = require(Shared.TerminalProgression)
+local Revamp = require(Shared.RunRevamp)
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Wing
 local Services = script.Parent
 local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript) :: any
@@ -202,6 +204,7 @@ local function buildWing(room: Model, index: number, point: Attachment, run)
 end
 
 local function onRoomGenerated(room: Model, index: number, run)
+	if Progression.IsArrival(run, index) or Revamp.ChallengeAt(index) then return end
 	local point = (room:FindFirstChild("Spawns") :: Folder):FindFirstChild("WingDoor") :: Attachment?
 	if point and not run.tutorial and index >= Config.MinRoomIndex and drawBall(run.data.Wings) then
 		buildWing(room, index, point, run)

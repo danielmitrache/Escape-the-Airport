@@ -1,6 +1,7 @@
 --!strict
--- Two global leaderboards, across every server: the deepest gate reached (BestGate) and Miles per
--- hour (the cell's IncomePerHour, passes and boosts included). Each player's value goes into an
+-- Four global leaderboards, across every server: the deepest gate reached (BestGate), Miles per
+-- second (the cell's IncomePerSecond, passes and boosts included), the rarest ghost ever found
+-- (RarestGhost, GhostOdds) and how many ghost types were found (GhostTypesFound). Each player's value goes into an
 -- OrderedDataStore when it changes (checked every Refresh seconds, and once more on leaving); the
 -- top Size of each are read back on the same beat, with names, and published as JSON on
 -- ReplicatedStorage (Leaderboard_<Id>) for the boards in the hangar (LeaderboardController).
@@ -104,7 +105,22 @@ function LeaderboardService.Init()
 		Store = DataStoreService:GetOrderedDataStore(Config.EarnersStore .. suffix),
 		Read = function(player: Player): number
 			local cell = cellOf(player)
-			return if cell then (cell:GetAttribute("IncomePerHour") :: number?) or 0 else 0
+			return if cell then (cell:GetAttribute("IncomePerSecond") :: number?) or 0 else 0
+		end,
+	})
+	-- The rarest ghost, packed with its odds first (GhostOdds.Encode), so the rarest sorts on top.
+	table.insert(boards, {
+		Id = "Rarest",
+		Store = DataStoreService:GetOrderedDataStore(Config.RarestStore .. suffix),
+		Read = function(player: Player): number
+			return (player:GetAttribute("RarestGhost") :: number?) or 0
+		end,
+	})
+	table.insert(boards, {
+		Id = "Collectors",
+		Store = DataStoreService:GetOrderedDataStore(Config.CollectorsStore .. suffix),
+		Read = function(player: Player): number
+			return (player:GetAttribute("GhostTypesFound") :: number?) or 0
 		end,
 	})
 end

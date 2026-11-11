@@ -17,6 +17,7 @@ local Economy = require(Shared:WaitForChild("Economy") :: ModuleScript) :: any
 local Config = AllConfig.Feedback
 local Art = require(Shared.UIAssets)
 local ReleaseCinematic = require(script.Parent:WaitForChild("ReleaseCinematic") :: ModuleScript) :: any
+local StarterPackCelebration = require(script.Parent:WaitForChild("StarterPackCelebration") :: ModuleScript) :: any
 
 local CONFETTI_COUNT = 45
 local CELEBRATION_SECONDS = 3.6
@@ -120,9 +121,9 @@ local function getGui(): ScreenGui
 end
 
 -- A sound for this client: 2D, or in the world at a part.
-function FeedbackController.PlaySound(id: string?, volume: number?, pitch: number?, at: Instance?)
+function FeedbackController.PlaySound(id: string?, volume: number?, pitch: number?, at: Instance?): Sound?
 	if not id then
-		return
+		return nil
 	end
 	local sound = Instance.new("Sound")
 	sound.SoundId = id
@@ -144,6 +145,7 @@ function FeedbackController.PlaySound(id: string?, volume: number?, pitch: numbe
 		end
 	end)
 	sound:Play()
+	return sound
 end
 
 -- Particles thrown out from a point, and a flash of light.
@@ -581,23 +583,37 @@ handlers.Ghost = function(payload)
 	end
 	local machine = payload.machine
 	local stored = typeof(pad) ~= "Instance" and typeof(machine) == "Instance" and machine:IsA("BasePart")
+	-- The STARTER PACK's ghost: its own celebration first; its button starts the cut scene.
+	local fromPack = payload.source == "StarterPack"
 	if (typeof(pad) == "Instance" and pad:IsA("BasePart")) or stored then
 		local at = (if stored then machine else pad) :: BasePart
-		-- A preview (/cutscene in Studio) is only the scene: nothing came out in the hangar.
-		if not payload.preview then
-			lightColumn(at.Position, color, 10 + FeedbackController.GetRarityRank(rarity) * 3)
-		end
-		ReleaseCinematic.Play(FeedbackController, data, at, payload.isNew == true, stored)
-		if payload.isNew and not payload.preview then
-			FeedbackController.PlaySound(Config.NewGhostSoundId, 0.6)
-			FeedbackController.Toast(`NEW GHOST: {string.upper(data.type)} · added to the Registry`, color)
-		end
-		-- No room in the cell: the ghost waits in storage, which opens on it.
-		if stored then
-			for _, callback in storedCallbacks do
-				task.spawn(callback, data.id)
+		local function release()
+			-- A preview (/cutscene in Studio) is only the scene: nothing came out in the hangar.
+			if not payload.preview then
+				lightColumn(at.Position, color, 10 + FeedbackController.GetRarityRank(rarity) * 3)
+			end
+			ReleaseCinematic.Play(FeedbackController, data, at, payload.isNew == true, stored, fromPack)
+			if payload.isNew and not payload.preview then
+				FeedbackController.PlaySound(Config.NewGhostSoundId, 0.6)
+				FeedbackController.Toast(`NEW GHOST: {string.upper(data.type)} · added to the Registry`, color)
+			end
+			-- No room in the cell: the ghost waits in storage, which opens on it.
+			if stored then
+				for _, callback in storedCallbacks do
+					task.spawn(callback, data.id)
+				end
 			end
 		end
+		if fromPack then
+			task.spawn(StarterPackCelebration.Play, FeedbackController, data, release)
+		else
+			release()
+		end
+		return
+	end
+	if fromPack then
+		-- Bought during a run: no scene, the ghost waits in storage.
+		task.spawn(StarterPackCelebration.Play, FeedbackController, data, nil)
 		return
 	end
 	FeedbackController.Celebrate(rarity, nil)
@@ -779,11 +795,6 @@ handlers.RobuxPurchase = function(payload)
 	robuxCelebration(tostring(payload.name or ""))
 end
 
--- Locker gear bought with Miles.
-handlers.GearBought = function(payload)
-	FeedbackController.PlaySound(Config.PurchaseSoundId, 0.7)
-	FeedbackController.Banner("NEW GEAR!", `{payload.name or ""} · in your locker`, GREEN, 0.9)
-end
 
 -- The CLEANER REPELLENT made it back off.
 handlers.Repelled = function()

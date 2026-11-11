@@ -46,10 +46,22 @@ local Config = {
 		ArrivalHeight = 3,
 		-- Every run pays this many Miles per gate reached: all of it through EXIT, this share after
 		-- fainting, so no run is wasted.
-		MilesPerGate = 15,
+		MilesPerGate = 40,
 		FaintMilesShare = 0.5,
 		-- Every this many gates, a run says how deep it has got.
 		MilestoneEvery = 5,
+	},
+	Terminals = {
+		-- Persistent access is earned by extracting, never merely by reaching a gate.
+		ArrivalSafeRooms = 2,
+		MinDoorsBeforeExit = 6,
+		Departures = {
+			{ StartGate = 1, UnlockGate = 0, Name = "MAIN TERMINAL", Rarity = "Rare", Color = Color3.fromRGB(105, 175, 230) },
+			{ StartGate = 11, UnlockGate = 20, Name = "ABANDONED TERMINAL", Rarity = "Epic", Color = Color3.fromRGB(185, 112, 255) },
+			{ StartGate = 26, UnlockGate = 35, Name = "RESTRICTED TERMINAL", Rarity = "Legendary", Color = Color3.fromRGB(90, 245, 218) },
+			{ StartGate = 51, UnlockGate = 60, Name = "NIGHT TERMINAL", Rarity = "Mythic", Color = Color3.fromRGB(255, 205, 85) },
+			{ StartGate = 81, UnlockGate = 90, Name = "FORBIDDEN TERMINAL", Rarity = "Secret", Color = Color3.fromRGB(118, 255, 210) },
+		},
 	},
 	Hangar = {
 		-- Server-side limit for the terminal gate, above the prompt's own range to tolerate latency.
@@ -60,6 +72,7 @@ local Config = {
 		HomeFormat = "HOLDING CELL %02d",
 		InTerminalFormat = "IN TERMINAL — GATE %d",
 		StatusInterval = 0.5,
+		OfflineReminder = { FirstDelay = 30, Interval = 120, Duration = 5, FadeOut = 0.4 },
 		-- Applied locally while the player is in the hangar; the airport's values are Lighting's own.
 		-- Warm and soft: amber fill instead of white, less contrast, a little haze to blur hard edges.
 		Lighting = {
@@ -98,13 +111,18 @@ local Config = {
 			{ MinGate = 26, Weights = { 25, 32, 27, 13, 3, 0, 0 } },
 			{ MinGate = 51, Weights = { 12, 25, 32, 21, 8, 1.9, 0.1 } },
 			{ MinGate = 81, Weights = { 5, 18, 32, 27, 13, 4.5, 0.5 } },
+			{ MinGate = 120, Weights = { 2, 10, 28, 32, 19, 7.5, 1.5 } },
+			{ MinGate = 160, Weights = { 0, 5, 20, 35, 25, 11, 4 } },
 		},
 		-- A lucky break on top of the depth table, at any gate, rarest first: a small Chance, which
-		-- from SoftAfter suitcases taken without one of that rarity (or better) climbs to certain at
+		-- from SoftAfter suitcases brought home without one of that rarity (or better) climbs to certain at
 		-- HardAt, so a drought has an end. A player's first NewPlayerSuitcases halve those two where
 		-- NewPlayerHalf is set. Mythic and Secret have no such promise. Luck upgrades do not apply here.
+		-- FirstEpic: once a player has brought home AfterSuitcases suitcases and never an Epic (or
+		-- better), the first suitcase of each run is an Epic, so it comes in the second run or so.
 		LuckyBreak = {
 			NewPlayerSuitcases = 12,
+			FirstEpic = { AfterSuitcases = 1 },
 			Tiers = {
 				{ Rarity = "Secret", Chance = 0.0001 },
 				{ Rarity = "Mythic", Chance = 0.0005 },
@@ -126,11 +144,13 @@ local Config = {
 		MaxDistance = 12,
 		GlowBrightness = 1.2,
 	},
-	-- The two global boards in the hangar (LeaderboardService): how often values are written and
+	-- The four global boards in the hangar (LeaderboardService): how often values are written and
 	-- read back, how many are read (a player outside that sees no rank) and how many are shown.
 	Leaderboards = {
 		GateStore = "BestGate_v1",
-		EarnersStore = "MilesPerHour_v1",
+		EarnersStore = "MilesPerSecond_v1",
+		RarestStore = "RarestGhost_v1",
+		CollectorsStore = "GhostTypesFound_v1",
 		StudioSuffix = "_Studio",
 		Refresh = 60,
 		Size = 100,
@@ -138,17 +158,18 @@ local Config = {
 	},
 	Data = {
 		-- Studio tests write to their own store, so they never touch real players' data.
-		StoreName = "PlayerData_v1",
-		StudioStoreName = "PlayerData_Studio",
+		StoreName = "PlayerData_v2",
+		StudioStoreName = "PlayerData_Studio_v2",
 		-- While away, ghosts keep making Miles for at most this long.
 		OfflineProductionHours = 2,
+		OfflineClaimMinimumSeconds = 5 * 60,
 	},
 	-- Robux: game passes (forever), developer products (each purchase) and timed boosts. Ids are set
 	-- once the products exist in the Creator Hub (0 = not created yet: no prompt, Studio's /grant and
 	-- /buy still work). Price is shown in the shop; the real one is the Creator Hub's. Effects are
 	-- read through shared/Perks:
 	--   MilesMult, SpeedMult, HatchMult, MalaiseMult, GazeMult, SlowMult, FlashlightRange  (multiplied)
-	--   Luck, Revives, CarryBonus, PadBonus, MachineBonus, RackBonus, StartPizza, LoadoutBonus  (added)
+	--   Luck, Revives, CarryBonus, PadBonus, MachineBonus, RackBonus, StartPizza  (added)
 	--   NightVision, CleanerRepel, KeycardXray  (on or off)
 	Monetization = {
 		-- Toggle: the player can turn it off and on in the inventory. Short: the line on its shop card.
@@ -166,12 +187,13 @@ local Config = {
 		-- Grants: Miles, timed Boosts, selected-hatcher finish, Revive tokens, and the fixed StarterGhost.
 		-- Once products remain marked owned. ContextOnly products never appear in the SHOP catalog.
 		Products = {
-			{ Id = "StarterPack", Name = "STARTER PACK", ProductId = 3729561248, Price = 99, Once = true, Short = "Epic Pilot + 10,000 Miles + 3 revives", Description = "A guaranteed Epic Pilot ghost in storage, 10,000 Miles and 3 saved revives. One per player.", Grant = { Miles = 10000, Revive = 3, StarterGhost = true } },
-			{ Id = "MilesS", Name = "SMALL MILES PACK", ProductId = 3729561361, Price = 9, Short = "1,000 Miles", Grant = { Miles = 1000 } },
-			{ Id = "MilesM", Name = "MEDIUM MILES PACK", ProductId = 3729561426, Price = 19, Short = "2,500 Miles", Grant = { Miles = 2500 } },
-			{ Id = "MilesL", Name = "LARGE MILES PACK", ProductId = 3729561572, Price = 49, Short = "7,500 Miles", Grant = { Miles = 7500 } },
-			{ Id = "MilesXL", Name = "EXTRA LARGE MILES PACK", ProductId = 3729561706, Price = 299, Short = "50,000 Miles", Grant = { Miles = 50000 } },
+			{ Id = "StarterPack", Name = "STARTER PACK", ProductId = 3729561248, Price = 99, Once = true, Short = "Legendary Jet Lag + 100,000 Miles + 3 revives", Description = "A guaranteed Legendary Jet Lag ghost, 100,000 Miles and 3 saved revives. One per player.", Grant = { Miles = 100000, Revive = 3, StarterGhost = true } },
+			{ Id = "MilesS", Name = "SMALL MILES PACK", ProductId = 3729561361, Price = 9, Short = "50,000 Miles", Grant = { Miles = 50000 } },
+			{ Id = "MilesM", Name = "MEDIUM MILES PACK", ProductId = 3729561426, Price = 19, Short = "150,000 Miles", Grant = { Miles = 150000 } },
+			{ Id = "MilesL", Name = "LARGE MILES PACK", ProductId = 3729561572, Price = 49, Short = "500,000 Miles", Grant = { Miles = 500000 } },
+			{ Id = "MilesXL", Name = "EXTRA LARGE MILES PACK", ProductId = 3729561706, Price = 299, Short = "5,000,000 Miles", Grant = { Miles = 5000000 } },
 			{ Id = "SkipHatch", Name = "FINISH HATCH", ProductId = 3729561781, Price = 29, ContextOnly = true, Short = "Finish this suitcase now", Description = "Finish the suitcase at the hatcher you selected.", Grant = { Skip = "Selected" } },
+			{ Id = "DoubleOfflineMiles", Name = "X2 OFFLINE MILES", ProductId = 3730266486, Price = 49, ContextOnly = true, Grant = { DoubleOffline = true } },
 			{ Id = "SecondWind", Name = "1 REVIVE", ProductId = 3729561878, Price = 35, Short = "A revive for your next faint", Description = "Get back up where you fainted, suitcases and all.", Grant = { Revive = 1 } },
 			{ Id = "Revives3", Name = "3 REVIVES", ProductId = 0, Price = 95, Short = "3 saved revives", Description = "Keep 3 revives for future runs.", Grant = { Revive = 3 } },
 			{ Id = "Revives5", Name = "5 REVIVES", ProductId = 0, Price = 149, Short = "5 saved revives", Description = "Keep 5 revives for future runs.", Grant = { Revive = 5 } },
@@ -194,21 +216,6 @@ local Config = {
 		UngrantCommand = "/ungrant",
 		BuyCommand = "/buy",
 	},
-	-- The locker: run gear bought once with Miles. Up to Slots of it goes into a run (more with
-	-- LoadoutBonus). Weaker than what Robux buys. Effects as in Monetization.
-	Locker = {
-		Slots = 2,
-		Items = {
-			{ Id = "Sneakers", Short = "+10% walking speed", Name = "SNEAKERS", Price = 12000, Description = "+10% walking speed.", Effects = { SpeedMult = 1.1 } },
-			{ Id = "BigFlashlight", Short = "A longer flashlight beam", Name = "BIG FLASHLIGHT", Price = 20000, Description = "The beam reaches 40% further.", Effects = { FlashlightRange = 1.4 } },
-			{ Id = "Thermos", Short = "Malaise rises 15% slower", Name = "THERMOS", Price = 25000, Description = "Malaise rises 15% slower.", Effects = { MalaiseMult = 0.85 } },
-			{ Id = "Sunglasses", Short = "The Queue takes 25% longer", Name = "SUNGLASSES", Price = 18000, Description = "Looking at The Queue builds up 20% slower.", Effects = { GazeMult = 0.8 } },
-			{ Id = "PaddedStraps", Short = "Suitcases weigh 30% less", Name = "PADDED STRAPS", Price = 15000, Description = "Suitcases slow you down 30% less.", Effects = { SlowMult = 0.7 } },
-			{ Id = "LuckyKeychain", Short = "+10% rare suitcases", Name = "LUCKY KEYCHAIN", Price = 40000, Description = "Rare and rarer suitcases are 10% likelier.", Effects = { Luck = 0.1 } },
-		},
-		-- Server-side limit between two requests.
-		Cooldown = 0.25,
-	},
 	-- Starting capacity. Ghost spaces and incubators expand at the Miles Desk.
 	-- The luggage rack can still expand through its storage pass.
 	Cell = {
@@ -216,14 +223,14 @@ local Config = {
 		Machines = 3,
 		RackSpots = 6,
 		Upgrades = {
-			{ Id = "GhostSpace", Name = "+2 GHOST SPACES", PerLevel = 2, Prices = { 250000, 1000000 }, Section = "Space" },
-			{ Id = "Incubators", Name = "+1 INCUBATOR", PerLevel = 1, Prices = { 500000, 2000000 }, Section = "Space" },
-			{ Id = "RackSpace", Name = "+2 RACK SPACE", PerLevel = 2, Prices = { 150000, 600000 }, Section = "Space" },
+			{ Id = "GhostSpace", Name = "+2 GHOST SPACES", PerLevel = 2, Prices = { 3000000, 1500000000 }, Section = "Space" },
+			{ Id = "Incubators", Name = "+1 INCUBATOR", PerLevel = 1, Prices = { 20000000, 8000000000 }, Section = "Space" },
+			{ Id = "RackSpace", Name = "+2 RACK SPACE", PerLevel = 2, Prices = { 500000, 200000000 }, Section = "Space" },
 		},
 	},
 	Shop = {
 		-- Prices are per level, in order, and climb steeply: the late levels are long-term goals.
-		-- (Ghosts make 150 to 75,000 Miles an hour each, up to 8 of them.) Effect gets the level's share
+		-- (Ghosts make 1 to 5,000,000 Miles a second each, before mutations.) Effect gets the level's share
 		-- (a percentage when PerLevel is below 1); "per level" is added when there is more than one.
 		Products = {
 			{
@@ -231,7 +238,7 @@ local Config = {
 				Name = "BIGGER BATTERY",
 				Effect = "The flashlight lasts %d%% longer",
 				PerLevel = 0.2,
-				Prices = { 200, 900, 3500, 14000, 50000, 100000, 180000, 300000, 500000, 800000 },
+				Prices = { 3000, 20000, 130000, 820000, 5400000, 35000000, 230000000, 1500000000, 9600000000, 62000000000 },
 			},
 			{
 				Id = "Malaise",
@@ -239,47 +246,26 @@ local Config = {
 				Effect = "Malaise rises %d%% slower",
 				-- 60% at level 10: any more and Malaise stops being a threat.
 				PerLevel = 0.06,
-				Prices = { 200, 900, 3500, 14000, 50000, 100000, 180000, 300000, 500000, 800000 },
+				Prices = { 3000, 20000, 130000, 820000, 5400000, 35000000, 230000000, 1500000000, 9600000000, 62000000000 },
 			},
 			{
 				Id = "Speed",
 				Name = "WALKING SPEED",
 				Effect = "+%d walking speed",
 				PerLevel = 1,
-				Prices = { 300, 1300, 5000, 20000, 70000, 150000, 300000, 600000, 1000000, 1500000 },
-			},
-			{
-				Id = "StartPizza",
-				Name = "PACKED LUNCH",
-				Effect = "Start each run with %d more pizza slice",
-				PerLevel = 1,
-				Prices = { 1500, 7000, 30000 },
-			},
-			{
-				Id = "StartMasterKey",
-				Name = "SPARE MASTER KEY",
-				Effect = "Start each run with a master key",
-				PerLevel = 1,
-				Prices = { 60000 },
-			},
-			{
-				Id = "HatchSpeed",
-				Section = "Space",
-				Name = "FASTER HATCHING",
-				Effect = "Suitcases hatch %d%% faster",
-				PerLevel = 0.08,
-				Prices = { 2500, 10000, 40000, 150000, 500000 },
+				Prices = { 4500, 29000, 190000, 1200000, 8000000, 52000000, 340000000, 2200000000, 14000000000, 93000000000 },
 			},
 			{
 				Id = "Luck",
 				Name = "LUCKY CHARM",
 				Effect = "Rare and rarer suitcases are %d%% likelier",
 				PerLevel = 0.2,
-				Prices = { 5000, 20000, 80000, 300000, 1000000 },
+				Prices = { 100000, 1800000, 32000000, 580000000, 10000000000 },
 			},
 		},
-		-- Server-side limit: buying only at the desk.
+		-- Server-side ranges for the Miles desk and the owner's base kiosk.
 		MaxDistance = 20,
+		BaseMaxDistance = 12,
 		BuyCooldown = 0.3,
 		-- Studio only: "/miles 1000" in chat gives Miles.
 		DebugCommand = "/miles",
@@ -293,7 +279,7 @@ local Config = {
 		DarkRoom = 2,
 		LockedRoom = 3,
 		SuitcaseRoom = 3,
-		SuitcaseRarity = "Rare",
+		SuitcaseRarity = "Uncommon",
 		ExitRoom = 4,
 		-- The tutorial's hatch, whatever the rarity.
 		HatchSeconds = 10,
@@ -313,18 +299,10 @@ local Config = {
 	-- Selling: a suitcase off the rack (in the owner's cell, or in the RACK FULL window), a ghost
 	-- only at the GHOST BUYER counter in the hangar.
 	Sell = {
-		-- Suitcases, by rarity: about a third of what the ghost inside sells for.
-		SuitcasePrices = {
-			Common = 50,
-			Uncommon = 150,
-			Rare = 500,
-			Epic = 1500,
-			Legendary = 5000,
-			Mythic = 15000,
-			Secret = 40000,
-		},
-		-- A ghost sells for this many hours of what it makes.
-		GhostHoursOfProduction = 1,
+		-- A ghost sells for this many seconds of what it makes; a suitcase for this many seconds of
+		-- what its rarity makes on average (its types' Rate by Weight): about a third of the ghost.
+		GhostSecondsOfProduction = 3600,
+		SuitcaseSecondsOfProduction = 1200,
 		-- Held, so nothing is sold by accident; on R, beside the Hatch prompt (E).
 		HoldSeconds = 1.2,
 		KeyCode = Enum.KeyCode.R,
@@ -338,13 +316,13 @@ local Config = {
 	Hatch = {
 		-- Seconds in a hatching machine, by rarity (GDD). The timer runs on server time.
 		Seconds = {
-			Common = 120,
-			Uncommon = 300,
-			Rare = 900,
-			Epic = 2700,
-			Legendary = 7200,
-			Mythic = 21600,
-			Secret = 43200,
+			Common = 60,
+			Uncommon = 180,
+			Rare = 420,
+			Epic = 900,
+			Legendary = 2700,
+			Mythic = 7200,
+			Secret = 14400,
 		},
 		-- Studio only, to test quickly: every timer is divided by this.
 		StudioTimeScale = 60,
@@ -360,46 +338,56 @@ local Config = {
 		-- Visual size in the owner's space. Specimen identity and production do not change.
 		RarityScale = { Common = 0.95, Uncommon = 1.08, Rare = 1.24, Epic = 1.44, Legendary = 1.78, Mythic = 2.08, Secret = 2.42 },
 		-- Presentation only. The legacy type Scale below still defines specimen height/weight on new rolls.
-		VisualTypeScale = { ["Lost Kid"] = 0.74 },
+		-- The Last Bus: a whole bus at Secret size (2.42) filled the cell (footprint 20 of a 32-wide
+		-- cell); at 0.7 it is still the biggest ghost, about The Carousel's size.
+		VisualTypeScale = { ["Lost Kid"] = 0.74, ["The Last Bus"] = 0.7 },
 		VisualAccents = { Legendary = Color3.fromRGB(90, 245, 218), Mythic = Color3.fromRGB(255, 210, 83), Secret = Color3.fromRGB(118, 255, 210) },
 		-- By rarity: the passengers who never left. Color is the body; Scale shrinks the small ones;
-		-- Note is the Registry's line about them.
+		-- Note is the Registry's line about them (LF-001 onwards, in this order). Rate: Miles a second
+		-- before mutation and destination. Weight: how often it is the one a suitcase of that rarity holds.
 		Types = {
 			Common = {
-				{ Name = "The Napper", Color = Color3.fromRGB(140, 120, 230), Note = "Fell asleep at the gate. Never heard the boarding call." },
-				{ Name = "Backpacker", Color = Color3.fromRGB(200, 160, 70), Note = "Forty countries on the bag. This airport is the last one." },
-				{ Name = "Lost Kid", Color = Color3.fromRGB(90, 170, 240), Scale = 0.72, Note = "Was told to wait right here. Still is." },
-				{ Name = "The Shopper", Color = Color3.fromRGB(240, 150, 190), Note = "Bought everything in Duty Free. Still can't afford the flight home." },
+				{ Name = "The Napper", Rate = 1, Weight = 30, Color = Color3.fromRGB(140, 120, 230), Note = "Fell asleep at the gate. Never heard the boarding call." },
+				{ Name = "Backpacker", Rate = 3, Weight = 20, Color = Color3.fromRGB(200, 160, 70), Note = "Forty countries on the bag. This airport is the last one." },
+				{ Name = "Lost Kid", Rate = 8, Weight = 10, Color = Color3.fromRGB(90, 170, 240), Scale = 0.72, Note = "Was told to wait right here. Still is." },
+				{ Name = "The Shopper", Rate = 2, Weight = 25, Color = Color3.fromRGB(240, 150, 190), Note = "Bought everything in Duty Free. Still can't afford the flight home." },
+				{ Name = "The Gamer", Rate = 5, Weight = 15, Color = Color3.fromRGB(130, 140, 230), Note = "Battery at 1%. Charger in checked luggage." },
 			},
 			Uncommon = {
-				{ Name = "Businessman", Color = Color3.fromRGB(120, 130, 150), Note = "Missed the meeting. Missed every meeting since." },
-				{ Name = "The Surfer", Color = Color3.fromRGB(255, 160, 90), Note = "Waiting for a flight to a wave that is long gone." },
-				{ Name = "Plane Spotter", Color = Color3.fromRGB(120, 170, 120), Note = "Logged every plane that ever landed here. Waiting for one more." },
-				{ Name = "Baggage Handler", Color = Color3.fromRGB(240, 150, 70), Note = "Loaded ten thousand bags. Never found his own." },
+				{ Name = "Businessman", Rate = 12, Weight = 30, Color = Color3.fromRGB(120, 130, 150), Note = "Missed the meeting. Missed every meeting since." },
+				{ Name = "The Surfer", Rate = 18, Weight = 25, Color = Color3.fromRGB(255, 160, 90), Note = "Waiting for a flight to a wave that is long gone." },
+				{ Name = "Plane Spotter", Rate = 40, Weight = 15, Color = Color3.fromRGB(120, 170, 120), Note = "Logged every plane that ever landed here. Waiting for one more." },
+				{ Name = "Baggage Handler", Rate = 60, Weight = 10, Color = Color3.fromRGB(240, 150, 70), Note = "Loaded ten thousand bags. Never found his own." },
+				{ Name = "Duty Free Clerk", Rate = 25, Weight = 20, Color = Color3.fromRGB(235, 200, 150), Note = "Would you like to try our new fragrance? You would. You will." },
 			},
 			Rare = {
-				{ Name = "Influencer", Color = Color3.fromRGB(255, 130, 200), Note = "Posting from the lounge. Nobody has seen the posts." },
-				{ Name = "Flight Attendant", Color = Color3.fromRGB(110, 140, 220), Note = "Still checking that the seatbelts are fastened." },
-				{ Name = "Security Guard", Color = Color3.fromRGB(100, 120, 170), Note = "Please remove your belt, your shoes, your soul." },
-				{ Name = "Sky Chef", Color = Color3.fromRGB(250, 235, 210), Note = "Cooked the in-flight meal for a flight that never left." },
+				{ Name = "Influencer", Rate = 100, Weight = 30, Color = Color3.fromRGB(255, 130, 200), Note = "Posting from the lounge. Nobody has seen the posts." },
+				{ Name = "Flight Attendant", Rate = 500, Weight = 10, Color = Color3.fromRGB(110, 140, 220), Note = "Still checking that the seatbelts are fastened." },
+				{ Name = "Security Guard", Rate = 330, Weight = 15, Color = Color3.fromRGB(100, 120, 170), Note = "Please remove your belt, your shoes, your soul." },
+				{ Name = "Sky Chef", Rate = 150, Weight = 25, Color = Color3.fromRGB(250, 235, 210), Note = "Cooked the in-flight meal for a flight that never left." },
+				{ Name = "The Honeymooners", Rate = 220, Weight = 20, Color = Color3.fromRGB(255, 205, 225), Note = "Two tickets, one window seat. Still arguing about it." },
 			},
 			Epic = {
-				{ Name = "Pilot", Color = Color3.fromRGB(200, 215, 240), Note = "Cleared for take-off. The tower never answered." },
-				{ Name = "The DJ", Color = Color3.fromRGB(170, 110, 255), Note = "Plays the same boarding chime on loop. Forever." },
-				{ Name = "Air Traffic Controller", Color = Color3.fromRGB(130, 210, 160), Note = "Still guiding planes no one else can see." },
+				{ Name = "Pilot", Rate = 5000, Weight = 15, Color = Color3.fromRGB(200, 215, 240), Note = "Cleared for take-off. The tower never answered." },
+				{ Name = "The DJ", Rate = 1000, Weight = 35, Color = Color3.fromRGB(170, 110, 255), Note = "Plays the same boarding chime on loop. Forever." },
+				{ Name = "Air Traffic Controller", Rate = 3000, Weight = 22, Color = Color3.fromRGB(130, 210, 160), Note = "Still guiding planes no one else can see." },
+				{ Name = "Customs Officer", Rate = 1800, Weight = 28, Color = Color3.fromRGB(120, 155, 205), Note = "Anything to declare? Your soul is over the limit." },
 			},
 			Legendary = {
-				{ Name = "The Cleaner", Color = Color3.fromRGB(110, 200, 190), Scale = 1.15, Note = "Kept the terminal spotless. Kept it, and kept it." },
-				{ Name = "Lost Property", Color = Color3.fromRGB(205, 180, 140), Note = "Everything nobody came back for. It came back for them." },
-				{ Name = "Jet Lag", Color = Color3.fromRGB(160, 150, 235), Note = "Lives in every time zone at once. Sleeps in none." },
+				{ Name = "The Cleaner", Rate = 50000, Weight = 15, Color = Color3.fromRGB(110, 200, 190), Scale = 1.15, Note = "Kept the terminal spotless. Kept it, and kept it." },
+				{ Name = "Lost Property", Rate = 10000, Weight = 35, Color = Color3.fromRGB(205, 180, 140), Note = "Everything nobody came back for. It came back for them." },
+				{ Name = "Jet Lag", Rate = 30000, Weight = 22, Color = Color3.fromRGB(160, 150, 235), Note = "Lives in every time zone at once. Sleeps in none." },
+				{ Name = "The Night Shift", Rate = 18000, Weight = 28, Color = Color3.fromRGB(205, 175, 120), Note = "Clocked in in 1979. Never clocked out." },
 			},
 			Mythic = {
-				{ Name = "Final Call", Color = Color3.fromRGB(255, 200, 90), Note = "The last announcement, given a body." },
-				{ Name = "Flight 404", Color = Color3.fromRGB(160, 210, 240), Note = "Departed 1962. Not found." },
+				{ Name = "Final Call", Rate = 500000, Weight = 20, Color = Color3.fromRGB(255, 200, 90), Note = "The last announcement, given a body." },
+				{ Name = "Flight 404", Rate = 280000, Weight = 35, Color = Color3.fromRGB(160, 210, 240), Note = "Departed 1962. Not found." },
+				{ Name = "The Tower", Rate = 150000, Weight = 45, Color = Color3.fromRGB(170, 180, 200), Note = "Sees every runway. Lands nothing." },
 			},
 			Secret = {
-				{ Name = "Still Waiting", Color = Color3.fromRGB(120, 220, 130), Note = "Ordered a pizza to Gate 0. It is on its way." },
-				{ Name = "The Carousel", Color = Color3.fromRGB(230, 190, 130), Note = "Has been turning since opening day. It will not stop for you." },
+				{ Name = "Still Waiting", Rate = 5000000, Weight = 20, Color = Color3.fromRGB(120, 220, 130), Note = "Ordered a pizza to Gate 0. It is on its way." },
+				{ Name = "The Carousel", Rate = 2800000, Weight = 35, Color = Color3.fromRGB(230, 190, 130), Note = "Has been turning since opening day. It will not stop for you." },
+				{ Name = "The Last Bus", Rate = 1500000, Weight = 45, Color = Color3.fromRGB(150, 210, 170), Note = "Drove passengers to the plane for forty years. The plane left. The bus didn't." },
 			},
 		},
 		-- Each era tints the body towards its colour by this much. Years: when a ghost of that era
@@ -426,23 +414,14 @@ local Config = {
 			{ Name = "Cancelled", Weight = 0.9, Color = Color3.fromRGB(200, 200, 200) },
 			{ Name = "Red-Eye", Weight = 0.1, Color = Color3.fromRGB(255, 50, 50) },
 		},
-		DepthFactor = 50,
-		-- Miles a ghost makes per hour, by rarity, times its mutation's and destination's bonus. Shown
-		-- per hour everywhere; produced continuously (Economy.GhostRate is per second).
-		MilesPerHour = {
-			Common = 150,
-			Uncommon = 450,
-			Rare = 1200,
-			Epic = 3600,
-			Legendary = 9000,
-			Mythic = 30000,
-			Secret = 75000,
-		},
-		MutationMultiplier = { None = 1, Soaked = 1.5, Delayed = 3, Cancelled = 6, ["Red-Eye"] = 15 },
-		RareDestinationMultiplier = 2,
-		-- Accrue precisely; pay whole Miles directly to the account every five seconds.
+		DepthFactor = 25,
+		-- Miles a ghost makes per second: its type's Rate (Types), times its mutation's and the rare
+		-- destination's bonus (Economy.GhostRate). Shown per second everywhere.
+		MutationMultiplier = { None = 1, Soaked = 2, Delayed = 5, Cancelled = 15, ["Red-Eye"] = 50 },
+		RareDestinationMultiplier = 3,
+		-- Accrue precisely; pay whole Miles directly to the account every second.
 		ProductionInterval = 1,
-		PayoutInterval = 5,
+		PayoutInterval = 1,
 		Destinations = { "NEW YORK", "DUBAI", "LONDON", "PARIS", "ROME", "BERLIN", "MADRID", "VIENNA", "ISTANBUL", "TOKYO" },
 		RareDestinations = { "ATLANTIS", "YESTERDAY", "GATE 0", "HOME", "NOWHERE", "THE MOON" },
 		RareDestinationChance = 0.03,
@@ -470,10 +449,7 @@ local Config = {
 		MaxDistance = 14,
 	},
 	Power = {
-		-- Each room from MinRoomIndex draws a ball from a bag; a red one means its lights go out
-		-- when the door into it opens. The bag refills when empty. 1 red to 2 black is 33%.
-		BagRedBalls = 1,
-		BagBlackPerRed = 2,
+		-- Eligible rooms draw blackout odds from RunRevamp for their district.
 		MinRoomIndex = 6,
 	},
 	Malaise = {
@@ -593,14 +569,8 @@ local Config = {
 	Queue = {
 		-- Neither QueueService nor QueueController is loaded while this is false.
 		Enabled = true,
-		-- Every room type has Spawns/Queue_* points. Each room from MinRoomIndex draws a ball from a bag;
-		-- 1 red to 9 black is 10%. From LateRoomIndex on, a fresh bag of 1 red to 4 black: 20%.
-		MinRoomIndex = 20,
-		BagRedBalls = 1,
-		BagBlackBalls = 9,
-		LateRoomIndex = 40,
-		LateBagRedBalls = 1,
-		LateBagBlackBalls = 4,
+		-- Starts after the baggage challenge. Later districts draw The Queue more often.
+		MinRoomIndex = 21,
 		Tick = 0.1,
 		-- The figure appears when the door into its room opens and stays this long.
 		ShowSeconds = 5,
@@ -633,13 +603,10 @@ local Config = {
 		GazeTint = 0.75,
 	},
 	Keycard = {
-		-- Each room from MinRoomIndex draws a ball; a red one locks its main door. 3 to 7 is 30%.
-		-- The bag refills when empty.
+		-- Each eligible room draws a lock from its district's bag in RunRevamp.
 		MinRoomIndex = 3,
-		BagRedBalls = 3,
-		BagBlackBalls = 7,
 		-- A room can be both locked and dark only from this room on.
-		MinDarkLockedRoom = 10,
+		MinDarkLockedRoom = 15,
 		SearchSeconds = 1.5,
 		-- How close the keycard's and master key's prompts show (the server allows MaxDistance).
 		PromptDistance = 8,
@@ -678,9 +645,7 @@ local Config = {
 		MinRoomIndex = 5,
 		FirstDelayMin = 20,
 		FirstDelayMax = 35,
-		-- Seconds from the end of one announcement to the start of the next.
-		IntervalMin = 60,
-		IntervalMax = 120,
+		-- Later announcements use the interval for the current district in RunRevamp.
 		WarningSeconds = 12,
 		WaveSeconds = 6,
 		WaveFadeSeconds = 1,
@@ -845,6 +810,14 @@ local Config = {
 			Riser = "rbxassetid://1837834284",
 			Scare = "rbxassetid://9043343295",
 			Thunder = "rbxassetid://72113341430811",
+			-- Delayed: a clock ticking (1 s, looped, sped up with the spinning hands), then an old
+			-- alarm clock going off when the word settles.
+			ClockTick = "rbxassetid://131277917354604",
+			ClockAlarm = "rbxassetid://100741812168783",
+			-- Short and with no ending of their own (the old 8 s success sting sounded like the
+			-- scene was over): one hit under the mutation's slam, a twinkle on a rare city.
+			MutationHit = "rbxassetid://9047207931",
+			RareCity = "rbxassetid://135385970610304",
 		},
 		SpotSoundId = "rbxassetid://9116395085",
 		PickupSoundId = "rbxassetid://2575934454",

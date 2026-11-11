@@ -62,7 +62,7 @@ function P.Step(state: any, time: number, distance: number?)
 		local t = time * item.Speed + item.Phase
 		local radius = item.Radius * (1 + math.sin(time * 0.8 + phase) * 0.035)
 		if item.Ring then
-			local tilt = CFrame.Angles(0.28 + item.Ring * 0.29, time * item.Speed * 0.3, (item.Ring - 2) * 0.32)
+			local tilt = CFrame.Angles(0.28 + item.Ring * 0.29, (time * item.Speed * 0.3) % (math.pi * 2), (item.Ring - 2) * 0.32)
 			local tangent = Vector3.new(-math.sin(t), 0, math.cos(t))
 			item.Node.CFrame = CFrame.new(0, (0.15 + math.sin(time * 0.7 + item.Ring) * 0.13) * state.Scale, 0) * tilt
 				* CFrame.fromMatrix(Vector3.new(math.cos(t) * radius, 0, math.sin(t) * radius), tangent, Vector3.yAxis)
@@ -79,15 +79,20 @@ function P.Step(state: any, time: number, distance: number?)
 		local m, base = item.Motor, item.Base
 		if m.Parent and m.Part0 and m.Part1 then
 			local t = time * item.Speed + item.Phase
+			-- t comes from the server clock (about 1.7e9 s), so an angle is wrapped to one turn before it
+			-- goes into a CFrame, whose float32 maths cannot resolve such a big number: the searchlight
+			-- of The Tower stood still.
+			local turn = t % (math.pi * 2)
 			if item.Kind == "Orbit" then
-				m.C0 = base * CFrame.new(math.cos(t) * item.Radius, math.sin(t * 1.7) * 0.12 * state.Scale, math.sin(t) * item.Radius) * CFrame.Angles(0, -t, 0)
-			elseif item.Kind == "Spin" then m.C0 = base * CFrame.Angles(0, 0, t)
+				m.C0 = base * CFrame.new(math.cos(t) * item.Radius, math.sin(t * 1.7) * 0.12 * state.Scale, math.sin(t) * item.Radius) * CFrame.Angles(0, -turn, 0)
+			elseif item.Kind == "Spin" then m.C0 = base * CFrame.Angles(0, 0, turn)
 			elseif item.Kind == "Bob" then m.C0 = base * CFrame.new(0, math.sin(t) * 0.10 * state.Scale, 0) * CFrame.Angles(0, math.sin(t * 0.7) * 0.06, 0)
 			-- Up and down the body, whatever way the piece itself faces.
 			elseif item.Kind == "Lift" then m.C0 = CFrame.new(0, math.sin(t) * item.Radius, 0) * base
 			-- Snaps from one spot to the next, Speed times a second: a picture that will not hold.
 			elseif item.Kind == "Jitter" then
-				local step = math.floor(time * item.Speed)
+				-- Wrapped: math.noise returns 0 for inputs as big as the server clock.
+				local step = math.floor(time * item.Speed) % 8192
 				local function n(k: number): number return math.noise(step * 0.731, item.Phase * 3.1, k) * 2 end
 				m.C0 = base * CFrame.new(n(1) * item.Radius, n(2) * item.Radius, n(3) * item.Radius) * CFrame.Angles(0, 0, n(4) * 0.4)
 			end
@@ -129,7 +134,19 @@ function P.BakePose(model: Model, ghostType: string)
 	elseif ghostType == "Lost Property" then pose = { RightShoulder = a(0.25, 0, 0.10), LeftShoulder = a(0.15, 0, -0.10), Neck = a(0.15, 0.30, 0) }
 	elseif ghostType == "Jet Lag" then pose = { Neck = a(0.35, 0, 0.15), Waist = a(0.12, 0, 0), RightShoulder = a(1.00, 0, 0.10), RightElbow = a(0.90, 0, 0) }
 	elseif ghostType == "Flight 404" then pose = { RightShoulder = a(2.20, 0, 0.45), RightElbow = a(1.70, 0, 0) }
-	elseif ghostType == "The Carousel" then pose = { LeftShoulder = a(0.30, 0, -0.60), RightShoulder = a(0.30, 0, 0.60) } end
+	elseif ghostType == "The Carousel" then pose = { LeftShoulder = a(0.30, 0, -0.60), RightShoulder = a(0.30, 0, 0.60) }
+	elseif ghostType == "The Gamer" then
+		pose = { LeftShoulder = a(1.10, 0, 0.35), LeftElbow = a(0.60, 0, 0), RightShoulder = a(1.10, 0, -0.35), RightElbow = a(0.60, 0, 0), Neck = a(0.35, 0, 0) }
+	elseif ghostType == "Duty Free Clerk" then
+		pose = { RightShoulder = a(1.30, 0, 0.25), RightElbow = a(0.30, 0, 0), LeftShoulder = a(0.70, 0, -0.10), LeftElbow = a(0.70, 0, 0) }
+	elseif ghostType == "The Honeymooners" then
+		pose = { RightShoulder = a(0.25, 0, 0.60), LeftShoulder = a(0.60, 0, -0.10), LeftElbow = a(0.60, 0, 0), Neck = a(0, -0.30, 0) }
+	elseif ghostType == "Customs Officer" then
+		pose = { RightShoulder = a(1.70, 0, 0.20), RightElbow = a(0.60, 0, 0), LeftShoulder = a(0.70, 0, -0.10), LeftElbow = a(0.70, 0, 0) }
+	elseif ghostType == "The Night Shift" then pose = { RightShoulder = a(0.50, 0, 0.15), RightElbow = a(0.40, 0, 0), LeftShoulder = a(0.05, 0, -0.10) }
+	elseif ghostType == "The Tower" then pose = { LeftShoulder = a(0.20, 0, -0.35), RightShoulder = a(0.20, 0, 0.35) }
+	elseif ghostType == "The Last Bus" then
+		pose = { LeftShoulder = a(1.00, 0, 0.32), LeftElbow = a(0.40, 0, 0), RightShoulder = a(1.00, 0, -0.32), RightElbow = a(0.40, 0, 0) } end
 	local motors, welds = {}, {}
 	for _, item in model:GetDescendants() do
 		if item:IsA("Motor6D") then table.insert(motors, item)

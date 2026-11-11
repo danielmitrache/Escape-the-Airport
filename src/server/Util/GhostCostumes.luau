@@ -456,6 +456,198 @@ function C.Build(model: Model, ghostType: string, glow: Color3)
 			piece(`CrownCase{i}`, "Head", V(0.36, 0.30, 0.14), CF(math.cos(t) * 0.72, 0.92, math.sin(t) * 0.72) * A(0, -t + math.pi / 2, 0), colors[i])
 		end
 		piece("Bowtie", "UpperTorso", V(0.50, 0.22, 0.12), CF(0, 0.56, -0.58), Color3.fromRGB(255, 170, 60))
+	elseif ghostType == "The Gamer" then
+		local hoodie, pink, lime = Color3.fromRGB(66, 58, 118), Color3.fromRGB(255, 140, 200), Color3.fromRGB(110, 255, 140)
+		uniform(hoodie, Color3.fromRGB(44, 46, 58), lime)
+		piece("HoodBack", "Head", V(1.46, 1.00, 0.32), CF(0, 0.05, 0.72), hoodie, Enum.Material.Fabric)
+		piece("Hair", "Head", V(1.36, 0.30, 1.32), CF(0, 0.64, 0.02), Color3.fromRGB(60, 40, 70))
+		piece("HoodiePocket", "UpperTorso", V(1.10, 0.42, 0.12), CF(0, -0.34, -0.56), Color3.fromRGB(56, 48, 102), Enum.Material.Fabric)
+		for _, side in { -1, 1 } do
+			piece("Drawstring", "UpperTorso", V(0.06, 0.55, 0.06), CF(side * 0.20, 0.30, -0.56), WHITE)
+			-- Cat-ear headphones.
+			piece("HeadphoneCup", "Head", V(0.30, 0.70, 0.70), CF(side * 0.79, 0.05, 0), pink)
+			piece("HeadphoneLight", "Head", V(0.07, 0.40, 0.40), CF(side * 0.97, 0.05, 0), lime, Enum.Material.Neon)
+			piece("CatEar", "Head", V(0.34, 0.34, 0.16), CF(side * 0.45, 0.98, 0) * A(0, 0, math.pi / 4), pink)
+			piece("CatEarInner", "Head", V(0.20, 0.20, 0.06), CF(side * 0.45, 0.98, -0.10) * A(0, 0, math.pi / 4), WHITE)
+		end
+		piece("HeadphoneBand", "Head", V(1.62, 0.16, 0.28), CF(0, 0.80, 0), pink)
+		-- The handheld console, held up in front of the face, its screen towards it.
+		local console = CF(0, -0.15, -1.45) * A(-0.75, 0, 0)
+		piece("Console", "UpperTorso", V(1.40, 0.62, 0.18), console, INK)
+		piece("ConsoleScreen", "UpperTorso", V(0.66, 0.44, 0.04), console * CF(0, 0.02, 0.10), Color3.fromRGB(90, 230, 255), Enum.Material.Neon)
+		for i, b in { { -0.50, 0.08, RED }, { -0.42, -0.10, GOLD }, { 0.45, 0.10, lime }, { 0.52, -0.06, Color3.fromRGB(80, 160, 255) } } do
+			piece(`ConsoleButton{i}`, "UpperTorso", V(0.10, 0.10, 0.06), console * CF(b[1] :: number, b[2] :: number, 0.10), b[3] :: Color3, nil, Enum.PartType.Ball)
+		end
+		for i = 1, 4 do piece(`ChargeCable{i}`, "UpperTorso", V(0.05, 0.32, 0.05), console * CF(0.45 - i * 0.04, -0.45 - i * 0.28, 0) * A(0, 0, i * 0.18), WHITE) end
+	elseif ghostType == "Duty Free Clerk" then
+		uniform(Color3.fromRGB(36, 36, 44), Color3.fromRGB(30, 30, 38), GOLD)
+		lapels(GOLD)
+		piece("Blouse", "UpperTorso", V(0.56, 1.00, 0.08), CF(0, 0.10, -0.56), WHITE)
+		piece("NeckBow", "UpperTorso", V(0.46, 0.20, 0.14), CF(0, 0.55, -0.62), Color3.fromRGB(200, 40, 70), Enum.Material.Fabric)
+		piece("NameBadge", "UpperTorso", V(0.36, 0.18, 0.05), CF(-0.48, 0.30, -0.62), GOLD, Enum.Material.Metal)
+		local hair = Color3.fromRGB(40, 30, 34)
+		piece("SleekHair", "Head", V(1.38, 0.30, 1.34), CF(0, 0.65, 0.02), hair)
+		piece("HairBack", "Head", V(1.38, 0.90, 0.30), CF(0, 0.18, 0.70), hair)
+		piece("Ponytail", "Head", V(0.42, 0.80, 0.42), CF(0, 0.05, 0.98), hair, nil, Enum.PartType.Ball)
+		piece("Lips", "Head", V(0.26, 0.07, 0.05), CF(0, -0.20, -0.67), Color3.fromRGB(200, 40, 70))
+		-- The perfume she sprays: a glass bottle, a gold cap and the bulb.
+		-- The arm is held out, so the bottle is turned to stand upright in front of the hand.
+		local bottle = CF(0, -0.40, -0.30) * A(-math.pi / 2, 0, 0)
+		piece("PerfumeBottle", "RightHand", V(0.40, 0.55, 0.30), bottle, Color3.fromRGB(255, 150, 200), Enum.Material.Glass)
+		piece("PerfumeCap", "RightHand", V(0.20, 0.18, 0.20), bottle * CF(0, 0.36, 0), GOLD, Enum.Material.Metal)
+		piece("PerfumeNozzle", "RightHand", V(0.06, 0.06, 0.20), bottle * CF(0, 0.40, -0.16), GOLD, Enum.Material.Metal)
+		piece("PerfumeBulb", "RightHand", V(0.30, 0.30, 0.30), bottle * CF(0.36, 0.10, 0), Color3.fromRGB(230, 60, 120), nil, Enum.PartType.Ball)
+		-- A tray of samples, held flat in front.
+		local tray = CF(0, -0.45, -0.10) * A(-math.pi / 2, 0, 0)
+		piece("SampleTray", "LeftHand", V(1.10, 0.08, 0.70), tray, GOLD, Enum.Material.Metal)
+		for i, color in { Color3.fromRGB(255, 150, 200), Color3.fromRGB(150, 210, 255), Color3.fromRGB(255, 220, 120), Color3.fromRGB(180, 255, 180) } do
+			piece(`SampleVial{i}`, "LeftHand", V(0.28, 0.16, 0.16), tray * CF(-0.42 + (i - 1) * 0.28, 0.18, 0) * A(0, 0, math.pi / 2), color, Enum.Material.Glass, Enum.PartType.Cylinder)
+		end
+	elseif ghostType == "The Honeymooners" then
+		-- The bride is the ghost; the groom, holding her hand, is part of its spectacle (GhostEffects).
+		uniform(WHITE, WHITE, Color3.fromRGB(255, 220, 230))
+		piece("Skirt", "LowerTorso", V(2.30, 1.70, 1.70), CF(0, -1.05, 0), WHITE, Enum.Material.Fabric)
+		piece("SkirtHem", "LowerTorso", V(2.50, 0.30, 1.90), CF(0, -1.80, 0), Color3.fromRGB(255, 230, 238), Enum.Material.Fabric)
+		piece("Sash", "LowerTorso", V(1.80, 0.20, 1.00), CF(0, 0.24, 0), Color3.fromRGB(255, 170, 200), Enum.Material.Fabric)
+		local hair = Color3.fromRGB(120, 80, 50)
+		piece("Hair", "Head", V(1.38, 0.30, 1.34), CF(0, 0.65, 0.02), hair)
+		piece("HairBack", "Head", V(1.38, 1.05, 0.30), CF(0, 0.10, 0.70), hair)
+		piece("Veil", "Head", V(1.60, 2.40, 0.10), CF(0, -0.45, 0.92) * A(-0.12, 0, 0), Color3.fromRGB(250, 248, 255), Enum.Material.Glass)
+		piece("Tiara", "Head", V(1.20, 0.16, 0.20), CF(0, 0.82, -0.30), GOLD, Enum.Material.Metal)
+		for i = 1, 3 do piece(`TiaraGem{i}`, "Head", V(0.12, 0.12, 0.10), CF(-0.30 + (i - 1) * 0.30, 0.95, -0.38), Color3.fromRGB(150, 220, 255), Enum.Material.Neon, Enum.PartType.Ball) end
+		-- A bouquet in the free hand.
+		for i, color in { Color3.fromRGB(255, 120, 160), Color3.fromRGB(255, 200, 220), WHITE, Color3.fromRGB(255, 160, 190), Color3.fromRGB(255, 220, 120) } do
+			local t = i * math.pi * 2 / 5
+			piece(`BouquetFlower{i}`, "LeftHand", V(0.30, 0.30, 0.30), CF(math.cos(t) * 0.22, -0.55, -0.15 + math.sin(t) * 0.22), color, nil, Enum.PartType.Ball)
+		end
+		piece("BouquetStems", "LeftHand", V(0.18, 0.55, 0.18), CF(0, -0.15, -0.15), Color3.fromRGB(80, 150, 80))
+		piece("Ring", "RightHand", V(0.10, 0.16, 0.16), CF(0.30, 0.05, -0.20) * A(0, math.pi / 2, 0), GOLD, Enum.Material.Metal, Enum.PartType.Cylinder)
+	elseif ghostType == "Customs Officer" then
+		uniform(Color3.fromRGB(50, 70, 110), Color3.fromRGB(30, 40, 62), GOLD)
+		cap(Color3.fromRGB(40, 56, 92), GOLD)
+		epaulettes(GOLD)
+		buttons(GOLD, 4)
+		piece("ChestBadge", "UpperTorso", V(0.30, 0.34, 0.06), CF(-0.48, 0.28, -0.56), GOLD, Enum.Material.Metal)
+		piece("Sash", "UpperTorso", V(0.24, 1.70, 0.08), CF(0.05, 0.02, -0.55) * A(0, 0, 0.62), Color3.fromRGB(200, 50, 60))
+		piece("DutyBelt", "LowerTorso", V(1.82, 0.20, 1.00), CF(0, 0.26, 0), INK, Enum.Material.Leather)
+		piece("BeltBuckle", "LowerTorso", V(0.30, 0.18, 0.06), CF(0, 0.26, -0.53), GOLD, Enum.Material.Metal)
+		-- A monocle, on a fine gold chain.
+		piece("Monocle", "Head", V(0.06, 0.36, 0.36), CF(0.23, 0.12, -0.70) * A(0, math.pi / 2, 0), GOLD, Enum.Material.Metal, Enum.PartType.Cylinder)
+		piece("MonocleChain", "Head", V(0.03, 0.55, 0.03), CF(0.42, -0.18, -0.66) * A(0, 0, 0.35), GOLD, Enum.Material.Metal)
+		piece("Moustache", "Head", V(0.60, 0.10, 0.08), CF(0, -0.08, -0.68), Color3.fromRGB(70, 56, 46))
+		-- The great rubber stamp.
+		piece("StampKnob", "RightHand", V(0.36, 0.36, 0.36), CF(0, 0.05, 0), Color3.fromRGB(120, 72, 40), Enum.Material.Wood, Enum.PartType.Ball)
+		piece("StampHandle", "RightHand", V(0.55, 0.20, 0.20), CF(0, -0.35, 0) * A(0, 0, math.pi / 2), Color3.fromRGB(120, 72, 40), Enum.Material.Wood, Enum.PartType.Cylinder)
+		piece("StampBlock", "RightHand", V(0.80, 0.30, 0.60), CF(0, -0.72, 0), Color3.fromRGB(200, 40, 50))
+		piece("StampPad", "RightHand", V(0.74, 0.06, 0.54), CF(0, -0.90, 0), INK)
+		-- An open passport, held flat in front.
+		local book = CF(0, -0.45, -0.10) * A(-math.pi / 2, 0, 0)
+		for _, side in { -1, 1 } do
+			piece("PassportCover", "LeftHand", V(0.50, 0.06, 0.72), book * CF(side * 0.27, 0, 0) * A(0, 0, side * -0.12), Color3.fromRGB(130, 30, 40))
+			piece("PassportPage", "LeftHand", V(0.44, 0.04, 0.64), book * CF(side * 0.25, 0.05, 0) * A(0, 0, side * -0.12), Color3.fromRGB(250, 244, 226))
+		end
+		piece("PassportPhoto", "LeftHand", V(0.16, 0.03, 0.20), book * CF(-0.30, 0.08, -0.10), Color3.fromRGB(120, 160, 200))
+	elseif ghostType == "The Night Shift" then
+		local navy, orange = Color3.fromRGB(44, 62, 98), Color3.fromRGB(255, 170, 40)
+		uniform(navy, navy, orange)
+		piece("Bib", "UpperTorso", V(1.40, 0.80, 0.10), CF(0, -0.10, -0.55), navy, Enum.Material.Fabric)
+		piece("BibPocket", "UpperTorso", V(0.60, 0.36, 0.06), CF(0, -0.05, -0.62), Color3.fromRGB(36, 52, 84), Enum.Material.Fabric)
+		for _, side in { -1, 1 } do
+			piece("OverallStrap", "UpperTorso", V(0.20, 1.34, 1.08), CF(side * 0.48, 0, 0), Color3.fromRGB(36, 52, 84), Enum.Material.Fabric)
+			piece("StrapButton", "UpperTorso", V(0.12, 0.12, 0.08), CF(side * 0.48, 0.25, -0.58), GOLD, Enum.Material.Metal, Enum.PartType.Ball)
+			piece("KneeStripe", side < 0 and "LeftLowerLeg" or "RightLowerLeg", V(0.78, 0.12, 0.84), CF(0, 0.20, 0), orange, Enum.Material.Neon)
+		end
+		piece("Beanie", "Head", V(1.40, 0.40, 1.36), CF(0, 0.62, 0.02), Color3.fromRGB(70, 44, 40), Enum.Material.Fabric)
+		piece("LampBand", "Head", V(1.42, 0.16, 1.38), CF(0, 0.42, 0), INK)
+		piece("LampHousing", "Head", V(0.40, 0.30, 0.20), CF(0, 0.42, -0.72), Color3.fromRGB(90, 96, 108))
+		local lens = piece("LampLens", "Head", V(0.06, 0.22, 0.22), CF(0, 0.42, -0.83) * A(0, math.pi / 2, 0), Color3.fromRGB(255, 240, 170), Enum.Material.Neon, Enum.PartType.Cylinder)
+		local beam = Instance.new("SpotLight")
+		beam.Name, beam.Face, beam.Color, beam.Range, beam.Brightness, beam.Angle, beam.Shadows = "Headlamp", Enum.NormalId.Left, Color3.fromRGB(255, 235, 170), 16, 2, 40, false
+		beam.Parent = lens
+		piece("Stubble", "Head", V(0.80, 0.20, 0.05), CF(0, -0.22, -0.66), Color3.fromRGB(150, 120, 100))
+		-- The tool belt, a ring of keys and a hammer hanging off it.
+		piece("ToolBelt", "LowerTorso", V(1.84, 0.22, 1.02), CF(0, 0.26, 0), Color3.fromRGB(120, 80, 46), Enum.Material.Leather)
+		for _, x in { -0.65, 0.65 } do piece("BeltPouch", "LowerTorso", V(0.40, 0.42, 0.22), CF(x, 0.05, -0.55), Color3.fromRGB(140, 94, 56), Enum.Material.Leather) end
+		piece("KeyRing", "LowerTorso", V(0.06, 0.30, 0.30), CF(0.95, 0.10, 0) * A(0, 0, 0), GOLD, Enum.Material.Metal, Enum.PartType.Cylinder)
+		for i = 1, 4 do piece(`Key{i}`, "LowerTorso", V(0.05, 0.28, 0.08), CF(0.97, -0.12, -0.12 + i * 0.06) * A(i * 0.25 - 0.6, 0, 0), GOLD, Enum.Material.Metal) end
+		piece("HangingHammerHandle", "LowerTorso", V(0.10, 0.70, 0.10), CF(-0.95, -0.20, 0), Color3.fromRGB(120, 72, 40), Enum.Material.Wood)
+		piece("HangingHammerHead", "LowerTorso", V(0.16, 0.16, 0.42), CF(-0.95, 0.15, 0), Color3.fromRGB(90, 96, 108), Enum.Material.Metal)
+		-- The red toolbox and the wrench.
+		piece("Toolbox", "LeftHand", V(0.50, 0.70, 1.30), CF(0, -0.75, 0), Color3.fromRGB(200, 40, 40), Enum.Material.Metal)
+		piece("ToolboxHandle", "LeftHand", V(0.12, 0.16, 0.70), CF(0, -0.32, 0), INK)
+		piece("ToolboxLatch", "LeftHand", V(0.54, 0.12, 0.16), CF(0, -0.55, -0.40), GOLD, Enum.Material.Metal)
+		piece("WrenchHandle", "RightHand", V(0.14, 1.10, 0.08), CF(0, -0.45, 0), Color3.fromRGB(176, 184, 196), Enum.Material.Metal)
+		piece("Wrench", "RightHand", V(0.36, 0.28, 0.08), CF(0, -1.05, 0), Color3.fromRGB(176, 184, 196), Enum.Material.Metal)
+	elseif ghostType == "The Tower" then
+		local concrete, glass = Color3.fromRGB(150, 156, 170), Color3.fromRGB(110, 230, 255)
+		uniform(concrete, Color3.fromRGB(110, 116, 130), Color3.fromRGB(230, 60, 60))
+		for _, y in { -0.20, 0.25 } do piece("TowerBand", "UpperTorso", V(2.08, 0.10, 1.08), CF(0, y, 0), Color3.fromRGB(230, 60, 60)) end
+		-- Slit windows down the shaft, lit from inside.
+		for i, y in { 0.48, 0.02, -0.42 } do
+			for _, x in { -0.45, 0.45 } do piece(`ShaftWindow{i}`, "UpperTorso", V(0.20, 0.26, 0.06), CF(x, y, -0.53), Color3.fromRGB(255, 230, 150), Enum.Material.Neon) end
+		end
+		piece("DoorWay", "LowerTorso", V(0.50, 0.56, 0.06), CF(0, -0.05, -0.49), INK)
+		-- The cab round the head: glass panels (an open one in front, for the face), a roof and a sill.
+		piece("CabSill", "Head", V(0.20, 2.40, 2.40) , CF(0, -0.72, 0) * A(0, 0, math.pi / 2), Color3.fromRGB(70, 74, 86), Enum.Material.Metal, Enum.PartType.Cylinder)
+		piece("CabRoof", "Head", V(0.26, 2.50, 2.50), CF(0, 0.82, 0) * A(0, 0, math.pi / 2), Color3.fromRGB(70, 74, 86), Enum.Material.Metal, Enum.PartType.Cylinder)
+		for i = 1, 8 do
+			local t = i * math.pi / 4
+			local at = CF(math.sin(t) * 1.08, 0.05, -math.cos(t) * 1.08) * A(0, -t, 0)
+			piece(`CabMullion{i}`, "Head", V(0.10, 1.45, 0.10), at * CF(0.44, 0, 0), INK)
+			if i ~= 8 then piece(`CabWindow{i}`, "Head", V(0.82, 1.30, 0.06), at, glass, Enum.Material.Glass) end
+		end
+		piece("AntennaMast", "Head", V(0.10, 1.40, 0.10), CF(0, 1.62, 0), Color3.fromRGB(200, 205, 214), Enum.Material.Metal)
+		for i = 1, 2 do piece(`AntennaBar{i}`, "Head", V(0.70 - i * 0.2, 0.05, 0.05), CF(0, 1.30 + i * 0.30, 0), Color3.fromRGB(200, 205, 214), Enum.Material.Metal) end
+		piece("AntennaLight", "Head", V(0.20, 0.20, 0.20), CF(0, 2.36, 0), RED, Enum.Material.Neon, Enum.PartType.Ball)
+		-- A balcony rail round the shoulders.
+		for i = 1, 10 do
+			local t = i * math.pi / 5
+			piece(`BalconyRail{i}`, "UpperTorso", V(0.70, 0.08, 0.08), CF(math.sin(t) * 1.30, 0.75, -math.cos(t) * 0.85) * A(0, -t, 0), Color3.fromRGB(200, 205, 214), Enum.Material.Metal)
+		end
+	elseif ghostType == "The Last Bus" then
+		-- The driver at the wheel, inside the front of an apron bus (the bus is welded to the root).
+		uniform(Color3.fromRGB(60, 90, 70), Color3.fromRGB(40, 50, 44), GOLD)
+		cap(Color3.fromRGB(50, 76, 60), GOLD)
+		buttons(GOLD, 3)
+		piece("Tie", "UpperTorso", V(0.20, 0.70, 0.08), CF(0, 0.05, -0.56), Color3.fromRGB(230, 170, 50))
+		local paint, trim, window = Color3.fromRGB(240, 196, 60), Color3.fromRGB(50, 54, 64), Color3.fromRGB(150, 220, 255)
+		local root = "HumanoidRootPart"
+		piece("BusFloor", root, V(4.40, 0.50, 7.60), CF(0, -2.75, 2.00), trim)
+		piece("BusDash", root, V(4.40, 1.60, 0.30), CF(0, -1.70, -1.70), paint)
+		piece("BusRoof", root, V(4.60, 0.30, 7.80), CF(0, 3.30, 2.00), paint)
+		piece("BusRoofStripe", root, V(4.62, 0.12, 7.82), CF(0, 3.05, 2.00), Color3.fromRGB(229, 58, 82))
+		for _, side in { -1, 1 } do
+			piece("BusPillar", root, V(0.30, 4.80, 0.30), CF(side * 2.10, 0.30, -1.70), paint)
+			piece("BusSideLow", root, V(0.25, 1.80, 7.60), CF(side * 2.20, -1.60, 2.00), paint)
+			piece("BusSideStripe", root, V(0.28, 0.20, 7.62), CF(side * 2.20, -0.80, 2.00), Color3.fromRGB(229, 58, 82))
+			for w = 1, 3 do piece("BusWindowPillar", root, V(0.22, 3.60, 0.22), CF(side * 2.20, 1.10, 0.20 + w * 1.70), paint) end
+			piece("Headlight", root, V(0.50, 0.50, 0.12), CF(side * 1.50, -1.55, -1.88), Color3.fromRGB(255, 245, 200), Enum.Material.Neon, Enum.PartType.Ball)
+			piece("Indicator", root, V(0.30, 0.18, 0.10), CF(side * 1.70, -2.10, -1.88), Color3.fromRGB(255, 160, 40), Enum.Material.Neon)
+		end
+		piece("Bumper", root, V(4.50, 0.32, 0.30), CF(0, -2.40, -1.90), trim)
+		piece("BackWall", root, V(4.40, 4.60, 0.25), CF(0, 0.40, 5.80), paint)
+		piece("BackWindow", root, V(3.40, 1.60, 0.06), CF(0, 1.20, 5.66), window, Enum.Material.Glass)
+		local board = piece("DestinationBoard", root, V(3.00, 0.55, 0.14), CF(0, 2.85, -1.80), INK)
+		local surface = Instance.new("SurfaceGui")
+		surface.Name, surface.Face, surface.CanvasSize, surface.LightInfluence = "Destination", Enum.NormalId.Front, Vector2.new(400, 70), 0
+		surface.Parent = board
+		local text = Instance.new("TextLabel")
+		text.Size, text.BackgroundTransparency, text.Font, text.TextScaled = UDim2.fromScale(1, 1), 1, Enum.Font.FredokaOne, true
+		text.Text, text.TextColor3, text.Parent = "LAST BUS · GATE ?", Color3.fromRGB(255, 170, 40), surface
+		-- The wheel, in both hands.
+		local wheel = CF(0, -0.55, -1.05) * A(-0.65, 0, 0)
+		for i = 1, 12 do
+			local t = i * math.pi / 6
+			piece(`SteeringRim{i}`, "UpperTorso", V(0.32, 0.11, 0.11), wheel * CF(math.cos(t) * 0.58, math.sin(t) * 0.58, 0) * A(0, 0, t + math.pi / 2), INK)
+		end
+		for _, t in { 0, math.pi * 2 / 3, math.pi * 4 / 3 } do
+			piece("SteeringSpoke", "UpperTorso", V(0.55, 0.07, 0.07), wheel * CF(math.cos(t) * 0.28, math.sin(t) * 0.28, 0) * A(0, 0, t), Color3.fromRGB(90, 96, 108), Enum.Material.Metal)
+		end
+		piece("SteeringHub", "UpperTorso", V(0.24, 0.24, 0.16), wheel, GOLD, Enum.Material.Metal, Enum.PartType.Ball)
+		piece("SteeringColumn", "UpperTorso", V(0.14, 0.14, 0.90), wheel * CF(0, 0, -0.45), INK)
+		-- The column goes down into a console on the dashboard, so the wheel is not floating.
+		piece("SteeringConsole", root, V(0.70, 0.56, 0.42), CF(0, -0.66, -1.70), trim)
+		piece("SteeringConsoleTop", root, V(0.50, 0.06, 0.30), CF(0, -0.36, -1.70), Color3.fromRGB(90, 96, 108), Enum.Material.Metal)
 	end
 end
 

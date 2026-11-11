@@ -76,7 +76,7 @@ function Collection.New(gui: ScreenGui, activate: (any) -> (), picture: (Viewpor
 				local rate = V.Text(card, "Rate", "", UDim2.new(1, -318, 0, 39), UDim2.fromOffset(144, 64), 29, M.Green, true)
 				local rarity = V.Text(card, "Rarity", "", UDim2.new(1, -318, 0, 24), UDim2.fromOffset(145, 106), 17, nil, true)
 				local action = M.Action(card, "Action", "EQUIP", M.Green, UDim2.fromOffset(148, 72), UDim2.new(1, -160, 0.5, -36), 25)
-				row = {Card = card, Portrait = view, Name = name, Rate = rate, Rarity = rarity, Action = action, Outline = outline, Pictured = false, Entry = entry}
+				row = {Card = card, Portrait = view, Name = name, Rate = rate, Rarity = rarity, Action = action, Outline = outline, Pictured = nil :: string?, Entry = entry}
 				rows[entry.key] = row
 				action.Root.Activated:Connect(function() activate(row.Entry) end)
 			end
@@ -92,7 +92,9 @@ function Collection.New(gui: ScreenGui, activate: (any) -> (), picture: (Viewpor
 			row.Action.Price.Text = if actionText == "STORE GHOST" then "STORE" elseif actionText == "PLACE IN SPACE" then "EQUIP" else "REPLACE"
 			local actionColor = if entry.active then Color3.fromRGB(13, 174, 255) else M.Green
 			row.Action.Gradient.Color = ColorSequence.new(actionColor:Lerp(Color3.new(1, 1, 1), 0.18), actionColor)
-			if not row.Pictured then row.Pictured = picture(row.Portrait, entry.data) end
+			-- A row is kept by key, and an active ghost's key is its pad: after Equip Best the same
+			-- pad can hold another ghost, so the portrait is redrawn whenever the type changes.
+			if row.Pictured ~= entry.data.type and picture(row.Portrait, entry.data) then row.Pictured = entry.data.type end
 		end
 		for key, row in rows do if not keep[key] then row.Card:Destroy() rows[key] = nil end end
 	end

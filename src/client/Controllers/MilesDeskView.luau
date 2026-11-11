@@ -10,24 +10,21 @@ local ART: {[string]: any} = {
 	GhostSpace = {Art.Ghosts, Color3.fromRGB(166, 67, 245), "+2 GHOSTS"},
 	Incubators = {Art.Hatch, Color3.fromRGB(0, 164, 242), "+1 HATCHER"},
 	RackSpace = {Art.Inventory, Color3.fromRGB(226, 96, 70), "+2 SPOTS"},
-	HatchSpeed = {Art.Hatch, Color3.fromRGB(237, 124, 24), "HATCH FASTER"},
 	Battery = {Art.Energy, Color3.fromRGB(27, 177, 190), "LAST LONGER"},
 	Malaise = {Art.Shield, Color3.fromRGB(157, 61, 228), "STAY STRONG"},
 	Speed = {Art.Shoe, Color3.fromRGB(40, 152, 239), "MOVE FASTER"},
-	StartPizza = {Art.Pizza, Color3.fromRGB(242, 120, 31), "PACK A SNACK"},
-	StartMasterKey = {Art.Key, Color3.fromRGB(232, 167, 14), "BE PREPARED"},
 	Luck = {Art.Clover, Color3.fromRGB(23, 192, 108), "FIND RARER"},
 }
 
-function View.New(gui: ScreenGui, products: {any}, buy: (string) -> (), selectTab: (string) -> ()): any
+function View.New(gui: ScreenGui, products: {any}, buy: (string) -> (), title: string): any
 	local window = gui:WaitForChild("Window") :: Frame
 	for _, node in window:GetChildren() do node:Destroy() end
 	gui.DisplayOrder, gui.ZIndexBehavior = 25, Enum.ZIndexBehavior.Sibling
 	window.AnchorPoint, window.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
-	local header = M.Header(gui, window, "Miles Desk", M.Gold)
+	local header = M.Header(gui, window, title, M.Gold)
 	local balance = V.Text(header.Header, "Balance", "", UDim2.new(0.36, -10, 0, 54), UDim2.new(0.54, -42, 0, 15), 27, M.Green)
 	local list = Instance.new("ScrollingFrame")
-	list.Name, list.Position, list.Size = "List", UDim2.fromOffset(16, 169), UDim2.new(1, -32, 1, -185)
+	list.Name, list.Position, list.Size = "List", UDim2.fromOffset(16, 102), UDim2.new(1, -32, 1, -118)
 	list.BackgroundTransparency, list.BorderSizePixel, list.ScrollBarThickness, list.ZIndex = 1, 0, 7, 3
 	list.ScrollingDirection, list.AutomaticCanvasSize, list.CanvasSize = Enum.ScrollingDirection.Y, Enum.AutomaticSize.Y, UDim2.new()
 	list.Parent = window
@@ -36,12 +33,6 @@ function View.New(gui: ScreenGui, products: {any}, buy: (string) -> (), selectTa
 	padding.Parent = list
 	local layout = Instance.new("UIListLayout")
 	layout.SortOrder, layout.Padding, layout.Parent = Enum.SortOrder.LayoutOrder, UDim.new(0, 22), list
-	local tabs = {}
-	for i, definition in {{"Space", "YOUR SPACE"}, {"Run", "RUN UPGRADES"}} do
-		local tab = M.Action(window, definition[1] .. "Tab", definition[2], Color3.fromRGB(67, 176, 249), UDim2.new(0.5, -24, 0, 52), UDim2.new((i - 1) * 0.5, if i == 1 then 16 else 8, 0, 102), 24)
-		tabs[definition[1]] = tab
-		tab.Root.Activated:Connect(function() list.CanvasPosition = Vector2.zero selectTab(definition[1]) end)
-	end
 	local cards, states = {}, {}
 	for index, product in products do
 		local art = ART[product.Id]
@@ -82,16 +73,11 @@ function View.New(gui: ScreenGui, products: {any}, buy: (string) -> (), selectTa
 	resize()
 	M.Animate(gui, list)
 	local api = {Window = window, List = list, Close = header.Close, Cards = cards}
-	function api.Update(player: Player, section: string)
+	function api.Update(player: Player)
 		local miles = (player:GetAttribute("Miles") :: number?) or 0
 		balance.Text = `{Economy.FormatNumber(miles)} Miles`
-		for key, tab in tabs do
-			local color = if key == section then M.Gold else Color3.fromRGB(71, 132, 211)
-			tab.Gradient.Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.2), color)
-		end
 		for _, product in products do
 			local state = states[product.Id]
-			state.Card.Visible = (product.Section or "Run") == section
 			local level = (player:GetAttribute("Upgrade_" .. product.Id) :: number?) or 0
 			local max = #product.Prices
 			local shown = if product.PerLevel < 1 then math.floor(product.PerLevel * 100 + 0.5) else product.PerLevel

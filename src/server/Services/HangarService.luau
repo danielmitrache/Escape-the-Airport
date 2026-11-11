@@ -23,16 +23,6 @@ local hangar: Model
 local cells: { Model } = {}
 local owners: { [number]: Player } = {}
 
-local function getAliveRoot(player: Player): BasePart?
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not humanoid or humanoid.Health <= 0 or not root then
-		return nil
-	end
-	return root
-end
-
 local function getSignLabel(cell: Model, name: string): TextLabel?
 	local sign = cell:FindFirstChild("NameSign")
 	local label = sign and sign:FindFirstChild(name, true)
@@ -86,14 +76,6 @@ local function onPlayerAdded(player: Player)
 	player:Kick("This hangar is full. Please join another server.")
 end
 
-local function onGateTriggered(player: Player, panel: BasePart)
-	local root = getAliveRoot(player)
-	if not root or (root.Position - panel.Position).Magnitude > Config.GateMaxDistance then
-		return
-	end
-	RunService.Enter(player)
-end
-
 function HangarService.GetCell(index: number): Model?
 	return cells[index]
 end
@@ -133,14 +115,7 @@ function HangarService.Init()
 		setCellOwner(index, nil)
 	end
 
-	local gate = hangar:FindFirstChild("TerminalGate") :: Model
-	assert(gate and gate.PrimaryPart, "Hangar: TerminalGate must be a Model with a PrimaryPart")
-	local panel = gate.PrimaryPart :: BasePart
-	local prompt = panel:FindFirstChildOfClass("ProximityPrompt")
-	assert(prompt, "Hangar: TerminalGate has no ProximityPrompt")
-	prompt.Triggered:Connect(function(player: Player)
-		onGateTriggered(player, panel)
-	end)
+	-- TerminalService builds and validates all five departure gates.
 
 	RunService.SetArrivalProvider(getArrival)
 	Players.PlayerAdded:Connect(onPlayerAdded)

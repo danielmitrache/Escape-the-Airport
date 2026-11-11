@@ -1,6 +1,6 @@
 --!strict
--- "This player's perks just changed" (a pass, a boost starting or running out, gear equipped).
--- MonetizationService and LockerService fire it; whatever holds state that depends on perks
+-- "This player's perks just changed" (a pass, a boost starting or running out, a pass toggled).
+-- MonetizationService and PassToggleService fire it; whatever holds state that depends on perks
 -- (walk speed, cell capacity, how many suitcases fit on the back) listens. Kept apart so the
 -- services do not need each other.
 

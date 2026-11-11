@@ -8,6 +8,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Malaise
+local Revamp = require(Shared.RunRevamp)
+local GodMode = require(Shared.GodMode)
 local Services = script.Parent
 local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript) :: any
 local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) :: any
@@ -25,14 +27,13 @@ local function setMalaise(player: Player, value: number)
 	player:SetAttribute("Malaise", math.clamp(value, 0, Config.Max))
 end
 
-local function isInDarkness(player: Player, root: BasePart, run): boolean
+local function isInDarkness(player: Player, room: Model?, run): boolean
 	if player:GetAttribute("FlashlightOn") == true then
 		return false
 	end
 	if run.state:GetAttribute("AnnouncementPhase") == "Wave" or player:GetAttribute("InWing") ~= nil then
 		return true
 	end
-	local room = RoomService.GetRoomAt(run, root.Position)
 	return room ~= nil and room:GetAttribute("Dark") == true
 end
 
@@ -53,11 +54,18 @@ local function stepPlayer(player: Player, seconds: number)
 	if player:GetAttribute("ExitBlackout") == true then
 		return
 	end
+	if GodMode.IsActive(player) then
+		setMalaise(player, 0)
+		return
+	end
 
 	local change: number = Config.RisePerSecond
-	if isInDarkness(player, root, run) then
+	local room = RoomService.GetRoomAt(run, root.Position) :: Model?
+	if isInDarkness(player, room, run) then
 		change += Config.DarkRisePerSecond
 	end
+	local gate = (player:GetAttribute("InWing") :: number?) or (room and room:GetAttribute("RoomIndex") :: number?) or RunService.GetGate(run)
+	change *= Revamp.Difficulty(gate).Malaise
 	-- Malaise resistance (shop) slows the whole rise.
 	change *= math.max(0, 1 - ShopService.GetBonus(player, "Malaise"))
 	-- ANTI-MALAISE (Robux) and gear.

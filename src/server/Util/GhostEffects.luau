@@ -341,6 +341,132 @@ function E.Build(model: Model, ghostType: string, rank: number, glow: Color3)
 			piece(sticker, "Sticker", V(0.34, 0.34, 0.03), A(0, 0, i * 0.4), cases[i], true)
 		end
 		emit("BeltDust", V(0, -0.9, 0), "sparkles", warm, 3, 0.16, 0.5, 180)
+	elseif ghostType == "The Gamer" then
+		-- A battery at 1%, pixels of colour orbiting like the game spilled out.
+		local battery = group("LowBattery", CF(0, 2.6, 0), "Orbit", 0.35, 1.6)
+		piece(battery, "BatteryCase", V(0.34, 0.60, 0.22), CF(), Color3.fromRGB(70, 74, 86))
+		piece(battery, "BatteryTip", V(0.14, 0.08, 0.12), CF(0, 0.34, 0), Color3.fromRGB(176, 184, 196))
+		piece(battery, "BatteryLevel", V(0.24, 0.08, 0.24), CF(0, -0.22, 0), Color3.fromRGB(255, 50, 60), true)
+		local colors = { Color3.fromRGB(110, 255, 140), Color3.fromRGB(255, 140, 200), Color3.fromRGB(90, 230, 255), Color3.fromRGB(255, 220, 90) }
+		for i, color in colors do
+			local pixel = group("Pixel" .. i, CF(0, -0.6 + i * 0.6, 0), "Orbit", (if i % 2 == 0 then -1 else 1) * 0.6, 1.5, i * 1.6)
+			piece(pixel, "PixelCube", V(0.22, 0.22, 0.22), CF(), color, true)
+		end
+		emit("PixelDust", V(0, 0.4, -1.0), "sparkles", Color3.fromRGB(110, 255, 140), 4, 0.15, 0.3, 180)
+	elseif ghostType == "Duty Free Clerk" then
+		-- A turning shelf of tiny bottles, gold drops, a mist off the spray.
+		local shelf = group("BoutiqueShelf", CF(0, 0.3, 0) * FLAT, "Spin", 0.25)
+		local bottles = { Color3.fromRGB(255, 150, 200), Color3.fromRGB(150, 210, 255), Color3.fromRGB(255, 220, 120), Color3.fromRGB(180, 255, 180), Color3.fromRGB(220, 160, 255), Color3.fromRGB(255, 180, 120) }
+		for i, color in bottles do
+			local t = i * math.pi * 2 / #bottles
+			local at = CF(math.cos(t) * 1.75, math.sin(t) * 1.75, 0)
+			piece(shelf, "MiniBottle" .. i, V(0.26, 0.26, 0.40), at * CF(0, 0, -0.20), color, true)
+			piece(shelf, "MiniCap" .. i, V(0.14, 0.14, 0.14), at * CF(0, 0, -0.47), GOLD)
+		end
+		local nozzle = model:FindFirstChild("PerfumeNozzle", true) :: BasePart?
+		if nozzle then emit("PerfumeMist", nozzle, "smoke", Color3.fromRGB(255, 190, 220), 4, 0.5, 0.2, 25) end
+		emit("GoldDrops", V(0, 1.8, 0), "sparkles", GOLD, 3, 0.12, -1, 150)
+	elseif ghostType == "The Honeymooners" then
+		-- The groom, holding her right hand: a whole figure of its own, gently bobbing beside her.
+		local groom = group("Groom", CF(3.40, 0, 0), "Bob", 0.9)
+		local tux, skin = Color3.fromRGB(34, 36, 48), Color3.fromRGB(208, 238, 255)
+		piece(groom, "GroomHead", V(1.18, 1.28, 1.28), CF(0, 1.95, 0) * A(0, 0, math.pi / 2), skin, false, Enum.PartType.Cylinder)
+		for _, side in { -1, 1 } do piece(groom, "GroomEye", V(0.13, 0.19, 0.075), CF(side * 0.23, 2.07, -0.65), glow:Lerp(WHITE, 0.5), true, Enum.PartType.Ball) end
+		piece(groom, "GroomSmile", V(0.24, 0.055, 0.05), CF(0, 1.75, -0.65), Color3.fromRGB(34, 38, 64))
+		piece(groom, "GroomHair", V(1.32, 0.26, 1.30), CF(0, 2.58, 0.02), Color3.fromRGB(56, 44, 50))
+		piece(groom, "TopHatBrim", V(0.08, 1.70, 1.70), CF(0, 2.75, 0) * A(0, 0, math.pi / 2), tux, false, Enum.PartType.Cylinder)
+		piece(groom, "TopHat", V(0.90, 1.10, 1.10), CF(0, 3.20, 0) * A(0, 0, math.pi / 2), tux, false, Enum.PartType.Cylinder)
+		piece(groom, "TopHatBand", V(0.18, 1.14, 1.14), CF(0, 2.86, 0) * A(0, 0, math.pi / 2), Color3.fromRGB(255, 170, 200), false, Enum.PartType.Cylinder)
+		piece(groom, "GroomTorso", V(2.00, 1.30, 1.00), CF(0, 0.60, 0), tux)
+		piece(groom, "GroomShirt", V(0.60, 1.00, 0.06), CF(0, 0.70, -0.53), WHITE)
+		piece(groom, "GroomBowtie", V(0.48, 0.20, 0.10), CF(0, 1.15, -0.58), INK)
+		piece(groom, "Boutonniere", V(0.20, 0.20, 0.10), CF(-0.55, 0.95, -0.55), Color3.fromRGB(255, 120, 160), true, Enum.PartType.Ball)
+		piece(groom, "GroomHips", V(1.74, 0.70, 0.92), CF(0, -0.42, 0), tux)
+		for _, side in { -1, 1 } do
+			piece(groom, "GroomLeg", V(0.76, 1.70, 0.84), CF(side * 0.46, -1.65, 0), tux).Transparency = 0.43
+			piece(groom, "GroomFoot", V(0.76, 0.38, 1.06), CF(side * 0.46, -2.70, -0.16), INK).Transparency = 0.70
+		end
+		piece(groom, "GroomArmOut", V(0.68, 1.75, 0.88), CF(1.40, 0.30, 0), tux)
+		-- His left arm reaches across to her hand.
+		piece(groom, "GroomArmIn", V(0.68, 1.75, 0.88), CF(-1.25, 0.28, 0) * A(0, 0, -0.24), tux)
+		piece(groom, "GroomHand", V(0.63, 0.42, 0.76), CF(-1.45, -0.62, -0.15), skin)
+		emit("Petals", V(1.7, 4.0, 0), "sparkles", Color3.fromRGB(255, 150, 190), 6, 0.2, -0.7, 170)
+		for i = 1, 2 do
+			local heart = group("GoldHeart" .. i, CF(1.7, 1.2 + i * 0.4, 0), "Orbit", 0.4, 3.0, i * math.pi)
+			for _, side in { -1, 1 } do piece(heart, "HeartLobe", V(0.30, 0.30, 0.14), CF(side * 0.11, 0.08, 0), GOLD, true, Enum.PartType.Ball) end
+			piece(heart, "HeartPoint", V(0.30, 0.30, 0.12), CF(0, -0.08, 0) * A(0, 0, math.pi / 4), GOLD, true)
+		end
+	elseif ghostType == "Customs Officer" then
+		-- Its verdicts float round it, stamped in the air; a red laser fence on the floor.
+		for i, verdict in { { "DENIED", Color3.fromRGB(255, 60, 70) }, { "APPROVED", Color3.fromRGB(90, 255, 140) }, { "VOID", GOLD } } do
+			local stamp = group("Verdict" .. i, CF(0, 0.6 + i * 0.55, 0), "Orbit", 0.32, 2.3, i * 2.1)
+			sign(stamp, verdict[1] :: string, verdict[2] :: Color3, V(1.10, 0.38, 0.06))
+		end
+		local fence = group("LaserFence", CF(0, -2.75, 0) * FLAT, "Spin", 0.2)
+		ring(fence, "Laser", 2.1, 24, Color3.fromRGB(255, 50, 60), true, 0.06)
+		for i = 1, 4 do
+			local t = i * math.pi / 2
+			piece(fence, "LaserPost" .. i, V(0.14, 0.14, 0.60), CF(math.cos(t) * 2.1, math.sin(t) * 2.1, -0.30), Color3.fromRGB(70, 74, 86))
+		end
+		local stampPad = model:FindFirstChild("StampPad", true) :: BasePart?
+		if stampPad then emit("InkSpatter", stampPad, "sparkles", Color3.fromRGB(255, 60, 70), 2, 0.14, -1.5, 90) end
+	elseif ghostType == "The Night Shift" then
+		-- Its tools keep working on their own; welding sparks; the card it clocked in with, 1979.
+		local steel, wood = Color3.fromRGB(176, 184, 196), Color3.fromRGB(150, 96, 52)
+		local hammer = group("FlyingHammer", CF(0, 0.6, 0), "Orbit", 0.38, 2.1, 0)
+		piece(hammer, "Handle", V(0.10, 0.70, 0.10), CF(0, -0.15, 0), wood)
+		piece(hammer, "Head", V(0.18, 0.18, 0.46), CF(0, 0.24, 0), steel)
+		local driver = group("FlyingScrewdriver", CF(0, 1.4, 0), "Orbit", 0.38, 2.1, math.pi * 2 / 3)
+		piece(driver, "Grip", V(0.18, 0.36, 0.18), CF(0, -0.20, 0), Color3.fromRGB(255, 200, 40))
+		piece(driver, "Shaft", V(0.06, 0.50, 0.06), CF(0, 0.22, 0), steel)
+		local spanner = group("FlyingSpanner", CF(0, -0.2, 0), "Orbit", 0.38, 2.1, math.pi * 4 / 3)
+		piece(spanner, "Bar", V(0.10, 0.70, 0.06), CF(), steel)
+		for _, y in { -0.38, 0.38 } do piece(spanner, "Jaw", V(0.26, 0.16, 0.06), CF(0, y, 0), steel) end
+		local card = group("TimeCard", CF(0, 3.2, 0.3), "Bob", 0.8)
+		sign(card, "IN 1979", GOLD, V(1.30, 0.45, 0.10))
+		local wrench = model:FindFirstChild("Wrench", true) :: BasePart?
+		if wrench then emit("WeldSparks", wrench, "sparkles", Color3.fromRGB(255, 190, 90), 6, 0.12, -3, 60) end
+		lightAt(card, Color3.fromRGB(255, 200, 120), 9, 0.8)
+	elseif ghostType == "The Tower" then
+		-- An airport beacon turning on top, a searchlight sweeping, and planes coming round to land.
+		local beacon = group("TowerBeacon", CF(0, 4.75, 0) * FLAT, "Spin", 1.6)
+		for i, color in { Color3.fromRGB(110, 255, 140), WHITE } do
+			piece(beacon, "BeaconLamp" .. i, V(0.55, 0.20, 0.20), CF((if i == 1 then -1 else 1) * 0.30, 0, 0), color, true)
+		end
+		lightAt(beacon, Color3.fromRGB(200, 255, 220), 12, 1)
+		local sweep = group("Searchlight", CF(0, 2.95, 0) * FLAT, "Spin", -0.45)
+		local light = piece(sweep, "SearchBeam", V(0.35, 6.00, 0.06), CF(0, 4.30, 0), Color3.fromRGB(220, 245, 255), true)
+		light.Transparency = 0.75
+		for i = 1, 3 do
+			local plane = group("Approach" .. i, CF(0, 0.2 + i * 1.1, 0), "Orbit", (if i % 2 == 0 then -1 else 1) * (0.25 + i * 0.06), 2.0 + i * 0.45, i * 2.1)
+			piece(plane, "Fuselage", V(0.18, 0.20, 1.00), CF(), WHITE)
+			piece(plane, "Wings", V(1.10, 0.05, 0.28), CF(0, -0.02, 0.02), Color3.fromRGB(190, 198, 210))
+			piece(plane, "Tailfin", V(0.05, 0.28, 0.18), CF(0, 0.16, 0.42), Color3.fromRGB(229, 58, 82))
+			piece(plane, "NavLight", V(0.08, 0.08, 0.08), CF(0.55, -0.02, 0.02), Color3.fromRGB(110, 255, 140), true, Enum.PartType.Ball)
+		end
+		emit("RadioWaves", V(0, 4.2, 0), "sparkles", Color3.fromRGB(110, 230, 255), 4, 0.16, 0.4, 180)
+	elseif ghostType == "The Last Bus" then
+		-- Wheels turning on the spot, headlights on, exhaust from the back, a bus stop sign, and the
+		-- tickets of the passengers it never took.
+		local axle = A(0, math.pi / 2, 0)
+		for _, w in { { -2.62, -2.55, -0.60 }, { 2.62, -2.55, -0.60 }, { -2.62, -2.55, 4.60 }, { 2.62, -2.55, 4.60 } } do
+			local wheel = group("BusWheel", CF(w[1], w[2], w[3]) * axle, "Spin", 1.8)
+			piece(wheel, "Tyre", V(0.50, 1.20, 1.20), axle:Inverse(), INK, false, Enum.PartType.Cylinder)
+			piece(wheel, "Hubcap", V(0.64, 0.60, 0.60), axle:Inverse(), Color3.fromRGB(176, 184, 196), false, Enum.PartType.Cylinder)
+			piece(wheel, "HubBolt", V(0.70, 0.14, 0.14), CF(0.15, 0, 0) * axle:Inverse(), Color3.fromRGB(90, 96, 108))
+		end
+		local lights = group("BusLights", CF(0, -1.55, -2.10))
+		lightAt(lights, Color3.fromRGB(255, 240, 200), 14, 1.2)
+		emit("Exhaust", V(1.6, -2.4, 6.0), "smoke", Color3.fromRGB(150, 150, 160), 4, 0.9, 0.6, 20)
+		local stop = group("BusStopSign", CF(-3.4, 1.4, -1.2), "Bob", 0.6)
+		piece(stop, "SignPole", V(0.12, 2.40, 0.12), CF(0, -1.10, 0), Color3.fromRGB(176, 184, 196))
+		piece(stop, "SignDisc", V(0.08, 1.00, 1.00), CF(0, 0.40, 0) * A(0, math.pi / 2, 0), Color3.fromRGB(229, 58, 82), false, Enum.PartType.Cylinder)
+		piece(stop, "SignBar", V(0.80, 0.20, 0.10), CF(0, 0.40, -0.06), WHITE, true)
+		for i = 1, 4 do
+			local pass = group("UnusedTicket" .. i, CF(0, 0.8, 2.0), "Orbit", 0.22, 3.4, i * math.pi / 2)
+			ticket(pass, Color3.fromRGB(255, 223, 133))
+		end
+		emit("StarDust", V(0, 2.0, 2.0), "sparkles", Color3.fromRGB(255, 220, 140), 4, 0.15, 0.3, 180)
 	end
 	-- The legs dissolve; skin and clothes above remain readable rather than see-through stacked planes.
 	for _, side in { "Left", "Right" } do

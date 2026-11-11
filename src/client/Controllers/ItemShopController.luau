@@ -21,6 +21,8 @@ local INK = Color3.fromRGB(8, 9, 16)
 local PURPLE = Color3.fromRGB(139, 46, 250)
 local BLUE = Color3.fromRGB(0, 160, 255)
 local GOLD = Color3.fromRGB(255, 183, 0)
+-- The STARTER PACK's ghost (HatchService.GrantStarterGhost), shown on its card.
+local STARTER_GHOST = "Jet Lag"
 local GREEN = Color3.fromRGB(18, 208, 66)
 local PINK = Color3.fromRGB(248, 53, 133)
 local gui: ScreenGui
@@ -113,7 +115,7 @@ local function register(entry: any, root: Frame, buy: any, extra: any?): any
 	table.insert(sections[entry.Section].Cards, card)
 	buy.Root.Activated:Connect(function()
 		if owns(entry) and entry.Pass and entry.Data.Toggle then
-			(RS:WaitForChild("Remotes"):WaitForChild("Locker") :: RemoteEvent):FireServer("Toggle", entry.Data.Id)
+			(RS:WaitForChild("Remotes"):WaitForChild("PassToggle") :: RemoteEvent):FireServer(entry.Data.Id)
 			return
 		end
 		if owns(entry) or productId(entry) <= 0 then return end
@@ -132,10 +134,10 @@ local function register(entry: any, root: Frame, buy: any, extra: any?): any
 end
 
 local function ghost(parent: Frame): Frame
-	local holder = V.Frame(parent, "EpicPilot", UDim2.new(0.31, 0, 1, -108), UDim2.fromOffset(8, 82), nil, 5)
+	local holder = V.Frame(parent, "StarterGhost", UDim2.new(0.31, 0, 1, -108), UDim2.fromOffset(8, 82), nil, 5)
 	V.Burst(holder, UDim2.fromOffset(190, 190), UDim2.fromScale(0.5, 0.5))
 	local view = Instance.new("ViewportFrame")
-	view.Name = "PilotPortrait"
+	view.Name = "StarterGhostPortrait"
 	view.Size = UDim2.fromScale(1, 0.92)
 	view.BackgroundTransparency, view.ZIndex = 1, 7
 	view.Ambient, view.LightColor = Color3.fromRGB(240, 225, 255), Color3.new(1, 1, 1)
@@ -143,7 +145,7 @@ local function ghost(parent: Frame): Frame
 	view.Parent = holder
 	local function loadPreview(): boolean
 		local folder = RS:FindFirstChild("GhostPreviews")
-		local source = folder and folder:FindFirstChild("Pilot")
+		local source = folder and folder:FindFirstChild(STARTER_GHOST)
 		if not source or not source:IsA("Model") then return false end
 		local model = source:Clone()
 		for _, node in model:GetDescendants() do
@@ -166,8 +168,10 @@ local function ghost(parent: Frame): Frame
 		task.spawn(function() for _ = 1, 20 do task.wait(0.5) if loadPreview() then return end end end)
 	end
 	V.Float(view, 6)
-	local badge = V.Badge(holder, "EPIC PILOT", PURPLE, UDim2.new(1, -24, 0, 42), UDim2.new(0, 12, 1, -46))
-	badge.BadgeText.TextSize = 26
+	local name = V.Text(holder, "GhostName", string.upper(STARTER_GHOST), UDim2.new(1, -24, 0, 34), UDim2.new(0, 12, 1, -84), 30, GOLD, true)
+	name.ZIndex = 9
+	local badge = V.Badge(holder, "LEGENDARY GHOST", GOLD, UDim2.new(1, -24, 0, 42), UDim2.new(0, 12, 1, -46))
+	badge.BadgeText.TextSize = 22
 	return holder
 end
 
@@ -181,7 +185,8 @@ local function starter(entry: any)
 	badge.BadgeText.TextSize = 24
 	ghost(f)
 	local rewardColor = Color3.fromRGB(67, 20, 113)
-	for _, reward in { { "MilesReward", Art.Miles, 4, "10,000 MILES", 0.35 }, { "ReviveReward", Art.Revive, 3, "3 REVIVES", 0.67 } } do
+	local grant = entry.Data.Grant or {}
+	for _, reward in { { "MilesReward", Art.Miles, 4, `{Economy.FormatNumber(grant.Miles or 0)} MILES`, 0.35 }, { "ReviveReward", Art.Revive, 3, `{grant.Revive or 0} REVIVES`, 0.67 } } do
 		local slot = V.Frame(f, reward[1], UDim2.new(0.28, 0, 0, 214), UDim2.new(reward[5], 0, 0, 96), rewardColor, 4)
 		slot.BackgroundTransparency = 0.48
 		V.Corner(slot, 16)

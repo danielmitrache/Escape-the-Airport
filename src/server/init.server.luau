@@ -12,6 +12,7 @@ end
 local services = {
 	load("RoomService"),
 	load("RunService"),
+	load("RunChallengeService"),
 	load("BoardService"),
 	load("ExitService"),
 	load("PowerService"),
@@ -27,15 +28,16 @@ local services = {
 	load("EntityService"),
 	load("SeatService"),
 	load("HangarService"),
+	load("TerminalService"),
 	load("HatchService"),
 	load("ShopService"),
 	load("GhostBuyerService"),
 	load("RecordService"),
 	load("TutorialService"),
 	load("DataService"),
-	-- Robux and the locker, once profiles exist.
+	-- Robux and pass toggles, once profiles exist.
 	load("MonetizationService"),
-	load("LockerService"),
+	load("PassToggleService"),
 	load("ReviveService"),
 	load("LeaderboardService"),
 	load("NpcService"),
@@ -44,6 +46,8 @@ local services = {
 if Config.Queue.Enabled then
 	table.insert(services, load("QueueService"))
 end
+-- Developer command: Studio testers and the experience owner.
+table.insert(services, require(script.Debug.GodCommand))
 -- Studio-only test hook; it does nothing outside Studio.
 table.insert(services, require(script:WaitForChild("Debug"):WaitForChild("RunTester") :: ModuleScript) :: any)
 

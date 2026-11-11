@@ -10,6 +10,10 @@ local ServerStorage = game:GetService("ServerStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Rooms
 local TutorialConfig = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Tutorial
+local Progression = require(Shared.TerminalProgression)
+local Revamp = require(Shared.RunRevamp)
+local RoomArt = require(script.Parent.Parent.Util.RunRoomArt)
+local RoomTemplates = require(script.Parent.Parent.Util.RunRoomTemplates)
 
 -- RunService's Run; kept loose here, as RunService requires this module.
 type Run = any
@@ -97,10 +101,15 @@ local function validateTemplate(template: Model)
 end
 
 -- With variety on, also rejects the previous room type and recently used models.
-local function getCandidates(state: RoomState, index: number, variety: boolean): { Model }
+local function getCandidates(state: RoomState, index: number, variety: boolean, needsExit: boolean): { Model }
 	local candidates = {}
+	local approach = Revamp.IsApproach(index)
 	for _, template in templates do
+		local maxIndex = template:GetAttribute("MaxIndex") :: number?
 		local allowedHere = index >= (template:GetAttribute("MinIndex") :: number)
+			and (not maxIndex or index <= maxIndex)
+			and template:GetAttribute("RunChallenge") == nil
+			and (not approach or template:GetAttribute("RoomType") == "Corridor")
 		local turn = getTurn(template)
 		local repeatsTurn = turn ~= 0 and turn == state.lastTurn
 		local repeatsLook = variety
@@ -108,7 +117,7 @@ local function getCandidates(state: RoomState, index: number, variety: boolean):
 				template:GetAttribute("RoomType") == state.lastRoomType
 				or table.find(state.recentModels, template.Name) ~= nil
 			)
-		if allowedHere and not repeatsTurn and not repeatsLook then
+		if allowedHere and not repeatsTurn and not repeatsLook and (not needsExit or template:GetAttribute("HasExitDoor") == true) then
 			table.insert(candidates, template)
 		end
 	end
@@ -284,9 +293,10 @@ local function generateNext(run: Run): boolean
 	local target: CFrame = if previous then getExit(previous).CFrame else state.startCFrame
 
 	-- The tutorial's run has its rooms written down.
-	local fixed = if run.tutorial then templatesByName[TutorialConfig.Rooms[index]] else nil
+	local fixedName = if run.tutorial then TutorialConfig.Rooms[index] else Revamp.FeatureAt(index)
+	local fixed = if fixedName then templatesByName[fixedName] else nil
 	for _, variety in { true, false } do
-		local candidates = if fixed then { fixed } else getCandidates(state, index, variety)
+		local candidates = if fixed then { fixed } else getCandidates(state, index, variety, Progression.RequiresExit(run, index))
 		for _ = 1, Config.MaxPlacementAttempts do
 			if #candidates == 0 then
 				break
@@ -301,6 +311,7 @@ local function generateNext(run: Run): boolean
 				room.Name = `Room_{index}`
 				room:SetAttribute("RoomIndex", index)
 				room:SetAttribute("Template", template.Name)
+				if not run.tutorial then RoomArt.Apply(room, index) end
 				local prompt = getPrompt(room)
 				-- No line of sight: on phones the camera sits behind the player, and its ray to the door's
 				-- centre hits the frame, so the prompt never showed. Only the current door's is on anyway.
@@ -327,7 +338,7 @@ local function generateNext(run: Run): boolean
 				end)
 				click.Parent = room:FindFirstChild("Door")
 				spawnProps(state, room)
-				if index == 1 then
+				if index == run.startGate then
 					sealEntrance(room)
 				end
 				for _, callback in roomGeneratedCallbacks do
@@ -415,8 +426,8 @@ local function getLowestOccupiedRoom(run: Run): number
 		local index = if root then findRoomAt(state, root.Position) else nil
 		if index then
 			state.lastKnownRoom[player] = index
-		elseif not state.lastKnownRoom[player] and state.rooms[1] then
-			state.lastKnownRoom[player] = 1
+		elseif not state.lastKnownRoom[player] and state.rooms[run.startGate] then
+			state.lastKnownRoom[player] = run.startGate
 		end
 		local known = state.lastKnownRoom[player]
 		if known and state.rooms[known] and known < lowest then
@@ -478,6 +489,9 @@ onDoorTriggered = function(run: Run, index: number, player: Player)
 	if doorGuard and not doorGuard(index, player, run) then
 		return
 	end
+	if room:GetAttribute("RunChallenge") and room:GetAttribute("ChallengeCleared") ~= true then
+		return
+	end
 
 	generateUpTo(run, index + Config.Lookahead)
 	-- Never open onto nothing: the door stays closed until the next room exists.
@@ -514,22 +528,39 @@ function RoomService.GenerateInitial(run: Run)
 		overlapParams = overlapParams,
 		startCFrame = run.origin * startOffset,
 		tarmacCells = {},
-		lastGenerated = 0,
-		currentDoor = 1,
+		lastGenerated = run.startGate - 1,
+		currentDoor = run.startGate,
 		lastTurn = 0,
 		recentModels = {},
 		lastRoomType = nil,
 		doorsLocked = false,
 	} :: RoomState
 	activeRuns[run] = true
-	generateUpTo(run, Config.InitialCount)
-	assert(getState(run).rooms[1], `RoomService could not place room 1 of run {run.id}`)
-	print(`[RoomService] run {run.id}: generated rooms 1..{getState(run).lastGenerated}`)
+	generateUpTo(run, run.startGate + Config.InitialCount - 1)
+	assert(getState(run).rooms[run.startGate], `RoomService could not place first room of run {run.id}`)
+	print(`[RoomService] run {run.id}: generated rooms {run.startGate}..{getState(run).lastGenerated}`)
 end
 
 -- Studio testing only (Debug/RunTester): rooms ahead without anyone opening doors.
 function RoomService.GenerateUpTo(run: Run, index: number)
 	generateUpTo(run, index)
+end
+
+function RoomService.DebugOpenDoor(run: Run, player: Player): boolean
+	assert(game:GetService("RunService"):IsStudio(), "Studio only")
+	local index = getState(run).currentDoor
+	onDoorTriggered(run, index, player)
+	return getState(run).currentDoor > index
+end
+
+function RoomService.DebugAdvanceDetached(run: Run, index: number): boolean
+	assert(game:GetService("RunService"):IsStudio() and #run.players == 0, "Detached Studio runs only")
+	local state = getState(run)
+	generateUpTo(run, index + Config.Lookahead)
+	if not state.rooms[index] or state.lastGenerated < index + Config.Lookahead then return false end
+	state.currentDoor = index
+	syncRooms(run)
+	return true
 end
 
 function RoomService.GetCurrentDoor(run: Run): number
@@ -577,7 +608,8 @@ end
 
 function RoomService.Init()
 	propsRoot = ServerStorage:WaitForChild("Props") :: Folder
-	local folder = ServerStorage:WaitForChild("Rooms")
+	local folder = ServerStorage:WaitForChild("Rooms") :: Folder
+	RoomTemplates.Build(folder)
 	for _, child in folder:GetChildren() do
 		if child:IsA("Model") then
 			validateTemplate(child)

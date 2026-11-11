@@ -19,6 +19,7 @@ local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript
 local Teleport = require(Services.Parent:WaitForChild("Util"):WaitForChild("Teleport") :: ModuleScript) :: any
 local Feedback = require(Services.Parent:WaitForChild("Util"):WaitForChild("Feedback") :: ModuleScript) :: any
 local Perks = require(Shared:WaitForChild("Perks") :: ModuleScript) :: any
+local Progression = require(Shared.TerminalProgression)
 
 export type Run = {
 	id: number,
@@ -36,6 +37,7 @@ export type Run = {
 	ended: boolean,
 	-- The first-time tutorial (Config.Tutorial): fixed rooms, nothing random in them.
 	tutorial: boolean,
+	startGate: number,
 	-- Per-service state, keyed by service name.
 	data: { [string]: any },
 }
@@ -84,7 +86,7 @@ local function newFolder(name: string, parent: Instance): Folder
 	return folder
 end
 
-local function create(tutorial: boolean?): Run?
+local function create(tutorial: boolean?, startGate: number?, testSeed: number?): Run?
 	local slot = freeSlot()
 	if not slot then
 		return nil
@@ -100,7 +102,7 @@ local function create(tutorial: boolean?): Run?
 	local run: Run = {
 		id = id,
 		slot = slot,
-		seed = if tutorial then AllConfig.Tutorial.Seed else RoomConfig.Seed or Random.new():NextInteger(1, 2 ^ 31 - 1),
+		seed = if tutorial then AllConfig.Tutorial.Seed else testSeed or RoomConfig.Seed or Random.new():NextInteger(1, 2 ^ 31 - 1),
 		origin = CFrame.new(0, slot * Config.SpacingY, 0),
 		folder = folder,
 		rooms = newFolder("Rooms", folder),
@@ -110,8 +112,10 @@ local function create(tutorial: boolean?): Run?
 		players = {},
 		ended = false,
 		tutorial = tutorial == true,
+		startGate = if tutorial then 1 else startGate or 1,
 		data = {},
 	}
+	state:SetAttribute("StartGate", run.startGate)
 	slots[slot] = run
 	runs[id] = run
 	folder.Parent = runsFolder
@@ -190,11 +194,15 @@ local function withBlackout(player: Player, during: () -> ())
 end
 
 -- From the hangar into a fresh run. Returns false when the player cannot go right now.
-function RunService.Enter(player: Player): boolean
-	if playerRuns[player] or inTransition[player] or not getAliveRoot(player) then
+function RunService.Enter(player: Player, requestedGate: number?): boolean
+	local startGate = requestedGate or 1
+	if player:GetAttribute("DataLoaded") ~= true or playerRuns[player] or inTransition[player] or not getAliveRoot(player) then
 		return false
 	end
-	local run = create(tutorialProvider ~= nil and tutorialProvider(player))
+	if not Progression.IsUnlocked((player:GetAttribute("BestExtractionGate") :: number?) or 0, startGate) then return false end
+	local tutorial = tutorialProvider ~= nil and tutorialProvider(player)
+	if tutorial and startGate ~= 1 then return false end
+	local run = create(tutorial, startGate)
 	if not run then
 		warn(`[RunService] no free run slot for {player.Name}`)
 		return false
@@ -204,7 +212,7 @@ function RunService.Enter(player: Player): boolean
 	RoomService.GenerateInitial(run)
 	task.spawn(withBlackout, player, function()
 		local character = player.Character
-		local first = RoomService.GetRoom(run, 1)
+		local first = RoomService.GetRoom(run, run.startGate)
 		if not character or not first or run.ended then
 			return
 		end
@@ -226,11 +234,17 @@ function RunService.End(player: Player, kind: EndKind, reason: string)
 		return
 	end
 	local gate = RunService.GetGate(run)
+	if kind == "Extracted" and not run.tutorial then
+		local room = RoomService.GetRoom(run, gate)
+		local pendingChallenge = room and room:GetAttribute("RunChallenge") and room:GetAttribute("ChallengeCleared") ~= true
+		local clearedGate = if pendingChallenge then gate - 1 else gate
+		player:SetAttribute("BestExtractionGate", math.max((player:GetAttribute("BestExtractionGate") :: number?) or 0, clearedGate))
+	end
 	print(`[RunService] {player.Name} {reason} at gate {gate} ({kind})`)
 	-- Every run pays: Miles for each gate reached, all of them through EXIT, a share after fainting.
 	-- Nothing for leaving the game.
 	local share = if kind == "Extracted" then 1 elseif kind == "Fainted" then Config.FaintMilesShare else 0
-	local earned = math.floor(gate * Config.MilesPerGate * share * Perks.Get(player, "MilesMult"))
+	local earned = math.floor(Progression.RewardGates(run.startGate, gate) * Config.MilesPerGate * share * Perks.Get(player, "MilesMult"))
 	if earned > 0 then
 		player:SetAttribute("Miles", ((player:GetAttribute("Miles") :: number?) or 0) + earned)
 	end
@@ -250,8 +264,10 @@ end
 
 -- Studio testing only (Debug/RunTester): a run with nobody in it, to check that runs do not
 -- interfere with each other. It stays until DestroyDetached.
-function RunService.CreateDetached(): Run?
-	local run = create()
+function RunService.CreateDetached(startGate: number?, seed: number?): Run?
+	assert(game:GetService("RunService"):IsStudio(), "Studio only")
+	assert(Progression.Find(startGate or 1), "Invalid starting terminal")
+	local run = create(false, startGate, seed)
 	if run then
 		RoomService.GenerateInitial(run)
 	end

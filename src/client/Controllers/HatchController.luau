@@ -180,7 +180,68 @@ local IDLES: { [string]: (t: number, motors: Motors) -> () } = {
 		set(m, "RightShoulder", angles(0.30, 0, 0.60))
 		set(m, "Waist", angles(0, math.sin(t * 0.35) * 0.2, 0))
 	end,
+	["The Gamer"] = function(t, m)
+		-- Thumbs mashing, head down, leaning into the game.
+		local mash = math.sin(t * 9) * 0.05
+		set(m, "LeftShoulder", angles(1.10 + mash, 0, 0.35))
+		set(m, "LeftElbow", angles(0.60, 0, 0))
+		set(m, "RightShoulder", angles(1.10 - mash, 0, -0.35))
+		set(m, "RightElbow", angles(0.60, 0, 0))
+		set(m, "Neck", angles(0.35 + math.sin(t * 2) * 0.04, 0, math.sin(t * 1.3) * 0.08))
+		set(m, "Waist", angles(0, math.sin(t * 1.3) * 0.12, 0))
+	end,
+	["Duty Free Clerk"] = function(t, m)
+		-- A spritz now and then at whoever walks past.
+		local spritz = math.max(0, math.sin(t * 1.4)) ^ 6
+		set(m, "RightShoulder", angles(1.30 + spritz * 0.25, 0, 0.25))
+		set(m, "RightElbow", angles(0.30, 0, 0))
+		set(m, "LeftShoulder", angles(0.70, 0, -0.10))
+		set(m, "LeftElbow", angles(0.70, 0, 0))
+		set(m, "Neck", angles(0, math.sin(t * 0.6) * 0.4, 0))
+	end,
+	["The Honeymooners"] = function(t, m)
+		set(m, "RightShoulder", angles(0.25, 0, 0.60))
+		set(m, "LeftShoulder", angles(0.60, 0, -0.10))
+		set(m, "LeftElbow", angles(0.60, 0, 0))
+		set(m, "Neck", angles(0, -0.30 + math.sin(t * 0.8) * 0.10, math.sin(t * 0.8) * 0.06))
+		set(m, "Waist", angles(0, math.sin(t * 0.8) * 0.08, 0))
+	end,
+	["Customs Officer"] = function(t, m)
+		-- The stamp comes down hard, again and again.
+		local beat = (t * 0.8) % 1
+		local lift = if beat < 0.75 then beat / 0.75 else 1 - (beat - 0.75) / 0.25
+		set(m, "RightShoulder", angles(1.10 + lift * 0.70, 0, 0.20))
+		set(m, "RightElbow", angles(0.60, 0, 0))
+		set(m, "LeftShoulder", angles(0.70, 0, -0.10))
+		set(m, "LeftElbow", angles(0.70, 0, 0))
+		set(m, "Neck", angles(0.20, 0, 0))
+	end,
+	["The Night Shift"] = function(t, m)
+		local tap = math.abs(math.sin(t * 3)) * 0.25
+		set(m, "RightShoulder", angles(0.50 + tap, 0, 0.15))
+		set(m, "RightElbow", angles(0.40 + tap, 0, 0))
+		set(m, "LeftShoulder", angles(0.05, 0, -0.10))
+		set(m, "Neck", angles(0.10, math.sin(t * 0.5) * 0.3, 0))
+	end,
+	["The Tower"] = function(t, m)
+		-- Turning slowly, watching every runway in turn.
+		set(m, "LeftShoulder", angles(0.20, 0, -0.35))
+		set(m, "RightShoulder", angles(0.20, 0, 0.35))
+		set(m, "Waist", angles(0, math.sin(t * 0.25) * 0.5, 0))
+		set(m, "Neck", angles(0, math.sin(t * 0.25 + 0.6) * 0.4, 0))
+	end,
+	["The Last Bus"] = function(t, m)
+		local steer = math.sin(t * 0.7) * 0.15
+		set(m, "LeftShoulder", angles(1.00 + steer, 0, 0.32))
+		set(m, "LeftElbow", angles(0.40, 0, 0))
+		set(m, "RightShoulder", angles(1.00 - steer, 0, -0.32))
+		set(m, "RightElbow", angles(0.40, 0, 0))
+		set(m, "Neck", angles(0, steer * 1.5, 0))
+	end,
 }
+
+-- These keep their own pose while they wander: seated, holding hands, at the wheel.
+local KEEP_POSE_WHEN_MOVING: { [string]: boolean } = { ["Still Waiting"] = true, ["The Honeymooners"] = true, ["The Last Bus"] = true }
 
 local player: Player
 local ghosts: { [Model]: { base: CFrame, phase: number, motors: Motors, idle: ((number, Motors) -> ())?, lastLift: number?, route: GhostRoam.Route?, moving: boolean?, motion: GhostFloat.Motion, ground: number, props: { BasePart }, effects: any, nextEffectsScan: number, nextPropsScan: number } } = {}
@@ -325,8 +386,8 @@ local function refreshRateSign(cell: Instance)
     local owner = sign:FindFirstChild("Owner") :: TextLabel
     local label = sign:FindFirstChild("Rate") :: TextLabel
     owner.Text = string.upper(name)
-    local hourly = (cell:GetAttribute("IncomePerHour") :: number?) or ((cell:GetAttribute("MilesRate") :: number?) or 0) * 3600
-    local text = `{utf8.char(0x2708)} {Economy.FormatNumber(hourly)} MILES/H`
+    local perSecond = (cell:GetAttribute("IncomePerSecond") :: number?) or ((cell:GetAttribute("MilesRate") :: number?) or 0)
+    local text = `{utf8.char(0x2708)} {Economy.FormatNumber(perSecond)} MILES/S`
     if label.Text ~= text then
         label.Text = text
         local scale = label:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
@@ -590,7 +651,7 @@ function HatchController.Start()
 		for ghost, state in ghosts do
 			if ghost.Parent and state.idle and state.motors.RightShoulder then
 				for _, entry in state.motors do entry.motor.Transform = CFrame.identity end
-				if state.moving and ghost:GetAttribute("type") ~= "Still Waiting" then
+				if state.moving and not KEEP_POSE_WHEN_MOVING[ghost:GetAttribute("type") :: string] then
 					local swing = math.sin(t * 4 + state.phase) * 0.25
 					set(state.motors, "LeftShoulder", angles(swing, 0, -0.12))
 					set(state.motors, "RightShoulder", angles(-swing, 0, 0.12))

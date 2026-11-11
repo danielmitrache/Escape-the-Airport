@@ -1,7 +1,8 @@
 --!strict
 -- The first-time tutorial on screen: a trail of glowing chevrons on the floor, from the player to
 -- where the current step points (TutorialTarget), with a bouncing marker over the target. The path
--- comes from Pathfinding, so it goes around things. Almost no text: a big F when the flashlight is
+-- comes from Pathfinding, so it goes around things; it is worked out in the background and the trail
+-- is drawn again every frame from where the player stands. Almost no text: a big F when the flashlight is
 -- the step, a small Skip button, and a banner at the end. The server owns the step and the target.
 
 local Players = game:GetService("Players")
@@ -16,6 +17,7 @@ local AllConfig = require(Shared:WaitForChild("Config") :: ModuleScript) :: any
 local Config = AllConfig.Tutorial
 local Feedback = require(script.Parent:WaitForChild("FeedbackController") :: ModuleScript) :: any
 local TouchButtons = require(script.Parent:WaitForChild("TouchButtons") :: ModuleScript) :: any
+local ReleaseCinematic = require(script.Parent:WaitForChild("ReleaseCinematic") :: ModuleScript) :: any
 
 local CHEVRON_ARM = 2.2
 local CHEVRON_ANGLE = math.rad(48)
@@ -33,8 +35,13 @@ local markerGui: BillboardGui
 local gui: ScreenGui
 local keyHint: Frame
 local skipButton: TextButton
-local pathVersion = 0
 local lightHighlighted = false
+-- The last path worked out (PathfindingService), for which target, and whether a new one is due.
+local cachedPath: { Vector3 }? = nil
+local pathTarget: Vector3? = nil
+local pathDirty = true
+-- Further than this from the path (studs, flat), the player has left it: a new path is worked out.
+local OFF_PATH = 6
 
 local function newPart(name: string, size: Vector3, parent: Instance): Part
 	local part = Instance.new("Part")
@@ -174,22 +181,69 @@ local function isActive(): boolean
 	return step ~= nil and step ~= "Done"
 end
 
+local function feetOf(root: BasePart): Vector3
+	return root.Position - Vector3.new(0, 2.5, 0)
+end
+
+-- The cached path from where the player stands now: their feet, then the rest of the path after
+-- the stretch nearest to them. nil when they have wandered off it (a new path is due).
+local function trailFrom(points: { Vector3 }, feet: Vector3): { Vector3 }?
+	local best, bestIndex = math.huge, #points
+	for i = 2, #points do
+		local a, b = points[i - 1], points[i]
+		local ab = Vector3.new(b.X - a.X, 0, b.Z - a.Z)
+		local ap = Vector3.new(feet.X - a.X, 0, feet.Z - a.Z)
+		local t = if ab.Magnitude > 0.01 then math.clamp(ap:Dot(ab) / ab:Dot(ab), 0, 1) else 0
+		local distance = (ap - ab * t).Magnitude
+		if distance < best then
+			best, bestIndex = distance, i
+		end
+	end
+	if best > OFF_PATH then
+		return nil
+	end
+	local trail = { feet }
+	for i = bestIndex, #points do
+		table.insert(trail, points[i])
+	end
+	return trail
+end
+
+-- Pathfinding is too slow for every frame: the path is worked out here, in the background (on a
+-- new target, when the player leaves it, and every PathInterval), and drawn every frame from where
+-- the player stands (RenderStepped in Start).
 local function pathLoop()
+	local last = -math.huge
 	while true do
-		pathVersion += 1
-		local mine = pathVersion
 		local target = getTarget()
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if isActive() and target and root then
-			local points = computePath(root.Position - Vector3.new(0, 2.5, 0), target)
+		if isActive() and target and root and (pathDirty or target ~= pathTarget or os.clock() - last >= Config.PathInterval) then
+			pathDirty = false
+			last = os.clock()
+			local points = computePath(feetOf(root), target)
 			-- Still the same target after the wait.
-			if mine == pathVersion and getTarget() == target then
-				drawPath(points)
+			if getTarget() == target then
+				cachedPath, pathTarget = points, target
 			end
-		else
+		end
+		task.wait(0.05)
+	end
+end
+
+local function drawTrail()
+	local target = getTarget()
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not isActive() or not target or not root or not cachedPath or pathTarget ~= target then
+		if shown > 0 then
 			hideArrows()
 		end
-		task.wait(Config.PathInterval)
+		return
+	end
+	local trail = trailFrom(cachedPath, feetOf(root))
+	if trail then
+		drawPath(trail)
+	else
+		pathDirty = true
 	end
 end
 
@@ -328,8 +382,20 @@ function TutorialController.Start()
 	player:GetAttributeChangedSignal("TutorialStep"):Connect(function()
 		local step = player:GetAttribute("TutorialStep")
 		if step == "Done" and lastStep == "Release" then
-			Feedback.PlaySound(AllConfig.Feedback.RecordSoundId, 0.8)
-			Feedback.Banner("TUTORIAL COMPLETE", "Go deeper. Rarer suitcases wait further in.", Config.ArrowColor, 1.3)
+			-- After the first ghost's cut scene, not on top of it: give it a moment to start, then
+			-- wait for it to close.
+			task.spawn(function()
+				local started = os.clock()
+				while not ReleaseCinematic.IsPlaying() and os.clock() - started < 3 do
+					task.wait(0.1)
+				end
+				while ReleaseCinematic.IsPlaying() do
+					task.wait(0.1)
+				end
+				task.wait(0.4)
+				Feedback.PlaySound(AllConfig.Feedback.RecordSoundId, 0.8)
+				Feedback.Banner("TUTORIAL COMPLETE", "Go deeper. Rarer suitcases wait further in.", Config.ArrowColor, 1.3)
+			end)
 		elseif step ~= lastStep and step ~= "Done" and lastStep ~= nil then
 			-- Each step done: a small tick.
 			Feedback.PlaySound(AllConfig.Feedback.PickupSoundId, 0.4, 1.3)
@@ -339,13 +405,14 @@ function TutorialController.Start()
 	end)
 	player:GetAttributeChangedSignal("TutorialTarget"):Connect(function()
 		refreshUi()
-		pathVersion += 1
+		pathDirty = true
 	end)
 	refreshUi()
 	task.spawn(pathLoop)
 
 	-- The trail runs forward, towards the target; the marker bobs.
 	RunService.RenderStepped:Connect(function()
+		drawTrail()
 		if not gui.Enabled then
 			return
 		end

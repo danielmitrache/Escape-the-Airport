@@ -9,6 +9,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Progression = require(Shared.TerminalProgression)
+local Revamp = require(Shared.RunRevamp)
+local GodMode = require(Shared.GodMode)
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Keycard
 local MasterConfig = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).MasterKey
 local Services = script.Parent
@@ -43,6 +46,17 @@ local masterPrefab: Model
 local kitPrefab: Model
 local heldLock: { [Player]: Lock } = {}
 local heldMaster: { [Player]: boolean } = {}
+
+-- God mode supplies a reusable key without changing the player's real inventory.
+local function hasMasterKey(player: Player): boolean
+	return heldMaster[player] == true or GodMode.IsActive(player)
+end
+
+local function refreshMasterKey(player: Player)
+	player:SetAttribute("HasMasterKey", hasMasterKey(player))
+end
+
+KeycardService.RefreshMasterKey = refreshMasterKey
 
 local function newBag(rng: Random, red: number, black: number): Bag
 	return { rng = rng, red = 0, black = 0, fullRed = red, fullBlack = black }
@@ -202,7 +216,7 @@ end
 
 local function takeMasterKey(key: Model, player: Player)
 	-- One per player: the rest stay for the others.
-	if heldMaster[player] or not key.Parent then
+	if hasMasterKey(player) or not key.Parent then
 		return
 	end
 	local part = key.PrimaryPart
@@ -231,7 +245,7 @@ local function dropMasterKey(player: Player, root: BasePart?, run)
 		return
 	end
 	heldMaster[player] = nil
-	player:SetAttribute("HasMasterKey", false)
+	refreshMasterKey(player)
 	if not root or not run then
 		return
 	end
@@ -268,7 +282,10 @@ end
 
 local function watchPlayer(player: Player)
 	player:SetAttribute("HasKeycard", false)
-	player:SetAttribute("HasMasterKey", false)
+	refreshMasterKey(player)
+	player:GetAttributeChangedSignal("DebugGodMode"):Connect(function()
+		refreshMasterKey(player)
+	end)
 	local function watchCharacter(character: Model)
 		local humanoid = character:WaitForChild("Humanoid") :: Humanoid
 		humanoid.Died:Connect(function()
@@ -316,6 +333,12 @@ function KeycardService.GetCardPart(run, index: number): BasePart?
 	return lock and lock.card and lock.card.PrimaryPart
 end
 
+function KeycardService.DebugTakeCard(player: Player, run, index: number)
+	assert(game:GetService("RunService"):IsStudio(), "Studio only")
+	local lock = run.data.Keycards.locks[index]
+	if lock then takeCard(lock, player) end
+end
+
 -- On a hidden point the room's keycard does not use; a room without one free gets none.
 local function hideMasterKey(room: Model, run)
 	local free: { Attachment } = {}
@@ -334,14 +357,13 @@ end
 
 -- Every room draws from both bags, in order, so a seed always gives the same sequence.
 local function onRoomGenerated(room: Model, index: number, run)
-	if run.tutorial then
+	if run.tutorial or Progression.IsArrival(run, index) or Revamp.ChallengeAt(index) then
 		return
 	end
 	local state = run.data.Keycards
-	if index >= Config.MinRoomIndex and drawBall(state.lockBag) then
-		if index >= Config.MinDarkLockedRoom or not PowerService.WillLoseLights(run, index) then
-			lockRoom(room, index, run)
-		end
+	if index >= Config.MinRoomIndex and (index >= Config.MinDarkLockedRoom or not PowerService.WillLoseLights(run, index))
+		and Revamp.Draw(state.lockBag, Revamp.Difficulty(index).Lock) then
+		lockRoom(room, index, run)
 	end
 	if index >= MasterConfig.MinRoomIndex and drawBall(state.masterBag) then
 		hideMasterKey(room, run)
@@ -350,7 +372,7 @@ end
 
 local function canOpenDoor(index: number, player: Player, run): boolean
 	local lock = run.data.Keycards.locks[index]
-	return not lock or not lock.locked or heldLock[player] == lock or heldMaster[player] == true
+	return not lock or not lock.locked or heldLock[player] == lock or hasMasterKey(player)
 end
 
 local function onDoorOpened(index: number, player: Player, run)
@@ -365,9 +387,11 @@ local function onDoorOpened(index: number, player: Player, run)
 
 	-- The room's own keycard goes first; the master key only when it was the one that opened the door.
 	local how = "the keycard"
-	if heldLock[player] ~= lock and heldMaster[player] then
-		heldMaster[player] = nil
-		player:SetAttribute("HasMasterKey", false)
+	if heldLock[player] ~= lock and hasMasterKey(player) then
+		if not GodMode.IsActive(player) then
+			heldMaster[player] = nil
+		end
+		refreshMasterKey(player)
 		how = "a master key"
 	end
 	-- The room's keycard is no longer needed, wherever it is.
@@ -409,7 +433,7 @@ function KeycardService.Init()
 	RunService.OnRunCreated(function(run)
 		local seed = run.seed
 		run.data.Keycards = {
-			lockBag = newBag(Random.new(seed + 8), Config.BagRedBalls, Config.BagBlackBalls),
+			lockBag = Revamp.Bag(seed + 8),
 			pointRng = Random.new(seed + 9),
 			masterBag = newBag(Random.new(seed + 14), MasterConfig.BagRedBalls, MasterConfig.BagBlackBalls),
 			masterPointRng = Random.new(seed + 15),

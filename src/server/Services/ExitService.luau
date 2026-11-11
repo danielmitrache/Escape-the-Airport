@@ -11,6 +11,8 @@ local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).E
 local Services = script.Parent
 local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript) :: any
 local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) :: any
+local Progression = require(Shared.TerminalProgression)
+local GodMode = require(Shared.GodMode)
 
 local ExitService = {}
 
@@ -36,6 +38,7 @@ end
 
 local function canFaint(player: Player): boolean
 	return RunService.GetRun(player) ~= nil and not RunService.IsInTransition(player) and getAliveRoot(player) ~= nil
+		and not GodMode.IsActive(player)
 end
 
 -- The run ends for real: back to the hangar without what was carried.
@@ -64,12 +67,17 @@ end
 local function onExitTriggered(player: Player, panel: BasePart, run, roomIndex: number)
 	local root = getAliveRoot(player)
 	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	local room = RoomService.GetRoom(run, roomIndex)
 	if
 		RunService.GetRun(player) ~= run
 		or RunService.IsInTransition(player)
 		or not root
 		or not humanoid
 		or humanoid.SeatPart
+		or player:GetAttribute("Downed") == true
+		or (not run.tutorial and not Progression.CanExit(run, roomIndex))
+		or not room
+		or (room:GetAttribute("RunChallenge") ~= nil and room:GetAttribute("ChallengeCleared") ~= true)
 		or roomIndex > RoomService.GetCurrentDoor(run)
 		or (root.Position - panel.Position).Magnitude > Config.MaxDistance
 	then
@@ -79,6 +87,8 @@ local function onExitTriggered(player: Player, panel: BasePart, run, roomIndex: 
 end
 
 local function placeExitDoor(room: Model, index: number, run, forced: boolean?)
+	if not run.tutorial and not Progression.CanExit(run, index) then return end
+	forced = forced or Progression.RequiresExit(run, index)
 	if room:GetAttribute("HasExitDoor") ~= true or (run.tutorial and not forced) then
 		return
 	end
@@ -90,6 +100,12 @@ local function placeExitDoor(room: Model, index: number, run, forced: boolean?)
 	door:PivotTo(point.WorldCFrame)
 	local panel = door.PrimaryPart :: BasePart
 	local prompt = panel:FindFirstChildOfClass("ProximityPrompt") :: ProximityPrompt
+	if room:GetAttribute("RunChallenge") then
+		prompt.Enabled = room:GetAttribute("ChallengeCleared") == true
+		room:GetAttributeChangedSignal("ChallengeCleared"):Connect(function()
+			prompt.Enabled = room:GetAttribute("ChallengeCleared") == true
+		end)
+	end
 	prompt.Triggered:Connect(function(player: Player)
 		onExitTriggered(player, panel, run, index)
 	end)

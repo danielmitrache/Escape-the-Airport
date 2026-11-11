@@ -1,8 +1,8 @@
 --!strict
 -- What a player has going for them, from every source at once: game passes they own (Pass_<Id>),
--- boosts still running (Boost_<Id> = server time it ends) and locker gear they have equipped
--- (Loadout, a comma list). MonetizationService and LockerService set those attributes; the server
--- decides with these numbers, clients show them.
+-- minus the ones they turned off (PassOff_<Id>), and boosts still running (Boost_<Id> = server time
+-- it ends). MonetizationService and PassToggleService set those attributes; the server decides with
+-- these numbers, clients show them.
 --
 --   Perks.Get(player, "MilesMult") -> 2      Perks.Has(player, "NightVision") -> true
 
@@ -26,7 +26,6 @@ local KIND: { [string]: string } = {
 	MachineBonus = "add",
 	RackBonus = "add",
 	StartPizza = "add",
-	LoadoutBonus = "add",
 	NightVision = "flag",
 	CleanerRepel = "flag",
 	KeycardXray = "flag",
@@ -35,10 +34,6 @@ local KIND: { [string]: string } = {
 local passes: { [string]: any } = {}
 for _, pass in Config.Monetization.Passes do
 	passes[pass.Id] = pass
-end
-local items: { [string]: any } = {}
-for _, item in Config.Locker.Items do
-	items[item.Id] = item
 end
 
 local function now(): number
@@ -59,15 +54,6 @@ local function sources(player: Player): { any }
 		local ends = player:GetAttribute(`Boost_{id}`) :: number?
 		if ends and ends > time then
 			table.insert(list, boost.Effects)
-		end
-	end
-	local loadout = player:GetAttribute("Loadout") :: string?
-	if loadout and loadout ~= "" then
-		for id in string.gmatch(loadout, "[^,]+") do
-			local item = items[id]
-			if item then
-				table.insert(list, item.Effects)
-			end
 		end
 	end
 	return list
@@ -112,10 +98,6 @@ end
 
 function Perks.MaxSuitcases(player: Player): number
 	return Config.Suitcases.MaxCarried + Perks.Get(player, "CarryBonus")
-end
-
-function Perks.LoadoutSlots(player: Player): number
-	return Config.Locker.Slots + Perks.Get(player, "LoadoutBonus")
 end
 
 return Perks

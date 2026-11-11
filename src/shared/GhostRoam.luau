@@ -22,9 +22,14 @@ function GhostRoam.Route(model: Model, base: CFrame): Route?
         lowZ, highZ = math.min(lowZ, z), math.max(highZ, z)
     end
     -- The collector is gone: extend the clear roaming area toward the front railing.
+    -- At most 60% of the half-cell on each side: a ghost wider than that (The Tower's planes reach
+    -- 15.7 in a 32-wide cell) still gets room to roam, and min never passes max, which made clamp
+    -- throw and stopped every ghost in the cell from moving and animating.
     local clearance = math.max(2.2, (model:GetAttribute("FootprintRadius") :: number?) or 1.8) + 0.55
-    local minX, maxX = -cell.PrimaryPart.Size.X / 2 + clearance, cell.PrimaryPart.Size.X / 2 - clearance
-    local minZ, maxZ = -cell.PrimaryPart.Size.Z / 2 + clearance, cell.PrimaryPart.Size.Z / 2 - clearance
+    local halfX, halfZ = cell.PrimaryPart.Size.X / 2, cell.PrimaryPart.Size.Z / 2
+    local clearX, clearZ = math.min(clearance, halfX * 0.6), math.min(clearance, halfZ * 0.6)
+    local minX, maxX = -halfX + clearX, halfX - clearX
+    local minZ, maxZ = -halfZ + clearZ, halfZ - clearZ
     local front = math.max(-cell.PrimaryPart.Size.Z / 2 + 3, minZ)
     for i, slot in sorted do
         local p = frame:PointToObjectSpace(slot.Position)

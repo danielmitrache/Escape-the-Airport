@@ -64,8 +64,9 @@ local function pityBoost(drought: number?, growth: number): number
 	return math.min(Config.Pity.MaxMultiplier, 1 + growth * (drought or 0))
 end
 
--- pity: the player's droughts (profile Pity), or nil for a roll that ignores them.
-function GhostService.Roll(rarity: string, gate: number, pity: any?): GhostData
+-- pity: the player's droughts (profile Pity), or nil for a roll that ignores them. typeName fixes
+-- the type (a grant such as the STARTER PACK's); everything else is rolled as usual.
+function GhostService.Roll(rarity: string, gate: number, pity: any?, typeName: string?): GhostData
 	local types = Config.Types[rarity] or Config.Types.Common
 	local depthBonus = 1 + gate / Config.DepthFactor
 	local mutations = pity and pity.Mutations or {}
@@ -74,7 +75,9 @@ function GhostService.Roll(rarity: string, gate: number, pity: any?): GhostData
 	end)
 	local rareChance = Config.RareDestinationChance * depthBonus * pityBoost(pity and pity.RareDestination, Config.Pity.DestinationGrowth)
 	local destinations = if rng:NextNumber() < rareChance then Config.RareDestinations else Config.Destinations
-	return GhostService.FillSpecimen({ type = types[rng:NextInteger(1, #types)].Name, rarity = rarity,
+	local kind = if typeName then findType(rarity, typeName)
+		else pickWeighted(types, function(entry): number return entry.Weight or 1 end)
+	return GhostService.FillSpecimen({ type = kind.Name, rarity = rarity,
 		era = Config.Eras[rng:NextInteger(1, #Config.Eras)].Name, mutation = mutation.Name,
 		destination = destinations[rng:NextInteger(1, #destinations)], gate = gate })
 end
@@ -129,7 +132,7 @@ local function mutation(model: Model, data: GhostData)
 	end
 end
 
-function GhostService.Spawn(data: GhostData, stand: CFrame, parent: Instance, owner: Player?): Model
+function GhostService.Spawn(data: GhostData, stand: CFrame, parent: Instance, owner: Player?, preview: boolean?): Model
 	local entry = findType(data.rarity, data.type)
 	local rank, labelColor = rarityInfo(data.rarity)
 	local glow = (Config.VisualAccents or {})[data.rarity] or labelColor
@@ -147,7 +150,11 @@ function GhostService.Spawn(data: GhostData, stand: CFrame, parent: Instance, ow
 	mutation(model, data)
 	model:ScaleTo(scale)
 	Presentation.Capture(model)
-	Presentation.BakePose(model, data.type)
+	-- Only a still preview (anchored, never in the workspace) keeps a baked pose. A live ghost's joints
+	-- go back to rest when it enters the workspace, but what is welded to a hand stayed where the
+	-- pose had put it, and the weld kept that: wands and stamps hung in the air. Live poses come from
+	-- the client's idles (HatchController).
+	if preview then Presentation.BakePose(model, data.type) end
 	-- Parts barely see-through are drawn as see-through all the same, sorted part by part, so
 	-- overlapping ones flicker as the camera turns (the Ghost Index's spin most of all). They are
 	-- made solid; the clearly faded ones (legs, feet) and glass stay as they are.
@@ -194,7 +201,7 @@ function GhostService.Spawn(data: GhostData, stand: CFrame, parent: Instance, ow
 	model:SetAttribute("GroundY", stand.Position.Y)
 	model:SetAttribute("GroundPropCount", groundProps)
 	model:SetAttribute("HoverClearance", math.max(0, stand.Position.Y - lowest) + 0.22 * scale)
-	model:SetAttribute("FootprintRadius", math.max(radius + 0.25 * scale, ((model:GetAttribute("AuraRadius") :: number?) or 0) * scale * 1.08 + 0.25 * scale, if data.type == "The Surfer" then 3.1 * scale elseif data.type == "The Carousel" then 3.0 * scale else 0))
+	model:SetAttribute("FootprintRadius", math.max(radius + 0.25 * scale, ((model:GetAttribute("AuraRadius") :: number?) or 0) * scale * 1.08 + 0.25 * scale, if data.type == "The Surfer" then 3.1 * scale elseif data.type == "The Carousel" then 3.0 * scale elseif data.type == "The Honeymooners" then 3.4 * scale elseif data.type == "The Last Bus" then 4.2 * scale else 0))
 	CollectionService:AddTag(model, "Ghost")
 	model.Parent = parent
 	return model
@@ -205,13 +212,15 @@ local function buildPreviews()
 	folder.Name = "GhostPreviews"
 	for _, rarity in AllConfig.Suitcases.Rarities do
 		for _, entry in Config.Types[rarity.Name] or {} do
-			local model = GhostService.Spawn({ type = entry.Name, rarity = rarity.Name, era = "Modern", mutation = "None", destination = "", gate = 1 }, CFrame.new(), folder, nil)
+			local model = GhostService.Spawn({ type = entry.Name, rarity = rarity.Name, era = "Modern", mutation = "None", destination = "", gate = 1 }, CFrame.new(), folder, nil, true)
 			CollectionService:RemoveTag(model, "Ghost")
 			model:SetAttribute("GhostPreview", true)
 			local label = model:FindFirstChild("GhostTag", true)
 			if label then label:Destroy() end
 			for _, part in model:GetDescendants() do if part:IsA("BasePart") then part.Anchored = true end end
 			Presentation.Step(Presentation.New(model), 0)
+			-- Replication can expose a model before all its parts arrive on the client.
+			model:SetAttribute("PreviewDescendantCount", #model:GetDescendants())
 		end
 		task.wait()
 	end

@@ -75,72 +75,12 @@ local ReleaseCinematic = {}
 local playing = false
 local stage: Model? = nil
 
--- Odds ------------------------------------------------------------------------------------------
--- The same rules as a real release (GhostService.Roll, SuitcaseService): rarity from the depth
--- table at the suitcase's gate (or the lucky break's chance where the table has none), then a type,
--- a mutation and a destination. Luck upgrades and droughts are left out: these are the odds of the
--- thing itself.
-
-local function depthBonus(gate: number): number
-	return 1 + gate / AllConfig.Ghosts.DepthFactor
-end
-
-local function mutationChance(name: string, gate: number): number
-	local bonus = depthBonus(gate)
-	local total, mine = 0, 0
-	for _, mutation in AllConfig.Ghosts.Mutations do
-		local weight = if mutation.Name == "None" then mutation.Weight else mutation.Weight * bonus
-		total += weight
-		if mutation.Name == name then
-			mine = weight
-		end
-	end
-	return mine / total
-end
-
-local function destinationChance(name: string, gate: number): number
-	local rare = math.min(1, AllConfig.Ghosts.RareDestinationChance * depthBonus(gate))
-	if table.find(AllConfig.Ghosts.RareDestinations, name) then
-		return rare / #AllConfig.Ghosts.RareDestinations
-	end
-	return (1 - rare) / #AllConfig.Ghosts.Destinations
-end
-
-local function rarityChance(rarity: string, gate: number): number
-	local suitcases = AllConfig.Suitcases
-	local row = suitcases.Depth[1]
-	for _, entry in suitcases.Depth do
-		if gate >= entry.MinGate then
-			row = entry
-		end
-	end
-	local total = 0
-	for _, weight in row.Weights do
-		total += weight
-	end
-	for i, entry in suitcases.Rarities do
-		if entry.Name == rarity and row.Weights[i] > 0 then
-			return row.Weights[i] / total
-		end
-	end
-	for _, tier in suitcases.LuckyBreak.Tiers do
-		if tier.Rarity == rarity then
-			return tier.Chance
-		end
-	end
-	return 1
-end
-
-local function ghostChance(data: any): number
-	local gate = tonumber(data.gate) or 1
-	local types = AllConfig.Ghosts.Types[data.rarity] or {}
-	return rarityChance(data.rarity, gate) / math.max(1, #types)
-		* mutationChance(data.mutation or "None", gate) * destinationChance(data.destination or "", gate)
-end
-
-local function oneIn(chance: number): number
-	return math.max(1, math.floor(1 / math.max(chance, 1e-9) + 0.5))
-end
+-- Odds (shared/GhostOdds): the same rules as a real release, without luck upgrades or droughts.
+local GhostOdds = require(Shared:WaitForChild("GhostOdds") :: ModuleScript) :: any
+local mutationChance = GhostOdds.MutationChance
+local destinationChance = GhostOdds.DestinationChance
+local ghostChance = GhostOdds.Chance
+local oneIn = GhostOdds.OneIn
 
 local function thousands(value: number): string
 	local digits = tostring(math.floor(value))
@@ -284,7 +224,12 @@ local function mutationColor(name: string): Color3
 	return WHITE
 end
 
-function ReleaseCinematic.Play(feedback: any, data: any, _at: BasePart?, isNew: boolean, stored: boolean?)
+-- Whether a cut scene is on screen (the tutorial waits for it before its last banner).
+function ReleaseCinematic.IsPlaying(): boolean
+	return playing
+end
+
+function ReleaseCinematic.Play(feedback: any, data: any, _at: BasePart?, isNew: boolean, stored: boolean?, hideOdds: boolean?)
 	if playing then
 		return
 	end
@@ -307,9 +252,19 @@ function ReleaseCinematic.Play(feedback: any, data: any, _at: BasePart?, isNew: 
 			task.wait()
 		end
 	end
-	local function play(id: string?, volume: number?, pitch: number?)
+	local function play(id: string?, volume: number?, pitch: number?): Sound?
 		if not skipped then
-			feedback.PlaySound(id, volume, pitch)
+			return feedback.PlaySound(id, volume, pitch)
+		end
+		return nil
+	end
+	-- A sound cut short with a quick fade (the build-up must not run on under what follows it).
+	local function hush(sound: Sound?, seconds: number)
+		if sound and sound.Parent then
+			tween(sound, seconds, { Volume = 0 })
+			task.delay(seconds, function()
+				sound:Destroy()
+			end)
 		end
 	end
 
@@ -1404,7 +1359,7 @@ function ReleaseCinematic.Play(feedback: any, data: any, _at: BasePart?, isNew: 
 			pop.Scale = 2
 			pop.Parent = city
 			tween(pop, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
-			play(Config.RecordSoundId, 0.8, 1.1)
+			play(Sound.RareCity, 0.9, 1)
 			local odds = text(holder, "1 IN 1", UDim2.new(1, 0, 0, 60), UDim2.new(0, 0, 1, -70), 54, GOLD, 20)
 			countUp(odds, "1 IN ", oneIn(destinationChance(destination, gate)), 1.3, GOLD)
 			pause(1.3)
@@ -1427,9 +1382,10 @@ function ReleaseCinematic.Play(feedback: any, data: any, _at: BasePart?, isNew: 
 		-- flickers like a broken sign before the mutation shows itself.
 		tween(drone, 0.2, { Volume = 0 })
 		black.BackgroundTransparency = 0
-		play(Sound.Boom, 1, 0.5)
-		play(Sound.Riser, 0.8, 0.7)
-		play(Config.HeartbeatSoundId, 1, 1)
+		-- No riser here: its hard stop landed somewhere in the middle of the mutation's scene. The
+		-- build-up is a boom and a heartbeat, both cut when the mutation shows itself, and each
+		-- mutation starts its own sound on that very frame.
+		local buildUp = { play(Sound.Boom, 1, 0.5), play(Config.HeartbeatSoundId, 1, 1) }
 		shake = math.max(shake, 0.6)
 		local warning = text(gui, "SOMETHING'S WRONG...", UDim2.new(1, 0, 0, 70), UDim2.fromScale(0, 0.44), 60, tint, 55)
 		scaled(warning)
@@ -1450,6 +1406,9 @@ function ReleaseCinematic.Play(feedback: any, data: any, _at: BasePart?, isNew: 
 		if mutation ~= "Red-Eye" then
 			tween(drone, 0.6, { Volume = 0.45 })
 		end
+		for _, sound in buildUp do
+			hush(sound, 0.15)
+		end
 		cut("CloseTilt", "Close", 2.5)
 		impact(1, tint)
 		lightColor = tint
@@ -1459,6 +1418,7 @@ function ReleaseCinematic.Play(feedback: any, data: any, _at: BasePart?, isNew: 
 		if mutation == "Soaked" then
 			-- A storm: rain on the stage and on the lens, lightning bolts, thunder, splashes.
 			grade.TintColor = Color3.fromRGB(170, 200, 255)
+			play(Sound.Thunder, 0.8, 1.1)
 			local cloud = part(temp, "Cloud", Vector3.new(30, 1, 30), CFrame.new(STAGE + Vector3.new(0, 24, 0)), WHITE)
 			cloud.Transparency = 1
 			local rain = rainOn(cloud, 700)
@@ -1520,7 +1480,24 @@ function ReleaseCinematic.Play(feedback: any, data: any, _at: BasePart?, isNew: 
 			local settleAt = os.clock() + 1.3
 			local started = os.clock()
 			local lastSecond = -1
+			-- The clock is heard from the first frame, ticking faster and faster with its hands;
+			-- when the word settles an alarm clock goes off.
+			local ticking = Instance.new("Sound")
+			ticking.SoundId, ticking.Looped, ticking.Volume, ticking.PlaybackSpeed = Sound.ClockTick, true, 0.9, 1
+			ticking.Parent = SoundService
+			if not skipped then
+				ticking:Play()
+			end
+			table.insert(cleanup, function()
+				ticking:Destroy()
+			end)
+			tween(ticking, untilTime - os.clock(), { PlaybackSpeed = 3.2 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			local alarm: Sound? = nil
 			while not skipped and os.clock() < untilTime do
+				if not alarm and os.clock() > settleAt + 0.1 then
+					alarm = play(Sound.ClockAlarm, 0.8, 1.05)
+					hush(ticking, 0.25)
+				end
 				local shown = {}
 				for i = 1, #word do
 					local settled = os.clock() > settleAt - 0.6 + i * 0.08
@@ -1537,15 +1514,21 @@ function ReleaseCinematic.Play(feedback: any, data: any, _at: BasePart?, isNew: 
 					lastSecond = second
 					fovKick = math.max(fovKick, 3)
 					shake = math.max(shake, 0.2)
-					feedback.PlaySound(Config.ClickSoundId, 0.6, 0.7)
 				end
-				feedback.PlaySound(Config.ClickSoundId, 0.12, 1.8)
 				task.wait(0.05)
 			end
 			name.Text = word
 			grade.TintColor = WHITE
 			clockSpeed = 1
 			impact(1, tint)
+			hush(ticking, 0.2)
+			-- The alarm rings on under the slam that follows, then fades.
+			if alarm then
+				local ringing = alarm
+				task.delay(1.2, function()
+					hush(ringing, 0.6)
+				end)
+			end
 		elseif mutation == "Cancelled" then
 			-- A departures board: every flight on it flips to CANCELLED, row by row, then a band of
 			-- tape slaps across the screen and a red X slams onto the suitcase.
@@ -1679,13 +1662,12 @@ function ReleaseCinematic.Play(feedback: any, data: any, _at: BasePart?, isNew: 
 			slam(layer, "MUTATION: " .. string.upper(mutation), 0.3, 64, tint)
 			-- A sting of its own over the slam, and the floor ringing out.
 			local sting = ({
-				Soaked = { Sound.Thunder, 0.8, 1 },
 				Delayed = { Config.UnlockSoundId, 0.7, 0.6 },
 				Cancelled = { Config.ErrorSoundId, 0.8, 0.9 },
 				["Red-Eye"] = { Sound.Scare, 0.6, 1.2 },
 			} :: { [string]: { any } })[mutation]
 			task.delay(0.2, function()
-				play(Config.RecordSoundId, 0.8, 1)
+				play(Sound.MutationHit, 0.9, 1)
 				if sting then
 					play(sting[1], sting[2], sting[3])
 				end
@@ -1959,11 +1941,14 @@ function ReleaseCinematic.Play(feedback: any, data: any, _at: BasePart?, isNew: 
 	end
 	play(Sound.Whoosh, 0.4, 1.2)
 	task.wait(0.6)
-	local odds = text(gui, "1 IN 1", UDim2.new(1, 0, 0, 50), UDim2.fromScale(0, 0.74), 44, GOLD, 30)
-	scaled(odds)
-	skipped = false
-	countUp(odds, "ONE IN ", oneIn(ghostChance(data)), 1 + rank * 0.15, GOLD)
-	skipped = true
+	-- A ghost that was given (the STARTER PACK's) was never a matter of luck: no odds for it.
+	if not hideOdds then
+		local odds = text(gui, "1 IN 1", UDim2.new(1, 0, 0, 50), UDim2.fromScale(0, 0.74), 44, GOLD, 30)
+		scaled(odds)
+		skipped = false
+		countUp(odds, "ONE IN ", oneIn(ghostChance(data)), 1 + rank * 0.15, GOLD)
+		skipped = true
+	end
 	if stored then
 		local note = text(gui, "NO ROOM IN YOUR SPACE · SENT TO STORAGE", UDim2.new(1, 0, 0, 40), UDim2.fromScale(0, 0.8), 32, GOLD, 30)
 		scaled(note)

@@ -10,11 +10,15 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Progression = require(Shared.TerminalProgression)
+local Revamp = require(Shared.RunRevamp)
+local GodMode = require(Shared.GodMode)
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Queue
 local Services = script.Parent
 local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript) :: any
 local ExitService = require(Services:WaitForChild("ExitService") :: ModuleScript) :: any
 local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) :: any
+local PowerService = require(Services.PowerService)
 local Perks = require(Shared:WaitForChild("Perks") :: ModuleScript) :: any
 
 -- Seeing its head or its chest counts as looking at it.
@@ -43,11 +47,8 @@ type Look = {
 local QueueService = {}
 
 type RunState = {
-	bagRng: Random,
+	bag: Revamp.Bag,
 	rng: Random,
-	redBalls: number,
-	blackBalls: number,
-	lateBag: boolean,
 	queues: { [number]: Queue },
 }
 
@@ -56,25 +57,6 @@ local looks: { [Player]: Look } = {}
 local sightParams: RaycastParams
 local minDot: number
 local takenRemote: RemoteEvent
-
--- Later in the run the bag holds more red balls. The switch starts a fresh bag, so the new rate
--- holds from that room on.
-local function drawBall(state: RunState, late: boolean): boolean
-	if late and not state.lateBag then
-		state.lateBag = true
-		state.redBalls, state.blackBalls = 0, 0
-	end
-	if state.redBalls + state.blackBalls == 0 then
-		state.redBalls = if state.lateBag then Config.LateBagRedBalls else Config.BagRedBalls
-		state.blackBalls = if state.lateBag then Config.LateBagBlackBalls else Config.BagBlackBalls
-	end
-	if state.bagRng:NextInteger(1, state.redBalls + state.blackBalls) <= state.redBalls then
-		state.redBalls -= 1
-		return true
-	end
-	state.blackBalls -= 1
-	return false
-end
 
 local function getAliveRoot(player: Player): BasePart?
 	local character = player.Character
@@ -184,6 +166,11 @@ end
 
 -- The figure rushes at the player's screen on their client, then the run ends as if they fainted.
 local function take(queue: Queue, player: Player)
+	if GodMode.IsActive(player) then
+		queue.gaze[player] = 0
+		setGaze(player, 0)
+		return
+	end
 	local figure = queue.figure :: Model
 	queue.figure = nil
 	takenRemote:FireClient(player, figure)
@@ -261,14 +248,16 @@ end
 
 local function onRoomGenerated(room: Model, index: number, run: any)
 	local state = run.data.Queue :: RunState?
-	if not state or run.tutorial or index < Config.MinRoomIndex then
+	if not state or run.tutorial or index < Config.MinRoomIndex or Progression.IsArrival(run, index)
+		or Revamp.ChallengeAt(index) then
 		return
 	end
+	if PowerService.WillLoseLights(run, index) and (index < 26 or room:GetAttribute("Locked") == true) then return end
 	local points = getQueuePoints(room)
 	if #points == 0 then
 		return
 	end
-	if not drawBall(state, index >= Config.LateRoomIndex) then
+	if not Revamp.Draw(state.bag, Revamp.Difficulty(index).Queue) then
 		return
 	end
 	local queue: Queue = {
@@ -312,11 +301,8 @@ function QueueService.Init()
 	-- Own streams: queues must not change which rooms a seed generates.
 	RunService.OnRunCreated(function(run)
 		run.data.Queue = {
-			bagRng = Random.new(run.seed + 16),
+			bag = Revamp.Bag(run.seed + 16),
 			rng = Random.new(run.seed + 17),
-			redBalls = 0,
-			blackBalls = 0,
-			lateBag = false,
 			queues = {},
 		} :: RunState
 	end)

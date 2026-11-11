@@ -13,6 +13,7 @@ local RunsConfig = (require(ReplicatedStorage:WaitForChild("Shared"):WaitForChil
 local Services = script.Parent
 local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) :: any
 local Feedback = require(Services.Parent:WaitForChild("Util"):WaitForChild("Feedback") :: ModuleScript) :: any
+local Progression = require(game.ReplicatedStorage.Shared.TerminalProgression)
 
 local RecordService = {}
 
@@ -37,7 +38,7 @@ local function onGate(player: Player, watch: Watch, gate: number)
 		watch.milestone = gate
 		Feedback.Send(player, "Milestone", {
 			gate = gate,
-			subtitle = `{gate * RunsConfig.MilesPerGate} MILES IF YOU GET OUT NOW`,
+			subtitle = `{Progression.RewardGates(RunService.GetRun(player).startGate, gate) * RunsConfig.MilesPerGate} BASE MILES IF YOU GET OUT NOW`,
 		})
 	end
 end
@@ -53,7 +54,7 @@ end
 function RecordService.Init()
 	RunService.OnPlayerEnteredRun(function(run, player: Player)
 		stop(player)
-		local watch: Watch = { start = getBest(player), announced = false, milestone = 0, connection = nil :: any }
+		local watch: Watch = { start = getBest(player), announced = false, milestone = run.startGate, connection = nil :: any }
 		watch.connection = run.state:GetAttributeChangedSignal("Gate"):Connect(function()
 			onGate(player, watch, RunService.GetGate(run))
 		end)

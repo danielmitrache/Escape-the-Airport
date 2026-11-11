@@ -10,7 +10,7 @@ local BoardService = {}
 
 function BoardService.Init()
 	RunService.OnRunCreated(function(run)
-		run.state:SetAttribute("Gate", 1)
+		run.state:SetAttribute("Gate", run.startGate)
 	end)
 	RoomService.OnDoorOpened(function(index: number, _player: Player, run)
 		run.state:SetAttribute("Gate", index + 1)

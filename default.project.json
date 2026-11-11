@@ -30,6 +30,9 @@
         "BuyUpgrade": {
           "$className": "RemoteEvent"
         },
+        "ClaimOfflineMiles": {
+          "$className": "RemoteEvent"
+        },
         "GhostChoice": {
           "$className": "RemoteEvent"
         },
@@ -45,7 +48,7 @@
         "RackChoice": {
           "$className": "RemoteEvent"
         },
-        "Locker": {
+        "PassToggle": {
           "$className": "RemoteEvent"
         },
         "GiveUp": {

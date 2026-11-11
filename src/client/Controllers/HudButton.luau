@@ -109,7 +109,7 @@ function HudButton.Place(button: TextButton, side: string, order: number)
 	-- Menus own the screen, especially on phones. Their close button brings the HUD back.
 	local player = game:GetService("Players").LocalPlayer
 	local playerGui = player:WaitForChild("PlayerGui")
-	local menuNames = {ItemShopHUD = true, RegistryHUD = true, GhostsHUD = true, InventoryHUD = true, ShopHUD = true, GhostBuyerHUD = true}
+	local menuNames = {ItemShopHUD = true, RegistryHUD = true, GhostsHUD = true, InventoryHUD = true, ShopHUD = true, BaseUpgradeHUD = true, GhostBuyerHUD = true, OfflineMilesHUD = true}
 	local function visibility()
 		local open = false
 		for name in menuNames do

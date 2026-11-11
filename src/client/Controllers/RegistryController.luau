@@ -3,7 +3,7 @@
 -- turning 3D picture of the ghost (a black silhouette until the player has found one). A card
 -- opens the type's page: the ghost large on a background in its rarity's colour, its note, what has
 -- been found of it, and a small card for each of the latest captures (era, destination, mutation,
--- Miles/h), marked IN CELL while it still stands there.
+-- Miles/s), marked IN CELL while it still stands there.
 -- The server keeps the registry in the player's profile and publishes it as JSON on the Registry
 -- attribute; the pictures come from ReplicatedStorage/GhostPreviews (GhostService). Opens with L or
 -- the button, in the hangar only.
@@ -98,7 +98,7 @@ end
 
 -- From today's rates, not the one saved at hatching (the economy changes; the ghost does not).
 local function specimenRate(entry: any, specimen: any): number
-	return Economy.GhostRate({ rarity = entry.rarity, mutation = specimen.Mutation or "None", destination = specimen.Destination })
+	return Economy.GhostRate({ type = entry.name, rarity = entry.rarity, mutation = specimen.Mutation or "None", destination = specimen.Destination })
 end
 
 local function buildEntries()
@@ -149,17 +149,23 @@ local function showGhost(view: ViewportFrame, name: string, known: boolean): (Ca
 	if not source then
 		return nil, Vector3.zero, 10
 	end
+	local expected = source:GetAttribute("PreviewDescendantCount") :: number?
+	if not expected or #source:GetDescendants() < expected then
+		return nil, Vector3.zero, 10
+	end
 	local model = source:Clone()
 	for _, descendant in model:GetDescendants() do
 		if descendant:IsA("BasePart") then
 			if not known then
 				descendant.Color = SILHOUETTE
 				descendant.Material = Enum.Material.SmoothPlastic
+				descendant.MaterialVariant = ""
 				if descendant.Transparency < 1 then
-					descendant.Transparency = 0.05
+					descendant.Transparency = 0
 				end
 			end
-		elseif not known and (descendant:IsA("Decal") or descendant:IsA("Highlight") or descendant:IsA("SurfaceGui")) then
+		elseif not known and (descendant:IsA("Decal") or descendant:IsA("Highlight") or descendant:IsA("SurfaceGui")
+			or descendant:IsA("ParticleEmitter") or descendant:IsA("Beam") or descendant:IsA("Trail") or descendant:IsA("Light")) then
 			descendant:Destroy()
 		end
 	end
@@ -422,8 +428,9 @@ local function refresh()
 			hint.Text = "NOT FOUND YET"
 		end
 		if card:GetAttribute("Known") ~= known then
-			card:SetAttribute("Known", known)
-			showGhost(card:FindFirstChild("View") :: ViewportFrame, entry.name, known)
+			local camera = showGhost(portrait, entry.name, known)
+			-- Retry incomplete previews when their remaining descendants replicate.
+			card:SetAttribute("Known", if camera then known else nil)
 		end
 	end
 	M.SetProgress(indexProgress, found / math.max(1, #entries), `Discovered: {found}/{#entries}`)
@@ -522,7 +529,7 @@ local function simplifyDetail()
 	end
 	local rateCaption = fields:FindFirstChild("Rate") and (fields:FindFirstChild("Rate") :: Frame):FindFirstChild("Caption") :: TextLabel?
 	if rateCaption then
-		rateCaption.Text = "MILES/H"
+		rateCaption.Text = "MILES/S"
 	end
 	local fieldGrid = fields:FindFirstChildOfClass("UIGridLayout") :: UIGridLayout
 	fieldGrid.SortOrder = Enum.SortOrder.LayoutOrder
@@ -537,7 +544,7 @@ local function simplifyDetail()
 	file.Size = UDim2.new(1, 0, 0, 150)
 	local bestCaption = (detail:FindFirstChild("BestRate", true) :: Frame):FindFirstChild("Caption") :: TextLabel?
 	if bestCaption then
-		bestCaption.Text = "BEST MILES/H"
+		bestCaption.Text = "BEST MILES/S"
 	end
 	local caption = right:WaitForChild("ListCaption") :: TextLabel
 	caption.Text = "YOUR CAPTURES"
@@ -609,18 +616,23 @@ function RegistryController.Start()
 	for i, entry in entries do
 		makeCard(entry, i, template, grid)
 	end
-	-- The pictures come from the server's previews; if they arrive later, the cards are redrawn.
-	if not ReplicatedStorage:FindFirstChild("GhostPreviews") then
-		task.spawn(function()
-			ReplicatedStorage:WaitForChild("GhostPreviews")
-			-- Its models replicate with it; give them a moment, then draw every card again.
-			task.wait(1)
-			for _, card in cards do
-				card:SetAttribute("Known", nil)
-			end
-			refresh()
-		end)
-	end
+	-- Retry larger previews as their pieces arrive, instead of relying on a fixed delay.
+	task.spawn(function()
+		local previews = ReplicatedStorage:WaitForChild("GhostPreviews")
+		local queued = false
+		local function schedule()
+			if queued then return end
+			queued = true
+			task.delay(0.1, function() queued = false refresh() end)
+		end
+		local function watch(model: Instance)
+			model:GetAttributeChangedSignal("PreviewDescendantCount"):Connect(schedule)
+		end
+		previews.DescendantAdded:Connect(schedule)
+		previews.ChildAdded:Connect(watch)
+		for _, model in previews:GetChildren() do watch(model) end
+		schedule()
+	end)
 
 	local title = window:FindFirstChild("Title") :: TextLabel
 	if title then

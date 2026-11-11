@@ -15,7 +15,6 @@ local RunServiceRoblox = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AllConfig = require(Shared:WaitForChild("Config") :: ModuleScript) :: any
-local Perks = require(Shared:WaitForChild("Perks") :: ModuleScript) :: any
 local Config = AllConfig.Data
 local Services = script.Parent
 local ShopService = require(Services:WaitForChild("ShopService") :: ModuleScript) :: any
@@ -23,6 +22,8 @@ local HatchService = require(Services:WaitForChild("HatchService") :: ModuleScri
 local GhostService = require(Services:WaitForChild("GhostService") :: ModuleScript) :: any
 local ProfileStore = require(Services.Parent:WaitForChild("Vendor"):WaitForChild("ProfileStore") :: ModuleScript) :: any
 local Feedback = require(Services.Parent:WaitForChild("Util"):WaitForChild("Feedback") :: ModuleScript) :: any
+local OfflineMiles = require(Services.Parent.Util.OfflineMiles)
+local GhostOdds = require(Shared:WaitForChild("GhostOdds") :: ModuleScript) :: any
 
 local TEMPLATE = {
 	Version = 1,
@@ -31,11 +32,19 @@ local TEMPLATE = {
 	Cell = { Rack = {}, Machines = {}, Ghosts = {}, Unclaimed = 0 },
 	-- [ghost type] = { Count, Eras = {[era] = true}, Mutations = {...}, Destinations = {...} }
 	Registry = {},
+	-- The rarest ghost ever let out of a suitcase, packed by GhostOdds.Encode (0: none yet). Given
+	-- ghosts (the STARTER PACK's) do not count. For the RAREST GHOST board.
+	RarestGhost = 0,
 	-- The deepest gate ever reached (RecordService).
 	BestGate = 0,
+	-- Only successful non-tutorial extractions unlock advanced terminal departures.
+	BestExtractionGate = 0,
 	-- The first-time tutorial's step (TutorialService); "" until decided, "Done" once over.
 	Tutorial = "",
 	LastSeen = 0,
+	OfflineMiles = 0,
+	OfflineDouble = {},
+	OfflineDoubleCredits = 0,
 	-- Robux (MonetizationService): receipt ids already granted (newest last), boosts as the server
 	-- time they end, revive tokens bought ahead, products bought once, and passes granted in Studio.
 	Purchases = {},
@@ -48,9 +57,6 @@ local TEMPLATE = {
 	-- passes the player turned off in the inventory.
 	Unlocks = {},
 	PassesOff = {},
-	-- The locker (LockerService): gear owned, and what goes into the next run.
-	Items = {},
-	Loadout = {},
 	-- Suitcases taken, and how many since the last of each rarity with a drought limit
 	-- (SuitcaseService, Config.Suitcases.LuckyBreak).
 	Luck = { Taken = 0, Epic = 0, Legendary = 0 },
@@ -76,6 +82,7 @@ local function snapshot(player: Player)
 	profile.Data.Upgrades = shop.Upgrades
 	profile.Data.Cell = HatchService.Export(player)
 	profile.Data.BestGate = math.max(profile.Data.BestGate or 0, (player:GetAttribute("BestGate") :: number?) or 0)
+	profile.Data.BestExtractionGate = math.max(profile.Data.BestExtractionGate or 0, (player:GetAttribute("BestExtractionGate") :: number?) or 0)
 	local step = player:GetAttribute("TutorialStep") :: string?
 	if step then
 		profile.Data.Tutorial = step
@@ -94,6 +101,13 @@ local function publishRegistry(player: Player)
 			saved += entry.Count or 0
 		end
 		player:SetAttribute("GhostsSaved", saved)
+		-- Ghost types found, for the COLLECTORS board.
+		local types = 0
+		for _ in registry do
+			types += 1
+		end
+		player:SetAttribute("GhostTypesFound", types)
+		player:SetAttribute("RarestGhost", profile.Data.RarestGhost or 0)
 	end
 end
 
@@ -190,7 +204,7 @@ local function migrate(data: any)
 	end
 end
 
-local function recordDiscovery(player: Player, ghost: any, pad: BasePart?, machine: BasePart?)
+local function recordDiscovery(player: Player, ghost: any, pad: BasePart?, machine: BasePart?, source: string?)
 	local profile = profiles[player]
 	if not profile then
 		return
@@ -208,10 +222,17 @@ local function recordDiscovery(player: Player, ghost: any, pad: BasePart?, machi
 	entry.Destinations[ghost.destination] = true
 	addSpecimen(entry, ghost)
 	GhostService.RecordPity(profile.Data.Pity, ghost)
+	-- The rarest ghost so far, by the odds of that very ghost (not for a given one).
+	if source == nil then
+		local oneIn = GhostOdds.OneIn(GhostOdds.Chance(ghost))
+		if oneIn > GhostOdds.Decode(profile.Data.RarestGhost or 0).oneIn then
+			profile.Data.RarestGhost = GhostOdds.Encode(ghost, oneIn)
+		end
+	end
 	publishRegistry(player)
 	local payload = table.clone(ghost)
 	payload.rate = GhostService.GetRate(ghost)
-	Feedback.Broadcast("Ghost", { data = payload, isNew = isNew, count = entry.Count, pad = pad, machine = machine, owner = player })
+	Feedback.Broadcast("Ghost", { data = payload, isNew = isNew, count = entry.Count, pad = pad, machine = machine, owner = player, source = source })
 	if AllConfig.Feedback.Tiers[ghost.rarity] and AllConfig.Feedback.Tiers[ghost.rarity].Server then
 		Feedback.Broadcast("Announce", {
 			text = `{player.DisplayName} hatched {if isNew then "a NEW " else ""}{string.upper(ghost.rarity)} ghost: {string.upper(ghost.type)}`,
@@ -230,6 +251,7 @@ local function waitForCell(player: Player): boolean
 end
 
 local function onPlayerAdded(player: Player)
+	local joinedAt = os.time()
 	local profile = store:StartSessionAsync(`Player_{player.UserId}`, {
 		Cancel = function()
 			return player.Parent ~= Players
@@ -263,6 +285,8 @@ local function onPlayerAdded(player: Player)
 	ShopService.Import(player, { Miles = data.Miles, Upgrades = data.Upgrades })
 	HatchService.Import(player, data.Cell)
 	player:SetAttribute("BestGate", math.max(data.BestGate or 0, (player:GetAttribute("BestGate") :: number?) or 0))
+	-- Old BestGate records include failed runs, so they cannot prove an extraction.
+	player:SetAttribute("BestExtractionGate", math.max(0, data.BestExtractionGate or 0))
 	-- Profiles from before the tutorial, with progress in them, have nothing to learn.
 	if data.Tutorial == "" then
 		local played = (data.BestGate or 0) > 0 or next(data.Registry) ~= nil or (data.Miles or 0) > 0 or next(data.Cell.Ghosts) ~= nil
@@ -273,15 +297,10 @@ local function onPlayerAdded(player: Player)
 	for _, callback in loadedCallbacks do
 		callback(player, profile)
 	end
-	-- Offline earnings join the pending income and reach the account on the next automatic payout.
-	if data.LastSeen > 0 then
-		local away = math.clamp(os.time() - data.LastSeen, 0, Config.OfflineProductionHours * 3600)
-		local index = player:GetAttribute("CellIndex") :: number
-		local cell = (workspace:WaitForChild("Hangar") :: Model):FindFirstChild("Cells"):FindFirstChild(`Cell_{index}`)
-		local rate = (cell:GetAttribute("MilesRate") :: number?) or 0
-		local bonus = Perks.Get(player, "MilesMult")
-		cell:SetAttribute("Unclaimed", ((cell:GetAttribute("Unclaimed") :: number?) or 0) + rate * away * bonus)
-	end
+	local index = player:GetAttribute("CellIndex") :: number
+	local cell = workspace.Hangar.Cells:FindFirstChild(`Cell_{index}`) :: Model
+	OfflineMiles.Accrue(player, data, cell, joinedAt)
+	data.LastSeen = os.time()
 	publishRegistry(player)
 	player:SetAttribute("DataLoaded", true)
 	print(`[DataService] {player.Name}: profile loaded ({ProfileStore.DataStoreState}), {data.Miles} Miles`)
@@ -305,13 +324,15 @@ function DataService.GetProfile(player: Player): any
 	return profiles[player]
 end
 
--- Waits for the profile; nil if the player leaves or it takes longer than timeout seconds.
+-- Receipts can arrive on rejoin before the offline reward has been restored.
 function DataService.WaitForProfile(player: Player, timeout: number): any
 	local deadline = os.clock() + timeout
-	while not profiles[player] and player.Parent and os.clock() < deadline do
+	while player.Parent and os.clock() < deadline do
+		local profile = profiles[player]
+		if profile and player:GetAttribute("DataLoaded") == true then return profile end
 		task.wait(0.2)
 	end
-	return profiles[player]
+	return nil
 end
 
 -- Called once a player's profile has loaded (and the cell is back), with the profile. Must not

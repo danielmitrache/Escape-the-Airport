@@ -1,6 +1,6 @@
 --!strict
 -- The MILES DESK: Miles and the upgrades bought with them. The server owns the Player's Miles and
--- Upgrade_<Id> (level) attributes; clients ask to buy run and space upgrades at the desk.
+-- Upgrade_<Id> (level) attributes. Run upgrades are sold at the desk, base capacity at each cell.
 -- DataService saves the balance and levels together with each player's profile.
 -- Effects: FlashlightService and MalaiseService read the levels through this module; walking speed
 -- goes through the SpeedBonus attribute and Util/Movement.
@@ -16,7 +16,6 @@ local AllConfig = require(Shared:WaitForChild("Config") :: ModuleScript) :: any
 local PerkEvents = require(script.Parent.Parent.Util.PerkEvents) :: any
 local Movement = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("Movement") :: ModuleScript) :: any
 local RunService = require(script.Parent:WaitForChild("RunService") :: ModuleScript) :: any
-local KeycardService = require(script.Parent:WaitForChild("KeycardService") :: ModuleScript) :: any
 local Feedback = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("Feedback") :: ModuleScript) :: any
 local Perks = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Perks") :: ModuleScript) :: any
 local PIZZA_MAX: number = (require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config") :: ModuleScript) :: any).Pizza.MaxCarried
@@ -42,13 +41,24 @@ local function applyEffects(player: Player)
 	Movement.Refresh(player)
 end
 
-local function isAtDesk(player: Player): boolean
+local function isAtShop(player: Player, baseUpgrade: boolean): boolean
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local hangar = workspace:FindFirstChild("Hangar")
-	local shop = hangar and hangar:FindFirstChild("Shop") :: Model?
+	local shop: Model?
+	local distance = Config.MaxDistance
+	if baseUpgrade then
+		local index = player:GetAttribute("CellIndex")
+		local cells = hangar and hangar:FindFirstChild("Cells")
+		local cell = cells and index and cells:FindFirstChild(`Cell_{index}`)
+		if not cell or cell:GetAttribute("OwnerUserId") ~= player.UserId then return false end
+		shop = cell:FindFirstChild("UpgradeStation") :: Model?
+		distance = Config.BaseMaxDistance
+	else
+		shop = hangar and hangar:FindFirstChild("Shop") :: Model?
+	end
 	local desk = shop and shop.PrimaryPart
-	return root ~= nil and desk ~= nil and (root.Position - desk.Position).Magnitude <= Config.MaxDistance
+	return root ~= nil and desk ~= nil and (root.Position - desk.Position).Magnitude <= distance
 		and character:FindFirstChildOfClass("Humanoid") ~= nil
 		and (character:FindFirstChildOfClass("Humanoid") :: Humanoid).Health > 0
 end
@@ -66,7 +76,7 @@ local function onBuy(player: Player, id: unknown)
 	if not product or player:GetAttribute("DataLoaded") ~= true or player:GetAttribute("RunId") ~= nil then
 		return
 	end
-	if not isAtDesk(player) then
+	if not isAtShop(player, cellProducts[id] == true) then
 		return
 	end
 	local level = getLevel(player, id)
@@ -125,6 +135,10 @@ function ShopService.Import(player: Player, data: any)
 end
 
 function ShopService.Init()
+	local stations = require(script.Parent.Parent.Util.BaseUpgradeStations)
+	for _, cell in workspace.Hangar.Cells:GetChildren() do
+		if cell:IsA("Model") then stations.Build(cell) end
+	end
 	for _, product in Config.Products do
 		products[product.Id] = product
 	end
@@ -148,18 +162,14 @@ function ShopService.Init()
 	Players.PlayerRemoving:Connect(function(player: Player)
 		lastBuy[player] = nil
 	end)
-	-- What a run starts with: packed lunch (pizza slices) and a spare master key.
+	-- Other perks can still supply starting pizza; retired Miles upgrades cannot.
 	RunService.OnPlayerEnteredRun(function(run, player: Player)
 		if run.tutorial then
 			return
 		end
-		-- PACKED LUNCH, plus VIP's slice.
-		local slices = math.min(getLevel(player, "StartPizza") + Perks.Get(player, "StartPizza"), PIZZA_MAX)
+		local slices = math.min(Perks.Get(player, "StartPizza"), PIZZA_MAX)
 		if slices > 0 then
 			player:SetAttribute("PizzaCount", slices)
-		end
-		if getLevel(player, "StartMasterKey") > 0 then
-			KeycardService.GiveMasterKey(player)
 		end
 	end)
 	setupDebugCommand()
