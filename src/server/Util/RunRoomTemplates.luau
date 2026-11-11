@@ -23,11 +23,14 @@ local function sign(parent: Instance, text: string, position: Vector3, width: nu
 	return Art.Text(p, text, color or LIGHT, "Readout", Enum.NormalId.Back)
 end
 
--- The item services look for named attachments directly in Spawns. The room pivot is at its entrance.
+-- The item services look for named attachments directly in Spawns. Their CFrame is relative to the
+-- room's PrimaryPart (the Entrance, at mid-door height), not to the floor, so positions given here
+-- in room space are shifted by it; without this every point floated ENTRANCE_HEIGHT studs up.
+local ENTRANCE_HEIGHT = 6
 local function spawn(spawns: Folder, name: string, position: Vector3, yaw: number?): Attachment
 	local attachment = Instance.new("Attachment")
 	attachment.Name = name
-	attachment.CFrame = CFrame.new(position) * CFrame.Angles(0, yaw or 0, 0)
+	attachment.CFrame = CFrame.new(position - Vector3.new(0, ENTRANCE_HEIGHT, 0)) * CFrame.Angles(0, yaw or 0, 0)
 	attachment.Parent = spawns
 	return attachment
 end

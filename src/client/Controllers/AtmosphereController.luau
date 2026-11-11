@@ -36,6 +36,7 @@ local function setNightVision(on: boolean, fadeSeconds: number)
 	end
 end
 local RunUtil = require(Shared:WaitForChild("RunUtil") :: ModuleScript) :: any
+local DistrictLook = require(Shared:WaitForChild("DistrictLook") :: ModuleScript) :: any
 
 local LIGHT_TAG = "CeilingLight"
 local WINDOW_TAG = "RainWindow"
@@ -80,6 +81,7 @@ local baseAmbient: Color3
 local baseOutdoorAmbient: Color3
 local baseAtmosphere = { density = 0, haze = 0 }
 local baseGrading = { saturation = 0, contrast = 0, tint = Color3.new(1, 1, 1) }
+local currentLook = DistrictLook[1]
 local globalSounds: { Sound } = {}
 -- The first room of the local player's new run, kept dark until it powers up.
 local heldRoom: Instance? = nil
@@ -285,30 +287,46 @@ local function applyLighting(fadeSeconds: number)
 end
 
 -- Hangar or airport: haze, colour grading and the storm's loudness follow where the player is.
-local function applyLocation()
+-- In the airport they follow the current district's look (DistrictLook), faded over fadeSeconds.
+local function applyLocation(fadeSeconds: number?)
+	local seconds = fadeSeconds or 0
 	local profile = HangarConfig.Lighting
+	local airport = DistrictLook[1]
 	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
 	if atmosphere then
-		atmosphere.Density = if inHangar then profile.AtmosphereDensity else baseAtmosphere.density
-		atmosphere.Haze = if inHangar then profile.AtmosphereHaze else baseAtmosphere.haze
+		local look = if inHangar then airport else currentLook
+		TweenService:Create(atmosphere, TweenInfo.new(seconds), {
+			Density = if inHangar then profile.AtmosphereDensity else baseAtmosphere.density,
+			Haze = if inHangar then profile.AtmosphereHaze else baseAtmosphere.haze,
+			Color = look.AtmosphereColor,
+			Decay = look.Decay,
+			Offset = look.Offset,
+			Glare = look.Glare,
+		}):Play()
 	end
-	local grading = Lighting:FindFirstChildOfClass("ColorCorrectionEffect")
+	local grading = Lighting:FindFirstChild("ColorCorrection") :: ColorCorrectionEffect?
 	if grading then
-		grading.Saturation = if inHangar then profile.Saturation else baseGrading.saturation
-		grading.Contrast = if inHangar then profile.Contrast else baseGrading.contrast
-		grading.TintColor = if inHangar then profile.TintColor else baseGrading.tint
+		TweenService:Create(grading, TweenInfo.new(seconds), {
+			Saturation = if inHangar then profile.Saturation else baseGrading.saturation,
+			Contrast = if inHangar then profile.Contrast else baseGrading.contrast,
+			TintColor = if inHangar then profile.TintColor else baseGrading.tint,
+		}):Play()
+	end
+	local bloom = Lighting:FindFirstChildOfClass("BloomEffect")
+	if bloom then
+		bloom.Intensity = if inHangar then airport.BloomIntensity else currentLook.BloomIntensity
 	end
 	for _, sound in globalSounds do
 		local volume = sound:GetAttribute("BaseVolume") :: number
 		if sound.Name == "NeonBuzz" then
 			sound.Volume = if inHangar then 0 else volume
 		elseif sound.Name == "RainBackground" then
-			sound.Volume = if inHangar then HangarConfig.RainVolume else volume
+			sound.Volume = if inHangar then HangarConfig.RainVolume else volume * (currentLook.Rain or 1)
 		else
-			sound.Volume = if inHangar then HangarConfig.ThunderVolume else volume
+			sound.Volume = if inHangar then HangarConfig.ThunderVolume else volume * (currentLook.Rain or 1)
 		end
 	end
-	applyLighting(0)
+	applyLighting(seconds)
 end
 
 local function updateDarkness()
@@ -561,6 +579,24 @@ function AtmosphereController.SetWave(on: boolean, fadeSeconds: number)
 		applyPanel(panel)
 	end
 	applyLighting(fadeSeconds)
+end
+
+-- The district the local player is in (DistrictController): its light, haze and grading become the
+-- airport's resting values, which dark rooms and the announcement's wave still override.
+function AtmosphereController.SetDistrictLook(look: any, fadeSeconds: number)
+	currentLook = look
+	baseBrightness, baseAmbient, baseOutdoorAmbient = look.Brightness, look.Ambient, look.OutdoorAmbient
+	baseAtmosphere = { density = look.Density, haze = look.Haze }
+	baseGrading = { saturation = look.Saturation, contrast = look.Contrast, tint = look.Tint }
+	for window in windows do
+		local light = window:FindFirstChild("LightningLight") :: SurfaceLight?
+		if light then
+			light.Color = look.Lightning.Colors[1]
+		end
+	end
+	if not inHangar then
+		applyLocation(fadeSeconds)
+	end
 end
 
 function AtmosphereController.Start()

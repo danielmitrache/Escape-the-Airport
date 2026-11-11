@@ -312,6 +312,12 @@ local function lockRoom(room: Model, index: number, run)
 	local kit = kitPrefab:Clone()
 	kit:PivotTo(CFrame.lookAt(surface, surface + inward))
 	kit.Parent = room
+	-- The STAFF ONLY sign takes the place of the gate number over the door (RunRoomArt).
+	local trim = room:FindFirstChild("GateTrim")
+	local header = trim and trim:FindFirstChild("GateHeader")
+	if header then
+		header:Destroy()
+	end
 
 	local state = run.data.Keycards
 	local point = points[state.pointRng:NextInteger(1, #points)]

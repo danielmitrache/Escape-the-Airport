@@ -13,6 +13,8 @@ local controllers = {
 	load("BoardUIController"),
 	load("ExitFadeController"),
 	load("AtmosphereController"),
+	load("DistrictController"),
+	load("ConveyorController"),
 	load("AnnouncementController"),
 	load("KeycardController"),
 	load("DoorController"),

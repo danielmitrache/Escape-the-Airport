@@ -14,6 +14,7 @@ local Progression = require(Shared.TerminalProgression)
 local Revamp = require(Shared.RunRevamp)
 local RoomArt = require(script.Parent.Parent.Util.RunRoomArt)
 local RoomTemplates = require(script.Parent.Parent.Util.RunRoomTemplates)
+local SpawnCheck = require(script.Parent.Parent.Util.SpawnCheck)
 
 -- RunService's Run; kept loose here, as RunService requires this module.
 type Run = any
@@ -27,6 +28,10 @@ type RoomState = {
 	overlapParams: OverlapParams,
 	startCFrame: CFrame,
 	tarmacCells: { [string]: boolean },
+	-- Big set-piece rooms (Unique attribute) already used in this run: each appears at most once.
+	usedUnique: { [string]: boolean },
+	-- The last room placed was one of them: the next is a plain room, so they never come in a row.
+	lastWasUnique: boolean,
 	lastGenerated: number,
 	-- The only door that can be opened.
 	currentDoor: number,
@@ -106,8 +111,15 @@ local function getCandidates(state: RoomState, index: number, variety: boolean, 
 	local approach = Revamp.IsApproach(index)
 	for _, template in templates do
 		local maxIndex = template:GetAttribute("MaxIndex") :: number?
+		-- Districts: "1,3" keeps a template to those districts. District 2 ("Below", the baggage
+		-- system) has only its own hand-built rooms, so templates without the attribute stay out of it.
+		local districts = (template:GetAttribute("Districts") :: string?) or "1,3,4,5"
+		local inDistrict = table.find(string.split(districts, ","), tostring(Revamp.DistrictIndex(index))) ~= nil
 		local allowedHere = index >= (template:GetAttribute("MinIndex") :: number)
 			and (not maxIndex or index <= maxIndex)
+			and inDistrict
+			and not (template:GetAttribute("Unique") == true and state.usedUnique[template.Name])
+			and not (variety and state.lastWasUnique and template:GetAttribute("Unique") == true)
 			and template:GetAttribute("RunChallenge") == nil
 			and (not approach or template:GetAttribute("RoomType") == "Corridor")
 		local turn = getTurn(template)
@@ -222,6 +234,9 @@ local function ensureTarmac(run: Run, position: Vector3)
 				local part = Instance.new("Part")
 				part.Name = "Tarmac"
 				part.Anchored = true
+				-- Only the view through the windows: nobody walks on it, and the baggage halls go down
+				-- through its level, so it must never be a floor (clients hide it below district 1).
+				part.CanCollide = false
 				part.CanQuery = false
 				part.CanTouch = false
 				part.CastShadow = false
@@ -311,7 +326,18 @@ local function generateNext(run: Run): boolean
 				room.Name = `Room_{index}`
 				room:SetAttribute("RoomIndex", index)
 				room:SetAttribute("Template", template.Name)
-				if not run.tutorial then RoomArt.Apply(room, index) end
+				if template:GetAttribute("Unique") == true then
+					state.usedUnique[template.Name] = true
+				end
+				state.lastWasUnique = template:GetAttribute("Unique") == true
+				if not run.tutorial then RoomArt.Apply(room, index, run.seed) end
+				-- Belts carry players along their own axis, which turned with the room.
+				for _, belt in room:GetDescendants() do
+					local dir = belt:GetAttribute("BeltDirection")
+					if belt:IsA("BasePart") and typeof(dir) == "Vector3" then
+						belt.AssemblyLinearVelocity = belt.CFrame:VectorToWorldSpace(dir) * ((belt:GetAttribute("BeltSpeed") :: number?) or 0)
+					end
+				end
 				local prompt = getPrompt(room)
 				-- No line of sight: on phones the camera sits behind the player, and its ray to the door's
 				-- centre hits the frame, so the prompt never showed. Only the current door's is on anyway.
@@ -528,6 +554,8 @@ function RoomService.GenerateInitial(run: Run)
 		overlapParams = overlapParams,
 		startCFrame = run.origin * startOffset,
 		tarmacCells = {},
+		usedUnique = {},
+		lastWasUnique = false,
 		lastGenerated = run.startGate - 1,
 		currentDoor = run.startGate,
 		lastTurn = 0,
@@ -610,6 +638,18 @@ function RoomService.Init()
 	propsRoot = ServerStorage:WaitForChild("Props") :: Folder
 	local folder = ServerStorage:WaitForChild("Rooms") :: Folder
 	RoomTemplates.Build(folder)
+	-- Hand-built rooms (Server/Rooms): every module there except the kit and palette is one room.
+	for _, module in (script.Parent.Parent:WaitForChild("Rooms") :: Folder):GetChildren() do
+		if module:IsA("ModuleScript") and module.Name ~= "RoomKit" and module.Name ~= "Palette" then
+			-- One broken room must not take the server down with it.
+			local ok, err = pcall(function()
+				(require(module) :: any).Build()
+			end)
+			if not ok then
+				warn(`[RoomService] room {module.Name} failed to build: {err}`)
+			end
+		end
+	end
 	for _, child in folder:GetChildren() do
 		if child:IsA("Model") then
 			validateTemplate(child)
@@ -618,6 +658,21 @@ function RoomService.Init()
 		end
 	end
 	assert(#templates > 0, "ServerStorage/Rooms has no room models")
+	if game:GetService("RunService"):IsStudio() then
+		for _, template in templates do
+			local floating = SpawnCheck.Check(template)
+			if #floating > 0 then
+				warn(`[SpawnCheck] {template.Name}: points rest on nothing: {table.concat(floating, ", ")}`)
+			end
+			-- Only the hand-built rooms are held to it; the old ones were made around their doors.
+			if template:GetAttribute("Districts") ~= nil then
+				local inSwing = SpawnCheck.CheckDoorway(template)
+				if #inSwing > 0 then
+					warn(`[SpawnCheck] {template.Name}: in the door's swing: {table.concat(inSwing, ", ")}`)
+				end
+			end
+		end
+	end
 	-- GetChildren order is not guaranteed, and the seed must reproduce the same run.
 	table.sort(templates, byName)
 	-- The Entrance sits at mid-door height, so its size puts the first floor at the configured level.

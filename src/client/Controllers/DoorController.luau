@@ -76,18 +76,49 @@ local function watch(model: Model)
 	if doors[model] then
 		return
 	end
-	-- The parts arrive with the model, but let them all be there.
+	-- The leaves are built the first time the door opens, not when the door appears: a big room
+	-- replicates in pieces, and parts that arrived after an early build (windows, trims, push
+	-- plates) were left standing in the doorway when the leaves swung open. By the time a door
+	-- opens, its room has long been complete (rooms are generated several doors ahead).
+	local built: Door? = nil
+	local function ensureBuilt(): Door?
+		if built then
+			return built
+		end
+		if not model.Parent then
+			return nil
+		end
+		built = build(model)
+		if built then
+			doors[model] = built
+			model.Destroying:Connect(function()
+				(built :: Door).Angle:Destroy()
+				doors[model] = nil
+			end)
+		end
+		return built
+	end
+	-- Marks the door as watched until it is built (or goes with its room).
+	doors[model] = doors[model] or ({} :: any)
+	model.Destroying:Connect(function()
+		if not built then
+			doors[model] = nil
+		end
+	end)
 	task.defer(function()
-		if not model.Parent or doors[model] then
+		if not model.Parent then
 			return
 		end
-		local door = build(model)
-		if not door then
-			return
-		end
-		doors[model] = door
 		local function refresh(animate: boolean)
 			local open = model:GetAttribute("Open") == true
+			if not open and not built then
+				-- Closed and never opened: the real panel is still showing, nothing to do.
+				return
+			end
+			local door = ensureBuilt()
+			if not door then
+				return
+			end
 			local target = if open then OPEN_DEGREES else 0
 			if not animate then
 				door.Angle.Value = target
@@ -102,10 +133,6 @@ local function watch(model: Model)
 		refresh(false)
 		model:GetAttributeChangedSignal("Open"):Connect(function()
 			refresh(true)
-		end)
-		model.Destroying:Connect(function()
-			door.Angle:Destroy()
-			doors[model] = nil
 		end)
 	end)
 end

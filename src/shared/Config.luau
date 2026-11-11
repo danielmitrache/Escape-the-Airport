@@ -57,7 +57,7 @@ local Config = {
 		MinDoorsBeforeExit = 6,
 		Departures = {
 			{ StartGate = 1, UnlockGate = 0, Name = "MAIN TERMINAL", Rarity = "Rare", Color = Color3.fromRGB(105, 175, 230) },
-			{ StartGate = 11, UnlockGate = 20, Name = "ABANDONED TERMINAL", Rarity = "Epic", Color = Color3.fromRGB(185, 112, 255) },
+			{ StartGate = 11, UnlockGate = 20, Name = "BAGGAGE HALLS", Rarity = "Epic", Color = Color3.fromRGB(255, 170, 70) },
 			{ StartGate = 26, UnlockGate = 35, Name = "RESTRICTED TERMINAL", Rarity = "Legendary", Color = Color3.fromRGB(90, 245, 218) },
 			{ StartGate = 51, UnlockGate = 60, Name = "NIGHT TERMINAL", Rarity = "Mythic", Color = Color3.fromRGB(255, 205, 85) },
 			{ StartGate = 81, UnlockGate = 90, Name = "FORBIDDEN TERMINAL", Rarity = "Secret", Color = Color3.fromRGB(118, 255, 210) },

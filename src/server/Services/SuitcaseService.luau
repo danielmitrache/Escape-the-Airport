@@ -403,6 +403,12 @@ function SuitcaseService.PlaceInRoom(room: Model, index: number, run, rarity: st
 	placeInRoom(room, index, run, rarity)
 end
 
+-- A challenge's prize (RunChallengeService): one row deeper in the rarity table than the room,
+-- set down at the given point (its floor).
+function SuitcaseService.PlaceReward(room: Model, at: CFrame, index: number, run)
+	spawnSuitcase(room, at, rollFor(run, index, 1), index, run)
+end
+
 -- Every dark wing hides one, and it tends to be rarer than the rooms around it.
 function SuitcaseService.PlaceWingSuitcase(wing: Model, index: number, run)
 	local point = (wing:FindFirstChild("Spawns") :: Folder):FindFirstChild("Suitcase") :: Attachment

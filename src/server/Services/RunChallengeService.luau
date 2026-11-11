@@ -2,6 +2,7 @@
 local TweenService = game:GetService("TweenService")
 local RoomService = require(script.Parent.RoomService)
 local RunService = require(script.Parent.RunService)
+local Suitcases = require(script.Parent.SuitcaseService)
 
 local Challenges = {}
 local READY = Color3.fromRGB(111, 237, 164)
@@ -167,10 +168,164 @@ local function setupLockdown(room: Model, index: number, run: any)
 	end)
 end
 
+-- THE JAM (gate 20, Server/Rooms/BaggageJam): cross the jammed line over the reject pit and restart
+-- it from the console. Falling into the pit, or being caught by a pusher arm, sends the player back to
+-- their last checkpoint and costs Malaise; enough of that and they faint. All decided here.
+local JAM_FALL_MALAISE = 18
+local JAM_TICK = 0.05
+
+local function setupJam(room: Model, index: number, run: any)
+	local machines = room:FindFirstChild("Challenge") :: Folder
+	local console = machines:FindFirstChild("Console") :: BasePart
+	local plinth = machines:FindFirstChild("Plinth") :: BasePart
+	local board = machines:FindFirstChild("StatusBoard") :: BasePart
+	local screen = machines:FindFirstChild("ConsoleScreen") :: BasePart
+	local lever = machines:FindFirstChild("Lever") :: BasePart
+	local pitLine = (room.PrimaryPart :: BasePart).Position.Y - 6 - 5
+	local checkpoints: { [number]: BasePart } = {}
+	for _, part in machines:GetChildren() do
+		local n = part:GetAttribute("Checkpoint")
+		if part:IsA("BasePart") and typeof(n) == "number" then
+			checkpoints[n] = part
+		end
+	end
+	type Arm = { Part: BasePart, Rod: BasePart, Stripe: BasePart, Rest: CFrame, From: number, To: number, Period: number }
+	local arms: { Arm } = {}
+	for i = 1, 4 do
+		local part = machines:FindFirstChild(`Pusher{i}`) :: BasePart?
+		if part then
+			table.insert(arms, {
+				Part = part,
+				Rod = machines:FindFirstChild(`PusherRod{i}`) :: BasePart,
+				Stripe = machines:FindFirstChild(`PusherStripe{i}`) :: BasePart,
+				-- Sweep along the room's X axis, whatever way the room was turned.
+				Rest = part.CFrame * CFrame.new(-(part:GetAttribute("SweepFrom") :: number), 0, 0),
+				From = part:GetAttribute("SweepFrom") :: number,
+				To = part:GetAttribute("SweepTo") :: number,
+				Period = part:GetAttribute("Period") :: number,
+			})
+		end
+	end
+	local reached: { [Player]: number } = {}
+	local cooldown: { [Player]: number } = {}
+	local prompt = interaction(console, "LINE B2", "Restart the line", 1.2)
+	doorPrompt(room).ActionText = "Restart the line first"
+
+	local function setStatus(text: string, color: Color3)
+		local l = board:FindFirstChildWhichIsA("TextLabel", true)
+		if l then
+			l.Text, l.TextColor3 = text, color
+		end
+		local s = screen:FindFirstChildWhichIsA("TextLabel", true)
+		if s then
+			s.Text, s.TextColor3 = text, color
+		end
+	end
+
+	-- Back to the last checkpoint reached, a little above it, and the Malaise for the fall.
+	local function sendBack(player: Player)
+		local now = os.clock()
+		if (cooldown[player] or 0) > now then
+			return
+		end
+		cooldown[player] = now + 1.2
+		local character = player.Character
+		if not character then
+			return
+		end
+		local cp = checkpoints[reached[player] or 0] or checkpoints[0]
+		character:PivotTo(cp.CFrame * CFrame.new(0, cp.Size.Y / 2 + 3.5, 0))
+		local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root then
+			root.AssemblyLinearVelocity = Vector3.zero
+		end
+		local malaise = (player:GetAttribute("Malaise") :: number?) or 0
+		local after = malaise + JAM_FALL_MALAISE
+		if after >= 100 then
+			-- The pit takes the last of it: let the Malaise rule faint them as usual.
+			player:SetAttribute("Malaise", 99.9)
+		else
+			player:SetAttribute("Malaise", after)
+		end
+		player:SetAttribute("JamFalls", ((player:GetAttribute("JamFalls") :: number?) or 0) + 1)
+	end
+
+	local function onCheckpoint(root: BasePart, part: BasePart): boolean
+		local p = part.CFrame:PointToObjectSpace(root.Position)
+		return math.abs(p.X) <= part.Size.X / 2 and math.abs(p.Z) <= part.Size.Z / 2 and p.Y > 0 and p.Y < 6
+	end
+
+	prompt.Triggered:Connect(function(player)
+		if room:GetAttribute("ChallengeCleared") == true or not canInteract(run, index, player, console) then
+			return
+		end
+		prompt.Enabled = false
+		lever.CFrame = lever.CFrame * CFrame.Angles(math.rad(60), 0, 0)
+		setStatus("LINE B2 RESTARTED  ·  GATE OPEN", READY)
+		-- The line stops: no more drag, no more sweeping.
+		for _, belt in machines:GetChildren() do
+			if belt:IsA("BasePart") and belt:GetAttribute("BeltSpeed") then
+				belt.AssemblyLinearVelocity = Vector3.zero
+			end
+		end
+		room:SetAttribute("JamStopped", true)
+		Suitcases.PlaceReward(room, plinth.CFrame * CFrame.new(0, plinth.Size.Y / 2, 0), index, run)
+		complete(room)
+	end)
+
+	task.defer(function()
+		local started = os.clock()
+		while not run.ended and room.Parent do
+			local stopped = room:GetAttribute("JamStopped") == true
+			local t = os.clock() - started
+			for _, arm in arms do
+				local x = arm.From
+				if not stopped then
+					-- Smooth back-and-forth, with a short pause at each end.
+					local phase = (t % arm.Period) / arm.Period
+					local s = math.clamp((math.sin(phase * math.pi * 2) * 1.15 + 1) / 2, 0, 1)
+					x = arm.From + (arm.To - arm.From) * s
+				end
+				local cf = arm.Rest * CFrame.new(x, 0, 0)
+				arm.Part.CFrame = cf
+				arm.Rod.CFrame = cf * CFrame.new(0, 3.6, 0)
+				arm.Stripe.CFrame = cf * CFrame.new(0, 1.4, 0)
+			end
+			if RoomService.GetCurrentDoor(run) == index and not stopped then
+				for _, player in run.players do
+					local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+					if not root or not root:IsA("BasePart") or player:GetAttribute("Downed") == true then
+						continue
+					end
+					for n, cp in checkpoints do
+						if n > (reached[player] or 0) and onCheckpoint(root, cp) then
+							reached[player] = n
+						end
+					end
+					if root.Position.Y < pitLine then
+						sendBack(player)
+						continue
+					end
+					for _, arm in arms do
+						local p = arm.Part.CFrame:PointToObjectSpace(root.Position)
+						if math.abs(p.X) < arm.Part.Size.X / 2 + 1 and math.abs(p.Z) < arm.Part.Size.Z / 2 + 0.9 and math.abs(p.Y) < 3.5 then
+							sendBack(player)
+							break
+						end
+					end
+				end
+			end
+			task.wait(JAM_TICK)
+		end
+	end)
+end
+
 function Challenges.Init()
 	RoomService.OnRoomGenerated(function(room, index, run)
 		local challenge = room:GetAttribute("RunChallenge")
-		if challenge == "BaggageSorting" then
+		if challenge == "BaggageJam" then
+			setupJam(room, index, run)
+		elseif challenge == "BaggageSorting" then
 			setupSorting(room, index, run)
 		elseif challenge == "SecurityLockdown" then
 			setupLockdown(room, index, run)

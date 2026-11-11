@@ -13,6 +13,7 @@
 --   faint             -> the first player faints in their run, as if Malaise got them
 --   resetProgress     -> the first player loses every pass and Miles-desk upgrade (ghosts stay)
 --   takeSuitcase, m   -> the first player takes suitcase model m, as its prompt would
+--   openDoor          -> the first player opens their current door, as its prompt would
 
 local Players = game:GetService("Players")
 local RunServiceRoblox = game:GetService("RunService")
@@ -60,6 +61,11 @@ function RunTester.Init()
 	hook.OnInvoke = function(command: string, id: any, n: number?): any
 		if command == "revampTest" then return require(script.Parent.RunRevampQA).Generation(n) end
 		if command == "revampAdvance" then return require(script.Parent.RunRevampQA).Advance(Players:GetPlayers()[1], n or 20) end
+		if command == "openDoor" then
+			local player = Players:GetPlayers()[1]
+			local run = player and RunService.GetRun(player)
+			return run ~= nil and require(script.Parent.Parent.Services.RoomService).DebugOpenDoor(run, player)
+		end
 		if command == "revampTryDoor" then return require(script.Parent.RunRevampQA).TryChallengeDoor(Players:GetPlayers()[1]) end
 		if command == "terminalTest" then return require(script.Parent.TerminalQA).Generation() end
 		if command == "terminalGalleryTest" then return require(script.Parent.TerminalQA).Gallery() end
