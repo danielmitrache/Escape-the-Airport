@@ -66,6 +66,8 @@ local function stepPlayer(player: Player, seconds: number)
 	end
 	local gate = (player:GetAttribute("InWing") :: number?) or (room and room:GetAttribute("RoomIndex") :: number?) or RunService.GetGate(run)
 	change *= Revamp.Difficulty(gate).Malaise
+	-- A room can press harder for a while (the carousel, as it runs: CarouselService).
+	change *= (room and room:GetAttribute("MalaiseMult") :: number?) or 1
 	-- Malaise resistance (shop) slows the whole rise.
 	change *= math.max(0, 1 - ShopService.GetBonus(player, "Malaise"))
 	-- ANTI-MALAISE (Robux) and gear.

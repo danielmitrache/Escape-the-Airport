@@ -22,6 +22,7 @@ local services = {
 	-- points before batteries are placed.
 	load("KeycardService"),
 	load("SuitcaseService"),
+	load("CarouselService"),
 	load("ItemService"),
 	load("CleanerService"),
 	load("WingService"),

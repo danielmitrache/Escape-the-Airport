@@ -1,0 +1,137 @@
+--!strict
+-- Below: baggage claim 4, out of service. An oval carousel round a steel island in the middle of a
+-- low hall, fed by a chute from the ceiling, a curtain of rubber flaps where it swallows what nobody
+-- took. At the control post by the door, someone can start it again.
+--
+-- The risk (CarouselService): once started, bags drop onto the belt one after another, each rarer
+-- than the last, but only one rides at a time: the next one sends it through the flaps. Each drop
+-- kills one of the lamps over the belt and makes the Malaise climb faster. Take a bag and it stops.
+-- Wait for the fifth, the best, and do not take it in time: it is swallowed and the hall goes dark.
+local Kit = require(script.Parent.RoomKit)
+local P = require(script.Parent.Palette)
+
+local Room = {}
+local M = Enum.Material
+
+-- The loop, in room space: two straights along Z at x = +-R joined by half circles.
+Room.Center = Vector3.new(0, 0, -27)
+Room.Half = 10 -- half the straights' length
+Room.Radius = 6
+Room.BeltTop = 1.4
+Room.Lamps = 5
+
+-- A point and heading on the loop at distance s along it (room space, belt top).
+function Room.PathAt(s: number): (Vector3, Vector3)
+	local R, H, c = Room.Radius, Room.Half, Room.Center
+	local arc = math.pi * R
+	local total = 4 * H + 2 * arc
+	s = s % total
+	if s < 2 * H then
+		-- Right straight, going -Z.
+		return Vector3.new(c.X + R, Room.BeltTop, c.Z + H - s), Vector3.new(0, 0, -1)
+	end
+	s -= 2 * H
+	if s < arc then
+		local a = s / R
+		return Vector3.new(c.X + R * math.cos(a), Room.BeltTop, c.Z - H - R * math.sin(a)), Vector3.new(-math.sin(a), 0, -math.cos(a))
+	end
+	s -= arc
+	if s < 2 * H then
+		return Vector3.new(c.X - R, Room.BeltTop, c.Z - H + s), Vector3.new(0, 0, 1)
+	end
+	s -= 2 * H
+	local a = s / R
+	return Vector3.new(c.X - R * math.cos(a), Room.BeltTop, c.Z + H + R * math.sin(a)), Vector3.new(math.sin(a), 0, math.cos(a))
+end
+
+function Room.Length(): number
+	return 4 * Room.Half + 2 * math.pi * Room.Radius
+end
+
+function Room.Build(): Model
+	local r = Kit.new("ClaimCarousel", "Carousel", 13, 25, 3)
+	r.Model:SetAttribute("Districts", "2")
+	r.Model:SetAttribute("Unique", true)
+	r.Model:SetAttribute("HasExitDoor", false)
+	r.Model:SetAttribute("Carousel", true)
+	local W, L, H = 20, 54, 17
+	local c = Room.Center
+
+	-- Shell: a low hall, tiled floor gone grey, panelled ceiling.
+	r:Box(Vector3.new(-W, -1, 0), Vector3.new(W, 0, -L), P.Floor, M.Concrete, { Variant = "PH_LightConcreteFloor" })
+	r:Box(Vector3.new(-W - 1, H, 0), Vector3.new(W + 1, H + 1, -L), P.Ceiling, M.Concrete, {})
+	r:Wall(-W - 1, -0.5, W + 1, -0.5, 0, H, 1, P.WallPaint, M.Plaster, { Variant = "PH_GreyPlaster" }, { { W + 1, 12, 12 } })
+	r:Wall(-W - 1, -L + 0.5, W + 1, -L + 0.5, 0, H, 1, P.WallPaint, M.Plaster, { Variant = "PH_GreyPlaster" }, { { W + 1, 12, 12 } })
+	r:Wall(-W - 0.5, 0, -W - 0.5, -L, 0, H, 1, P.WallPaint, M.Plaster, { Variant = "PH_GreyPlaster" })
+	r:Wall(W + 0.5, 0, W + 0.5, -L, 0, H, 1, P.WallPaint, M.Plaster, { Variant = "PH_GreyPlaster" })
+	r:Box(Vector3.new(-W, 0, -0.9), Vector3.new(W, 1, -1.05), P.Steel, M.Metal, { Collide = false })
+
+	-- The island in the middle of the loop and the belt round it, plate by plate along the path.
+	r:Box(Vector3.new(c.X - Room.Radius + 1.6, 0, c.Z + Room.Half), Vector3.new(c.X + Room.Radius - 1.6, 2.6, c.Z - Room.Half), P.Steel, M.Metal, { Variant = "PH_MetalPlate" })
+	for _, z in { c.Z + Room.Half, c.Z - Room.Half } do
+		local cyl = r:Part(Vector3.new(2.6, (Room.Radius - 1.6) * 2, (Room.Radius - 1.6) * 2), CFrame.new(c.X, 1.3, z) * CFrame.Angles(0, 0, math.rad(90)), P.Steel, M.Metal, { Shape = Enum.PartType.Cylinder })
+		cyl.Name = "IslandEnd"
+	end
+	local total = Room.Length()
+	local step = 1.6
+	local s = 0
+	while s < total do
+		local at, dir = Room.PathAt(s + step / 2)
+		local cf = CFrame.lookAt(Vector3.new(at.X, 0.7, at.Z), Vector3.new(at.X, 0.7, at.Z) + dir)
+		r:Part(Vector3.new(3.2, 1.4, step + 0.1), cf, P.Belt, M.Rubber, { Name = "CarouselPlate" })
+		r:Part(Vector3.new(0.3, 1.6, step + 0.1), cf * CFrame.new(1.75, 0.1, 0), P.Steel, M.Metal, { Name = "CarouselLip" })
+		s += step
+	end
+	-- The chute dropping onto the right straight, and the curtain of flaps on the left.
+	local drop = Room.PathAt(Room.Half)
+	r:Part(Vector3.new(4, 0.4, 9), CFrame.new(drop.X + 4, 8, drop.Z) * CFrame.Angles(0, 0, math.rad(-40)), P.Steel, M.Metal, { Collide = false, Name = "Chute" }, r.Decor)
+	r:Box(Vector3.new(drop.X + 6, 11, drop.Z - 2.5), Vector3.new(drop.X + 9, H, drop.Z + 2.5), P.Steel, M.Metal, { Collide = false }, r.Decor)
+	r:Glow(Vector3.new(drop.X + 1.6, 6, drop.Z), P.Beacon, 1.6, 16, Vector3.new(0.5, 0.5, 0.5), Enum.PartType.Ball, 2.8)
+	local flaps = Room.PathAt(Room.Half * 2 + math.pi * Room.Radius + Room.Half)
+	r:Box(Vector3.new(flaps.X - 2, 3.2, flaps.Z - 2.2), Vector3.new(flaps.X + 2, 5.2, flaps.Z + 2.2), P.Steel, M.Metal, { Collide = false }, r.Decor)
+	for k = -3, 3 do
+		r:Part(Vector3.new(3.4, 2.6, 0.12), Vector3.new(flaps.X, 2.0, flaps.Z + k * 0.6), P.Belt, M.Rubber, { Collide = false, Name = "Flap" }, r.Decor)
+	end
+	r:Sign(Vector3.new(c.X, 4.4, c.Z + Room.Half + 4.3), Vector3.new(0, 0, 1), Vector2.new(5, 1), "CAROUSEL 4", P.SignDark, P.Sodium).Parent = r.Decor
+
+	-- Five lamps hung over the belt: the carousel kills one with every bag (CarouselService).
+	for i = 1, Room.Lamps do
+		local at = Room.PathAt((i - 0.5) * total / Room.Lamps)
+		local lamp = r:Glow(Vector3.new(at.X, H - 4, at.Z), P.Sodium, 2.2, 20, Vector3.new(1.6, 0.5, 1.6))
+		lamp.Name = `CarouselLamp{i}`
+		r:Part(Vector3.new(0.15, 4, 0.15), Vector3.new(at.X, H - 2, at.Z), P.Dark, M.Metal, { Collide = false }, r.Decor)
+	end
+	r:Lamp(Vector3.new(0, H - 0.3, -6), Vector3.new(6, 0.25, 1.2), P.Fluorescent, 1.2, 24)
+
+	-- The control post by the door: the console that starts it, and the board over it.
+	local post = r:Box(Vector3.new(11, 0, -9), Vector3.new(14, 3.6, -11.5), P.Steel, M.Metal, { Variant = "PH_MetalPlate" })
+	post.Name = "CarouselPost"
+	local screen = r:Part(Vector3.new(2.6, 1.2, 0.2), CFrame.new(12.5, 3.2, -8.85) * CFrame.Angles(math.rad(-15), math.pi, 0), P.Screen, M.Neon, { Collide = false, Name = "CarouselScreen" })
+	r:Label(screen, "CAROUSEL 4 · OFF", P.Emergency, Enum.NormalId.Back)
+	r:Hidden("Item_3", Vector3.new(12.5, 0.4, -10.2))
+	local board = r:Sign(Vector3.new(0, 14.4, -1.15), Vector3.new(0, 0, -1), Vector2.new(12, 1.8), "BAGGAGE CLAIM 4  ·  FLIGHT ----  ·  NO SERVICE", P.SignDark, P.Sodium)
+	board.Name = "CarouselBoard"
+	board.Parent = r.Geometry
+
+	-- Benches facing the carousel, a trolley, items.
+	for _, z in { -18, -27, -36 } do
+		r:Seat(CFrame.new(-W + 2, 0, z) * CFrame.Angles(0, math.rad(-90), 0), P.Seat, M.Fabric)
+		r:Seat(CFrame.new(-W + 2, 0, z - 2.5) * CFrame.Angles(0, math.rad(-90), 0), P.Seat, M.Fabric)
+	end
+	r:Box(Vector3.new(14, 0.6, -38), Vector3.new(17, 1, -43), P.Steel, M.DiamondPlate, {})
+	r:Luggage(CFrame.new(15.5, 1.9, -39.5) * CFrame.Angles(0, 0.4, 0), 2)
+	r:Item("Item_1", Vector3.new(15.5, 1, -42))
+	r:Box(Vector3.new(-17, 0, -46), Vector3.new(-14, 2, -49), P.Crate, M.WoodPlanks, {})
+	r:Item("Item_2", Vector3.new(-15.5, 2, -47.5))
+
+	r:Spawn("Entity_1", Vector3.new(0, 0, -47))
+	r:Spawn("Queue_1", Vector3.new(-3, 0, -48))
+	r:Spawn("Queue_2", Vector3.new(14, 0, -24))
+	r:Spawn("Prop_Trash_1", Vector3.new(16, 0, -16))
+	r:Spawn("Prop_Papers_2", Vector3.new(-12, 0, -40))
+
+	r:Exit(Vector3.new(0, 0, -L), Vector3.new(0, 0, -1))
+	return r:Finish()
+end
+
+return Room

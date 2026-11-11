@@ -317,6 +317,7 @@ spawnSuitcase = function(parent: Instance, cframe: CFrame, rarity: string, gate:
 	end)
 	model.Name = "Suitcase"
 	model.Parent = parent
+	return model
 end
 
 local function byName(a: Instance, b: Instance): boolean
@@ -401,6 +402,12 @@ end
 -- The tutorial's suitcase, of a set rarity (TutorialService).
 function SuitcaseService.PlaceInRoom(room: Model, index: number, run, rarity: string)
 	placeInRoom(room, index, run, rarity)
+end
+
+-- A suitcase set down at a given point (its floor), `rowsDeeper` rows deeper in the rarity table
+-- than the room: the carousel's bags (CarouselService), each one rarer than the last.
+function SuitcaseService.PlaceAt(room: Model, at: CFrame, index: number, run, rowsDeeper: number): Model
+	return spawnSuitcase(room, at, rollFor(run, index, rowsDeeper), index, run)
 end
 
 -- A challenge's prize (RunChallengeService): one row deeper in the rarity table than the room,
