@@ -9,7 +9,7 @@ local Room = {}
 local M = Enum.Material
 
 function Room.Build(): Model
-	local r = Kit.new("ServicePassage", "Corridor", 12, 25, 4)
+	local r = Kit.new("ServicePassage", "Corridor", 12, 25, 2)
 	r.Model:SetAttribute("Districts", "2")
 	r.Model:SetAttribute("HasExitDoor", false)
 	local W, L, H = 7, 46, 13

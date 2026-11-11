@@ -57,24 +57,22 @@ function SpawnCheck.CheckDoorway(template: Model): { string }
 		if d:FindFirstAncestor("Door") then
 			continue
 		end
-		-- The part's centre and extent, in the entrance's space (the room runs towards -Z).
-		local p = entrance.CFrame:PointToObjectSpace(d.Position)
-		local r = d.Size.Magnitude / 2
-		local inX = math.abs(p.X) - r < 6
-		local inY = p.Y + r > -half + 0.3 and p.Y - r < half - 0.2
-		local inZ = p.Z - r < -0.1 and p.Z + r > -6.3 and p.Z < 0
-		-- The entrance wall itself (its 1-stud thickness behind the doorway) is not in the way.
-		if p.Z > -1.1 then
-			continue
+		-- The part's exact box in the entrance's space (the room runs towards -Z), from its corners.
+		local low, high = Vector3.one * math.huge, -Vector3.one * math.huge
+		for _, sx in { -1, 1 } do
+			for _, sy in { -1, 1 } do
+				for _, sz in { -1, 1 } do
+					local corner = entrance.CFrame:PointToObjectSpace((d.CFrame * CFrame.new(d.Size.X / 2 * sx, d.Size.Y / 2 * sy, d.Size.Z / 2 * sz)).Position)
+					low, high = low:Min(corner), high:Max(corner)
+				end
+			end
 		end
-		-- Big shell parts (floors, ceilings, walls) are flagged only if their centre is in the space.
-		if d.Size.Magnitude > 20 then
-			inX = math.abs(p.X) < 6
-			inY = p.Y > -half + 0.3 and p.Y < half - 0.2
-			inZ = p.Z > -6.3
-		end
+		-- The swing space: 12 wide, door high, from behind the entrance wall (z -1) to 6.3 in.
+		local inX = low.X < 5.9 and high.X > -5.9
+		local inY = low.Y < half - 0.3 and high.Y > -half + 0.3
+		local inZ = low.Z < -1.1 and high.Z > -6.3
 		if inX and inY and inZ then
-			table.insert(found, d.Name)
+			table.insert(found, `{d.Name}@{math.floor(low.X)},{math.floor(low.Y + half)},{math.floor(high.Z)}`)
 		end
 	end
 	return found
@@ -120,3 +118,4 @@ function SpawnCheck.Check(template: Model): { string }
 end
 
 return SpawnCheck
+

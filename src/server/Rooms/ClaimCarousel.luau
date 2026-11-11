@@ -54,6 +54,7 @@ function Room.Build(): Model
 	r.Model:SetAttribute("Unique", true)
 	r.Model:SetAttribute("HasExitDoor", false)
 	r.Model:SetAttribute("Carousel", true)
+	r.Model:SetAttribute("OwnLights", true)
 	local W, L, H = 20, 54, 17
 	local c = Room.Center
 

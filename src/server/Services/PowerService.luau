@@ -45,7 +45,8 @@ end
 local function onDoorOpened(index: number, _player: Player, run)
 	local roomIndex = index + 1
 	local room = RoomService.GetRoom(run, roomIndex)
-	if room and PowerService.WillLoseLights(run, roomIndex) then
+	-- A room that runs its own lights (the claim carousel kills its lamps one by one) is left alone.
+	if room and room:GetAttribute("OwnLights") ~= true and PowerService.WillLoseLights(run, roomIndex) then
 		room:SetAttribute("Dark", true)
 		print(`[PowerService] run {run.id}: lights out in room {roomIndex}`)
 	end

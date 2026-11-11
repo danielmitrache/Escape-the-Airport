@@ -48,7 +48,7 @@ function Room.Tug(r: any, front: Vector3, carts: number, seed: number)
 end
 
 function Room.Build(): Model
-	local r = Kit.new("TugTunnel", "Corridor", 12, 25, 4)
+	local r = Kit.new("TugTunnel", "Corridor", 12, 25, 3)
 	r.Model:SetAttribute("Districts", "2")
 	r.Model:SetAttribute("HasExitDoor", true)
 	local W, L, H = 10, 64, 15
