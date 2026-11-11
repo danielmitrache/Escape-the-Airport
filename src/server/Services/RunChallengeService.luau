@@ -3,6 +3,7 @@ local TweenService = game:GetService("TweenService")
 local RoomService = require(script.Parent.RoomService)
 local RunService = require(script.Parent.RunService)
 local Suitcases = require(script.Parent.SuitcaseService)
+local Exits = require(script.Parent.ExitService)
 
 local Challenges = {}
 local READY = Color3.fromRGB(111, 237, 164)
@@ -168,163 +169,243 @@ local function setupLockdown(room: Model, index: number, run: any)
 	end)
 end
 
--- THE JAM (gate 20, Server/Rooms/BaggageJam): cross the jammed line over the reject pit and restart
--- it from the console. Falling into the pit, or being caught by a pusher arm, sends the player back to
--- their last checkpoint and costs Malaise; enough of that and they faint. All decided here.
-local JAM_FALL_MALAISE = 18
-local JAM_TICK = 0.05
+-- THE COMPACTOR (gate 20, Server/Rooms/BaggageCompactor). When a player comes in, the alarm sounds
+-- and the ram closes in down the hall, shoving the heaps before it. Three release valves stop it,
+-- one real one among three boxes in each third of the hall (its lamp blinks green). Open all three
+-- and the ram draws back to show the exit and the prize; get caught by it and you are crushed.
+-- All decided here: the ram's position, who is caught, which valves are real.
+local RAM_DELAY = 4
+local RAM_SECONDS = 80 -- from its start to the entrance end of the hall
+local RAM_END = -5 -- room space z the ram's face stops at, if nobody stops it first
+local COMPACTOR_TICK = 0.05
+local GREEN = Color3.fromRGB(80, 255, 120)
+local DARK_LAMP = Color3.fromRGB(40, 50, 40)
 
-local function setupJam(room: Model, index: number, run: any)
+local function setupCompactor(room: Model, index: number, run: any)
 	local machines = room:FindFirstChild("Challenge") :: Folder
-	local console = machines:FindFirstChild("Console") :: BasePart
+	local ram = machines:FindFirstChild("Ram") :: BasePart
 	local plinth = machines:FindFirstChild("Plinth") :: BasePart
-	local board = machines:FindFirstChild("StatusBoard") :: BasePart
-	local screen = machines:FindFirstChild("ConsoleScreen") :: BasePart
-	local lever = machines:FindFirstChild("Lever") :: BasePart
-	local pitLine = (room.PrimaryPart :: BasePart).Position.Y - 6 - 5
-	local checkpoints: { [number]: BasePart } = {}
-	for _, part in machines:GetChildren() do
-		local n = part:GetAttribute("Checkpoint")
-		if part:IsA("BasePart") and typeof(n) == "number" then
-			checkpoints[n] = part
-		end
-	end
-	type Arm = { Part: BasePart, Rod: BasePart, Stripe: BasePart, Rest: CFrame, From: number, To: number, Period: number }
-	local arms: { Arm } = {}
-	for i = 1, 4 do
-		local part = machines:FindFirstChild(`Pusher{i}`) :: BasePart?
-		if part then
-			table.insert(arms, {
-				Part = part,
-				Rod = machines:FindFirstChild(`PusherRod{i}`) :: BasePart,
-				Stripe = machines:FindFirstChild(`PusherStripe{i}`) :: BasePart,
-				-- Sweep along the room's X axis, whatever way the room was turned.
-				Rest = part.CFrame * CFrame.new(-(part:GetAttribute("SweepFrom") :: number), 0, 0),
-				From = part:GetAttribute("SweepFrom") :: number,
-				To = part:GetAttribute("SweepTo") :: number,
-				Period = part:GetAttribute("Period") :: number,
-			})
-		end
-	end
-	local reached: { [Player]: number } = {}
-	local cooldown: { [Player]: number } = {}
-	local prompt = interaction(console, "LINE B2", "Restart the line", 1.2)
-	doorPrompt(room).ActionText = "Restart the line first"
+	local board = machines:FindFirstChild("RamBoard") :: BasePart
+	local pushables = machines:FindFirstChild("Pushables") :: Folder
+	local entrance = room.PrimaryPart :: BasePart
+	-- Room space: floor level under the entrance, -Z down the hall.
+	local origin = entrance.CFrame * CFrame.new(0, -entrance.Size.Y / 2, 0)
+	local startFace = origin:PointToObjectSpace(ram.Position).Z + ram.Size.Z / 2
+	local face = startFace
+	local stopped = false
+	local started = false
+	doorPrompt(room).ActionText = "Open the 3 release valves first"
 
+	-- Everything that rides on the ram (stripes, pistons, board, beacons) keeps its place relative to it.
+	local riders: { { Part: BasePart, Relative: CFrame } } = {}
+	for _, part in machines:GetChildren() do
+		if part:IsA("BasePart") and part:GetAttribute("Offset") ~= nil then
+			table.insert(riders, { Part = part, Relative = ram.CFrame:Inverse() * part.CFrame })
+		end
+	end
+	local beacons: { PointLight } = {}
+	for _, part in machines:GetChildren() do
+		if part.Name == "AlarmBeacon" then
+			local light = part:FindFirstChildWhichIsA("PointLight")
+			if light then
+				table.insert(beacons, light)
+			end
+		end
+	end
+	local function setRam(cf: CFrame)
+		ram.CFrame = cf
+		for _, rider in riders do
+			rider.Part.CFrame = cf * rider.Relative
+		end
+	end
+	local function placeRam()
+		setRam(origin * CFrame.new(0, ram.Size.Y / 2, face - ram.Size.Z / 2))
+		-- Shove whatever stands in front of the ram along with it.
+		for _, part in pushables:GetChildren() do
+			if part:IsA("BasePart") then
+				local p = origin:PointToObjectSpace(part.Position)
+				local back = p.Z - part.Size.Z / 2
+				if back < face then
+					part.CFrame = part.CFrame + origin:VectorToWorldSpace(Vector3.new(0, 0, face - back))
+				end
+			end
+		end
+	end
+
+	-- The valves: in each third, one of the three boxes is real.
+	local rng = Random.new((run.seed + index * 131) % 2147483647)
+	local valves: { [BasePart]: { Real: boolean, Zone: number, Open: boolean } } = {}
+	local opened = 0
 	local function setStatus(text: string, color: Color3)
 		local l = board:FindFirstChildWhichIsA("TextLabel", true)
 		if l then
 			l.Text, l.TextColor3 = text, color
 		end
-		local s = screen:FindFirstChildWhichIsA("TextLabel", true)
-		if s then
-			s.Text, s.TextColor3 = text, color
+	end
+	for zone = 1, 3 do
+		local real = rng:NextInteger(1, 3)
+		for k = 1, 3 do
+			local box = machines:FindFirstChild(`Valve{zone}_{k}`) :: BasePart?
+			if not box then
+				continue
+			end
+			valves[box] = { Real = k == real, Zone = zone, Open = false }
+			local prompt = interaction(box, "RELEASE VALVE", "Turn", 0.8)
+			prompt.Triggered:Connect(function(player)
+				local valve = valves[box]
+				if not started or stopped or valve.Open or not canInteract(run, index, player, box) then
+					return
+				end
+				local lamp = box:FindFirstChild("StatusLamp") :: BasePart?
+				if not valve.Real then
+					-- Seized up: the wheel does not turn. Time lost.
+					prompt.ActionText = "Seized"
+					prompt.Enabled = false
+					if lamp then
+						lamp.Color, lamp.Material = STOP, Enum.Material.Neon
+					end
+					return
+				end
+				valve.Open = true
+				prompt.Enabled = false
+				opened += 1
+				if lamp then
+					lamp.Color, lamp.Material = GREEN, Enum.Material.Neon
+				end
+				local wheel = box:FindFirstChild("Wheel") :: BasePart?
+				if wheel then
+					wheel.CFrame = wheel.CFrame * CFrame.Angles(math.rad(120), 0, 0)
+				end
+				setStatus(`RELEASE VALVES  {opened} / 3`, if opened < 3 then WAIT else READY)
+				if opened >= 3 then
+					stopped = true
+				end
+			end)
 		end
 	end
 
-	-- Back to the last checkpoint reached, a little above it, and the Malaise for the fall.
-	local function sendBack(player: Player)
-		local now = os.clock()
-		if (cooldown[player] or 0) > now then
-			return
-		end
-		cooldown[player] = now + 1.2
-		local character = player.Character
-		if not character then
-			return
-		end
-		local cp = checkpoints[reached[player] or 0] or checkpoints[0]
-		character:PivotTo(cp.CFrame * CFrame.new(0, cp.Size.Y / 2 + 3.5, 0))
-		local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if root then
-			root.AssemblyLinearVelocity = Vector3.zero
-		end
-		local malaise = (player:GetAttribute("Malaise") :: number?) or 0
-		local after = malaise + JAM_FALL_MALAISE
-		if after >= 100 then
-			-- The pit takes the last of it: let the Malaise rule faint them as usual.
-			player:SetAttribute("Malaise", 99.9)
-		else
-			player:SetAttribute("Malaise", after)
-		end
-		player:SetAttribute("JamFalls", ((player:GetAttribute("JamFalls") :: number?) or 0) + 1)
-	end
-
-	local function onCheckpoint(root: BasePart, part: BasePart): boolean
-		local p = part.CFrame:PointToObjectSpace(root.Position)
-		return math.abs(p.X) <= part.Size.X / 2 and math.abs(p.Z) <= part.Size.Z / 2 and p.Y > 0 and p.Y < 6
-	end
-
-	prompt.Triggered:Connect(function(player)
-		if room:GetAttribute("ChallengeCleared") == true or not canInteract(run, index, player, console) then
-			return
-		end
-		prompt.Enabled = false
-		lever.CFrame = lever.CFrame * CFrame.Angles(math.rad(60), 0, 0)
-		setStatus("LINE B2 RESTARTED  ·  GATE OPEN", READY)
-		-- The line stops: no more drag, no more sweeping.
-		for _, belt in machines:GetChildren() do
-			if belt:IsA("BasePart") and belt:GetAttribute("BeltSpeed") then
-				belt.AssemblyLinearVelocity = Vector3.zero
+	-- The real valves' lamps blink green while the ram runs; the rest stay dark.
+	local function blink(now: number)
+		for box, valve in valves do
+			local lamp = box:FindFirstChild("StatusLamp") :: BasePart?
+			if lamp and valve.Real and not valve.Open then
+				local on = now % 0.9 < 0.45
+				lamp.Color = if on then GREEN else DARK_LAMP
+				lamp.Material = if on then Enum.Material.Neon else Enum.Material.SmoothPlastic
 			end
 		end
-		room:SetAttribute("JamStopped", true)
-		Suitcases.PlaceReward(room, plinth.CFrame * CFrame.new(0, plinth.Size.Y / 2, 0), index, run)
-		complete(room)
-	end)
+	end
+
+	local function playersInHall(): { Player }
+		local inside = {}
+		for _, player in run.players do
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			if root and root:IsA("BasePart") then
+				local p = origin:PointToObjectSpace(root.Position)
+				if p.Z < -2 and p.Z > startFace - 20 and math.abs(p.X) < 20 and p.Y > -5 and p.Y < 20 then
+					table.insert(inside, player)
+				end
+			end
+		end
+		return inside
+	end
 
 	task.defer(function()
-		local started = os.clock()
-		while not run.ended and room.Parent do
-			local stopped = room:GetAttribute("JamStopped") == true
-			local t = os.clock() - started
-			for _, arm in arms do
-				local x = arm.From
-				if not stopped then
-					-- Smooth back-and-forth, with a short pause at each end.
-					local phase = (t % arm.Period) / arm.Period
-					local s = math.clamp((math.sin(phase * math.pi * 2) * 1.15 + 1) / 2, 0, 1)
-					x = arm.From + (arm.To - arm.From) * s
-				end
-				local cf = arm.Rest * CFrame.new(x, 0, 0)
-				arm.Part.CFrame = cf
-				arm.Rod.CFrame = cf * CFrame.new(0, 3.6, 0)
-				arm.Stripe.CFrame = cf * CFrame.new(0, 1.4, 0)
-			end
-			if RoomService.GetCurrentDoor(run) == index and not stopped then
-				for _, player in run.players do
-					local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-					if not root or not root:IsA("BasePart") or player:GetAttribute("Downed") == true then
-						continue
-					end
-					for n, cp in checkpoints do
-						if n > (reached[player] or 0) and onCheckpoint(root, cp) then
-							reached[player] = n
-						end
-					end
-					if root.Position.Y < pitLine then
-						sendBack(player)
-						continue
-					end
-					for _, arm in arms do
-						local p = arm.Part.CFrame:PointToObjectSpace(root.Position)
-						if math.abs(p.X) < arm.Part.Size.X / 2 + 1 and math.abs(p.Z) < arm.Part.Size.Z / 2 + 0.9 and math.abs(p.Y) < 3.5 then
-							sendBack(player)
-							break
-						end
-					end
-				end
-			end
-			task.wait(JAM_TICK)
+		-- Wait for someone to come in.
+		while not run.ended and room.Parent and RoomService.GetCurrentDoor(run) ~= index do
+			task.wait(0.3)
 		end
+		while not run.ended and room.Parent and #playersInHall() == 0 do
+			task.wait(0.2)
+		end
+		if run.ended or not room.Parent then
+			return
+		end
+		setStatus("COMPACTOR STARTING  ·  FIND THE 3 GREEN VALVES", STOP)
+		for _, light in beacons do
+			light.Brightness = 3
+			light.Color = STOP
+			light:SetAttribute("BaseBrightness", 3)
+			light:SetAttribute("PulseSpeed", 4)
+			game:GetService("CollectionService"):AddTag(light, "DistrictPulse")
+		end
+		local grind = Instance.new("Sound")
+		grind.SoundId = "rbxassetid://9112838943"
+		grind.PlaybackSpeed = 0.45
+		grind.Volume = 1.2
+		grind.Looped = true
+		grind.RollOffMaxDistance = 120
+		grind.Parent = ram
+		task.wait(RAM_DELAY)
+		started = true
+		grind:Play()
+		setStatus("RELEASE VALVES  0 / 3", WAIT)
+		local speed = (RAM_END - startFace) / RAM_SECONDS
+		local caught: { [Player]: boolean } = {}
+		while not run.ended and room.Parent and not stopped do
+			local now = os.clock()
+			face = math.min(face + speed * COMPACTOR_TICK, RAM_END)
+			placeRam()
+			blink(now)
+			-- A valve the ram has reached is gone under it.
+			for box, valve in valves do
+				if not valve.Open and box.Parent and origin:PointToObjectSpace(box.Position).Z < face + 0.5 then
+					box.Parent = nil
+				end
+			end
+			-- Anyone between the ram's face and the hall's end wall is crushed.
+			for _, player in run.players do
+				local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+				if root and root:IsA("BasePart") and not caught[player] then
+					local p = origin:PointToObjectSpace(root.Position)
+					if p.Z < face + 1.2 and p.Z > face - ram.Size.Z - 30 and math.abs(p.X) < 18 then
+						caught[player] = true
+						Exits.Faint(player, "crushed in the compactor")
+					end
+				end
+			end
+			task.wait(COMPACTOR_TICK)
+		end
+		grind:Stop()
+		for _, light in beacons do
+			game:GetService("CollectionService"):RemoveTag(light, "DistrictPulse")
+			light.Color = READY
+			light.Brightness = 2
+		end
+		if run.ended or not room.Parent then
+			return
+		end
+		-- Released: the ram draws back to where it started, then rises into its housing in the ceiling,
+		-- showing the exit and the prize behind it.
+		setStatus("PRESSURE RELEASED  ·  GATE OPEN", READY)
+		local from = face
+		local t0 = os.clock()
+		while os.clock() - t0 < 3 and room.Parent do
+			face = from + (startFace - from) * math.clamp((os.clock() - t0) / 3, 0, 1)
+			placeRam()
+			task.wait(COMPACTOR_TICK)
+		end
+		local rest = origin * CFrame.new(0, ram.Size.Y / 2, startFace - ram.Size.Z / 2)
+		t0 = os.clock()
+		while os.clock() - t0 < 3 and room.Parent do
+			setRam(rest * CFrame.new(0, ram.Size.Y * math.clamp((os.clock() - t0) / 3, 0, 1), 0))
+			task.wait(COMPACTOR_TICK)
+		end
+		ram.CanCollide = false
+		ram.Transparency = 1
+		for _, rider in riders do
+			rider.Part.Transparency = 1
+		end
+		Suitcases.PlaceReward(room, plinth.CFrame * CFrame.new(0, plinth.Size.Y / 2, 0), index, run)
+		complete(room)
 	end)
 end
 
 function Challenges.Init()
 	RoomService.OnRoomGenerated(function(room, index, run)
 		local challenge = room:GetAttribute("RunChallenge")
-		if challenge == "BaggageJam" then
-			setupJam(room, index, run)
+		if challenge == "BaggageCompactor" then
+			setupCompactor(room, index, run)
 		elseif challenge == "BaggageSorting" then
 			setupSorting(room, index, run)
 		elseif challenge == "SecurityLockdown" then

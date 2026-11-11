@@ -13,14 +13,14 @@ local difficulty = {
 
 local features: {[number]: string} = {
 	[11] = "BaggageDescent",
-	[20] = "BaggageJam",
+	[20] = "BaggageCompactor",
 	[26] = "SecurityMezzanine",
 	[40] = "SecurityLockdown",
 	[51] = "JetBridge",
 	[81] = "LostProperty",
 }
 local challenges: {[number]: string} = {
-	[20] = "BaggageJam",
+	[20] = "BaggageCompactor",
 	[40] = "SecurityLockdown",
 }
 

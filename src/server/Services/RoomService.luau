@@ -32,6 +32,9 @@ type RoomState = {
 	usedUnique: { [string]: boolean },
 	-- The last room placed was one of them: the next is a plain room, so they never come in a row.
 	lastWasUnique: boolean,
+	-- How often each template has been used in this run: an unused one is strongly preferred, so every
+	-- room of a district shows up once before any repeats.
+	usedCount: { [string]: number },
 	lastGenerated: number,
 	-- The only door that can be opened.
 	currentDoor: number,
@@ -121,7 +124,11 @@ local function getCandidates(state: RoomState, index: number, variety: boolean, 
 			and not (template:GetAttribute("Unique") == true and state.usedUnique[template.Name])
 			and not (variety and state.lastWasUnique and template:GetAttribute("Unique") == true)
 			and template:GetAttribute("RunChallenge") == nil
-			and (not approach or template:GetAttribute("RoomType") == "Corridor")
+			-- Before a set piece: a straight plain room (a corridor, or a hand-built straight one that is
+			-- not a big room itself), so the set piece gets a clear run.
+			and (not approach or template:GetAttribute("RoomType") == "Corridor"
+				or (template:GetAttribute("Districts") ~= nil and template:GetAttribute("Unique") ~= true
+					and template:GetAttribute("RunChallenge") == nil and getTurn(template) == 0))
 		local turn = getTurn(template)
 		local repeatsTurn = turn ~= 0 and turn == state.lastTurn
 		local repeatsLook = variety
@@ -250,14 +257,24 @@ local function ensureTarmac(run: Run, position: Vector3)
 	end
 end
 
+local function weightOf(state: RoomState, template: Model): number
+	local weight = template:GetAttribute("Weight") :: number
+	if state.usedCount[template.Name] then
+		return weight
+	end
+	-- Unused big rooms first (they cannot come back to back, so they need the early slots), then
+	-- unused plain ones, then repeats.
+	return weight * (if template:GetAttribute("Unique") == true then 10000 else 1000)
+end
+
 local function takeWeighted(state: RoomState, candidates: { Model }): Model
 	local total = 0
 	for _, template in candidates do
-		total += template:GetAttribute("Weight") :: number
+		total += weightOf(state, template)
 	end
 	local roll = state.rng:NextNumber() * total
 	for i, template in candidates do
-		roll -= template:GetAttribute("Weight") :: number
+		roll -= weightOf(state, template)
 		if roll <= 0 then
 			return table.remove(candidates, i) :: Model
 		end
@@ -330,6 +347,7 @@ local function generateNext(run: Run): boolean
 					state.usedUnique[template.Name] = true
 				end
 				state.lastWasUnique = template:GetAttribute("Unique") == true
+				state.usedCount[template.Name] = (state.usedCount[template.Name] or 0) + 1
 				if not run.tutorial then RoomArt.Apply(room, index, run.seed) end
 				-- Belts carry players along their own axis, which turned with the room.
 				for _, belt in room:GetDescendants() do
@@ -556,6 +574,7 @@ function RoomService.GenerateInitial(run: Run)
 		tarmacCells = {},
 		usedUnique = {},
 		lastWasUnique = false,
+		usedCount = {},
 		lastGenerated = run.startGate - 1,
 		currentDoor = run.startGate,
 		lastTurn = 0,
@@ -700,3 +719,4 @@ function RoomService.Start()
 end
 
 return RoomService
+

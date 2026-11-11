@@ -36,7 +36,9 @@ function Room.Build(): Model
 	r:Rail(Vector3.new(CW, 3.4, -29), Vector3.new(CW, 3.4, -L + 8), P.Rail)
 	r:Rail(Vector3.new(CW + 6, 3.4, -21), Vector3.new(CW + 6, 3.4, -29), P.Rail)
 	r:Rail(Vector3.new(CW, 3.4, -21), Vector3.new(CW + 6, 3.4, -21), P.Rail)
-	r:Rail(Vector3.new(CW, 3.4, -29), Vector3.new(CW + 6, 3.4, -29), P.Rail)
+	-- The back of the platform: a gap in the rail where the ladder comes up from the floor below.
+	r:Rail(Vector3.new(CW, 3.4, -29), Vector3.new(5.3, 3.4, -29), P.Rail)
+	r:Rail(Vector3.new(7.7, 3.4, -29), Vector3.new(CW + 6, 3.4, -29), P.Rail)
 	for _, z in { -9, -L + 8 } do
 		for _, side in { -1, 1 } do
 			r:Rail(Vector3.new(side * W, 3.4, z), Vector3.new(side * CW, 3.4, z), P.Rail)
@@ -57,9 +59,10 @@ function Room.Build(): Model
 	r:Hidden("Item_2", Vector3.new(CW + 2, 2.4, -21.8))
 	r:Seat(CFrame.new(CW + 3, 0, -24.5) * CFrame.Angles(0, math.rad(90), 0), P.Seat, M.Fabric)
 
-	-- Down below: belts stopped, bags heaped, one beacon turning.
-	for _, x in { -10, 10 } do
-		r:Box(Vector3.new(x - 3, DEEP, -4), Vector3.new(x + 3, DEEP + 2.5, -L + 4), P.Belt, M.Rubber, { Collide = false }, r.Decor)
+	-- Down below: belts stopped, bags heaped, one beacon turning. Whoever jumps (or falls) finds a
+	-- crate and a toolbox worth a look, and a ladder back up to the platform.
+	for _, x in { -11, 11 } do
+		r:Box(Vector3.new(x - 3, DEEP, -4), Vector3.new(x + 3, DEEP + 2.5, -L + 4), P.Belt, M.Rubber, {})
 		for k = 0, 4 do
 			r:Luggage(CFrame.new(x + ((k % 2) * 2 - 1), DEEP + 3.4, -8 - k * 9) * CFrame.Angles(0, k, 0), k + (if x > 0 then 3 else 0))
 		end
@@ -69,6 +72,13 @@ function Room.Build(): Model
 	end
 	r:Glow(Vector3.new(0, DEEP + 4, -34), P.Beacon, 3, 34, Vector3.new(0.8, 0.8, 0.8), Enum.PartType.Ball, 1.8)
 	r:Glow(Vector3.new(-W + 1, DEEP + 3, -14), P.Emergency, 2, 22, Vector3.new(0.7, 0.7, 0.7), Enum.PartType.Ball)
+	r:Ladder(Vector3.new(6.5, DEEP, -30), -DEEP)
+	r:Glow(Vector3.new(6.5, DEEP + 7, -31.6), P.Sodium, 2, 20, Vector3.new(0.8, 0.5, 0.8))
+	r:Sign(Vector3.new(6.5, DEEP + 9, -31.85), Vector3.new(0, 0, 1), Vector2.new(3, 1), "↑ LADDER", P.Hazard, P.Dark)
+	r:Box(Vector3.new(-6, DEEP, -40), Vector3.new(-3, DEEP + 2, -43), P.Crate, M.WoodPlanks, {})
+	r:Item("Item_4", Vector3.new(-4.5, DEEP + 2, -41.5))
+	r:Box(Vector3.new(1, DEEP, -12), Vector3.new(3, DEEP + 1.2, -13.4), P.Emergency, M.Metal, { Name = "Toolbox" })
+	r:Hidden("Item_5", Vector3.new(2, DEEP + 0.4, -12.7))
 
 	-- Light above the walkway: sparse, sodium.
 	r:Lamp(Vector3.new(0, H - 0.3, -3), Vector3.new(6, 0.3, 1.2), P.Sodium, 1.6, 24)

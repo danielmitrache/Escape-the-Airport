@@ -1,6 +1,6 @@
 --!strict
 -- Renders the departure boards on every TextLabel tagged BoardText: the boards in the rooms show
--- their own run's gate, the HUD shows the local player's (and is hidden in the hangar). The values
+-- their own run's gate; the HUD shows only The Announcement's warning (the gate number is not on screen). The values
 -- come only from the attributes the server writes on each run's State.
 
 local CollectionService = game:GetService("CollectionService")
@@ -48,7 +48,8 @@ local function refreshLabel(label: TextLabel)
 	local isHud = label:IsDescendantOf(player)
 	label.Text = getText(getStateFor(label))
 	if isHud then
-		label.Visible = myState ~= nil
+		-- The HUD no longer shows the gate number; it only speaks up for The Announcement.
+		label.Visible = myState ~= nil and isAnnouncing(myState)
 	end
 end
 

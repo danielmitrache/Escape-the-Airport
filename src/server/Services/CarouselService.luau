@@ -31,6 +31,41 @@ local function setText(part: Instance?, text: string, color: Color3)
 	end
 end
 
+local Config = require(game:GetService("ReplicatedStorage").Shared.Config) :: any
+
+local function rarityColor(name: string): Color3
+	for _, entry in Config.Suitcases.Rarities do
+		if entry.Name == name then
+			return entry.Color
+		end
+	end
+	return Color3.new(1, 1, 1)
+end
+
+-- A tag floating over the riding bag: which drop it is and how rare.
+local function label(bag: Model, text: string, color: Color3)
+	local holder = bag.PrimaryPart
+	if not holder then
+		return
+	end
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "CarouselTag"
+	gui.Size = UDim2.fromOffset(220, 40)
+	gui.StudsOffset = Vector3.new(0, 2.6, 0)
+	gui.AlwaysOnTop = true
+	gui.MaxDistance = 60
+	local text_ = Instance.new("TextLabel")
+	text_.BackgroundTransparency = 1
+	text_.Size = UDim2.fromScale(1, 1)
+	text_.Font = Enum.Font.GothamBlack
+	text_.TextScaled = true
+	text_.TextColor3 = color
+	text_.TextStrokeTransparency = 0.3
+	text_.Text = text
+	text_.Parent = gui
+	gui.Parent = holder
+end
+
 local function canStart(run: any, index: number, player: Player, post: BasePart): boolean
 	if run.ended or RunService.GetRun(player) ~= run or RoomService.GetCurrentDoor(run) ~= index then
 		return false
@@ -60,7 +95,7 @@ local function setup(room: Model, index: number, run: any)
 	-- Room space: the floor under the entrance, which is the PrimaryPart at mid-door height.
 	local floor = (room.PrimaryPart :: BasePart).CFrame * CFrame.new(0, -(room.PrimaryPart :: BasePart).Size.Y / 2, 0)
 	local prompt = Instance.new("ProximityPrompt")
-	prompt.ObjectText, prompt.ActionText = "CAROUSEL 4", "Start the carousel"
+	prompt.ObjectText, prompt.ActionText = "CAROUSEL 4 · bags get rarer", "Start"
 	prompt.HoldDuration, prompt.MaxActivationDistance = 1, 9
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = post
@@ -109,11 +144,24 @@ local function setup(room: Model, index: number, run: any)
 			end
 			s = Carousel.Half
 			local at, dir = Carousel.PathAt(s)
-			bag = Suitcases.PlaceAt(room, floor * CFrame.lookAt(at, at + dir), index, run, drop - 1)
+			local placed = Suitcases.PlaceAt(room, floor * CFrame.lookAt(at, at + dir), index, run, drop - 1)
+			bag = placed
+			local rarity = placed:GetAttribute("Rarity") :: string
+			local color = rarityColor(rarity)
+			label(placed, `BAG {drop}/{DROPS} · {string.upper(rarity)}`, color)
 			killLamp(room, drop)
 			room:SetAttribute("MalaiseMult", 1 + MALAISE_PER_DROP * drop)
 			setText(screen, `BAG {drop} / {DROPS}`, if drop < DROPS then WARN else STOP)
-			task.wait(if drop < DROPS then BETWEEN_DROPS else LAST_CHANCE)
+			-- Count down on the board: what rides now, and how long before it is pushed out.
+			local wait = if drop < DROPS then BETWEEN_DROPS else LAST_CHANCE
+			for left = wait, 1, -1 do
+				if taken or not alive() then
+					break
+				end
+				local countdown = if drop < DROPS then `NEXT BAG IN {left}` else `LAST ONE · GONE IN {left}`
+				setText(board, `BAG {drop}/{DROPS}  ·  {string.upper(rarity)}  ·  {countdown}`, color)
+				task.wait(1)
+			end
 		end
 		mover:Disconnect()
 		room:SetAttribute("MalaiseMult", nil)
