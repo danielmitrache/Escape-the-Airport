@@ -158,7 +158,7 @@ function Room.Build(): Model
 	-- The rules, plainly, on a panel standing on the post.
 	r:Part(Vector3.new(0.2, 2.4, 0.2), Vector3.new(12.5, 4.8, -10.8), P.Dark, M.Metal, { Collide = false }, r.Decor)
 	r:Sign(Vector3.new(12.5, 7.4, -10.6), Vector3.new(0, 0, 1), Vector2.new(5.4, 3.2),
-		"START THE CAROUSEL\nBags drop one by one, each RARER\nOnly ONE rides: the next pushes it out\nTake it before the next drop!",
+		"START THE CAROUSEL\n5 bags, mostly RARE, one EPIC for sure\nThe next may be better... or worse\nTake ONE and it stops",
 		P.Hazard, P.Dark)
 
 	-- Benches facing the carousel, a trolley, items.

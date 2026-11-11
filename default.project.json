@@ -53,6 +53,9 @@
         },
         "GiveUp": {
           "$className": "RemoteEvent"
+        },
+        "BuySecondWind": {
+          "$className": "RemoteEvent"
         }
       }
     },

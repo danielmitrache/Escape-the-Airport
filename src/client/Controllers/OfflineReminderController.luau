@@ -10,7 +10,7 @@ local Art = require(RS.Shared.UIAssets)
 local V = require(script.Parent.ShopVisuals)
 local Controller = {}
 local MENUS = {"ShopHUD", "BaseUpgradeHUD", "GhostsHUD", "InventoryHUD", "ItemShopHUD",
-	"GhostBuyerHUD", "GhostChoiceHUD", "RackFullHUD", "SecondWindHUD", "RegistryHUD", "OfflineMilesHUD"}
+	"GhostBuyerHUD", "GhostChoiceHUD", "RackFullHUD", "SecondWindHUD", "FaintScreen", "RegistryHUD", "OfflineMilesHUD"}
 
 function Controller.Start()
 	local player = Players.LocalPlayer

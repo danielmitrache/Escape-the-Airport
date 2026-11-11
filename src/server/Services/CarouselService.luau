@@ -1,7 +1,7 @@
 --!strict
 -- The claim carousel's gamble (Server/Rooms/ClaimCarousel; vault revamp-run-uri.md, risk 2).
--- Started from its post, it drops bags one after another, each one row deeper in the rarity table
--- than the last, but only one rides at a time: the next drop sends it through the flaps. Every drop
+-- Started from its post, it drops five bags one after another, each a fresh draw from its own rich
+-- odds (at least one Epic), but only one rides at a time: the next drop sends it through the flaps. Every drop
 -- kills a lamp over the belt and makes the Malaise climb faster in the hall. Taking the bag stops the
 -- carousel. After the fifth, if nobody takes it in time, it is swallowed and the hall goes dark.
 -- The bags are real suitcases (SuitcaseService.PlaceAt), moved round the loop by the server.
@@ -10,6 +10,7 @@ local RunServiceRoblox = game:GetService("RunService")
 local RoomService = require(script.Parent.RoomService)
 local RunService = require(script.Parent.RunService)
 local Suitcases = require(script.Parent.SuitcaseService)
+local Feedback = require(script.Parent.Parent.Util.Feedback) :: any
 local Carousel = require(script.Parent.Parent.Rooms.ClaimCarousel)
 
 local CarouselService = {}
@@ -40,6 +41,46 @@ local function rankOf(name: string): number
 		end
 	end
 	return 1
+end
+
+-- The carousel's own odds, the same for every drop: each bag is a fresh draw, so the next one can be
+-- better or worse than the one riding now. That is the gamble: take what you see, or let it go.
+local ODDS = {
+	{ "Uncommon", 10 },
+	{ "Rare", 30 },
+	{ "Epic", 35 },
+	{ "Legendary", 20 },
+	{ "Mythic", 4.97 },
+	{ "Secret", 0.03 },
+}
+
+-- The five drops, decided when it starts. At least one Epic or better among them, so a carousel is
+-- never a let-down; which drop gets it is random too.
+local function rollDrops(run: any, index: number): { string }
+	local rng = Random.new((run.seed + index * 7919 + 17) % 2147483647)
+	local total = 0
+	for _, entry in ODDS do
+		total += entry[2]
+	end
+	local rolls: { string } = {}
+	local hasEpic = false
+	for drop = 1, DROPS do
+		local pick = rng:NextNumber() * total
+		local name = ODDS[#ODDS][1]
+		for _, entry in ODDS do
+			pick -= entry[2]
+			if pick <= 0 then
+				name = entry[1]
+				break
+			end
+		end
+		rolls[drop] = name
+		hasEpic = hasEpic or rankOf(name) >= rankOf("Epic")
+	end
+	if not hasEpic then
+		rolls[rng:NextInteger(1, DROPS)] = "Epic"
+	end
+	return rolls
 end
 
 local function rarityColor(name: string): Color3
@@ -104,7 +145,7 @@ local function setup(room: Model, index: number, run: any)
 	-- Room space: the floor under the entrance, which is the PrimaryPart at mid-door height.
 	local floor = (room.PrimaryPart :: BasePart).CFrame * CFrame.new(0, -(room.PrimaryPart :: BasePart).Size.Y / 2, 0)
 	local prompt = Instance.new("ProximityPrompt")
-	prompt.ObjectText, prompt.ActionText = "CAROUSEL 4 · bags get rarer", "Start"
+	prompt.ObjectText, prompt.ActionText = "CAROUSEL 4 · 5 rare bags, keep ONE", "Start"
 	prompt.HoldDuration, prompt.MaxActivationDistance = 1, 9
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = post
@@ -114,6 +155,9 @@ local function setup(room: Model, index: number, run: any)
 			return
 		end
 		room:SetAttribute("CarouselStarted", true)
+		for _, p in run.players do
+			Feedback.Send(p, "Toast", { text = "CAROUSEL 4: 5 BAGS ARE COMING, MOSTLY RARE · AT LEAST ONE EPIC · IT STOPS AS SOON AS YOU TAKE ONE" })
+		end
 		prompt.Enabled = false
 		setText(screen, "CAROUSEL 4 · RUNNING", WARN)
 		setText(board, "BAGGAGE CLAIM 4  ·  BAGS ARRIVING", WARN)
@@ -170,7 +214,7 @@ local function setup(room: Model, index: number, run: any)
 			end
 		end
 
-		local best = 1
+		local rolls = rollDrops(run, index)
 		task.wait(FIRST_DROP)
 		for drop = 1, DROPS do
 			if not alive() or taken then
@@ -184,13 +228,7 @@ local function setup(room: Model, index: number, run: any)
 			end
 			local at, dir = Carousel.PathAt(Carousel.Half)
 			local start = floor * CFrame.lookAt(at, at + dir) * CFrame.new(4.2, 5, 0)
-			-- Never worse than the last one: each drop is at least as rare as the one before.
-			local rolled = Suitcases.RollRarity(run, index, drop - 1)
-			if rankOf(rolled) < best then
-				rolled = Config.Suitcases.Rarities[best].Name
-			end
-			best = rankOf(rolled)
-			local placed = Suitcases.PlaceAt(room, start, index, run, drop - 1, rolled)
+			local placed = Suitcases.PlaceAt(room, start, index, run, 0, rolls[drop])
 			current = placed
 			local rarity = placed:GetAttribute("Rarity") :: string
 			local color = rarityColor(rarity)

@@ -18,7 +18,7 @@ end
 
 local function isMenuOpen(): boolean
 	if isEnabled("ShopHUD") or isEnabled("BaseUpgradeHUD") or isEnabled("GhostChoiceHUD") or isEnabled("GhostBuyerHUD") or isEnabled("RackFullHUD")
-		or isEnabled("ItemShopHUD") or isEnabled("InventoryHUD") or isEnabled("GhostsHUD") or isEnabled("SecondWindHUD") or isEnabled("OfflineMilesHUD") then
+		or isEnabled("ItemShopHUD") or isEnabled("InventoryHUD") or isEnabled("GhostsHUD") or isEnabled("SecondWindHUD") or isEnabled("FaintScreen") or isEnabled("OfflineMilesHUD") then
 		return true
 	end
 	local registry = playerGui:FindFirstChild("RegistryHUD") :: ScreenGui?

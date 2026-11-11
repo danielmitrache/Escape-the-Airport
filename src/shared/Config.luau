@@ -839,8 +839,15 @@ local Config = {
 		WingVolume = 0.7,
 		ExtractedSoundId = "rbxassetid://77836720354344",
 		ExtractedVolume = 0.8,
-		FaintedSoundIds = { "rbxassetid://9119872797", "rbxassetid://115055593775910" },
-		FaintedVolume = 0.8,
+		-- Fainting is a loss, not a jingle: a reversed swell into a long echo (APM, Horror Tools) when the
+		-- run is over, a deep resonant hit (Pro Sound Effects) as you go down, and a slow heartbeat while
+		-- you lie there.
+		FaintedSoundIds = { "rbxassetid://9043345004" },
+		FaintedVolume = 0.7,
+		DownedSoundId = "rbxassetid://9113435861",
+		DownedVolume = 0.9,
+		DownedHeartbeatId = "rbxassetid://176554627",
+		DownedHeartbeatVolume = 0.8,
 		-- Hangar music: a playlist in turn, faded out in the terminal.
 		LobbyMusicIds = { "rbxassetid://119910164021534", "rbxassetid://93478562208995" },
 		LobbyMusicVolume = 0.25,
