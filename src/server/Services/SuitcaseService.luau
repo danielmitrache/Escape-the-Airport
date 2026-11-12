@@ -251,12 +251,9 @@ end
 local spawnSuitcase: any
 
 -- A room can stop a take and deal with it itself (MimicService: the wrong bag bites).
-local takeGuard: ((player: Player, model: Model) -> boolean)? = nil
+local takeGuards: { (player: Player, model: Model) -> boolean } = {}
 
 local function take(player: Player, model: Model, rarity: string, gate: number, run)
-	if takeGuard and not takeGuard(player, model) then
-		return
-	end
 	local root = getAliveRoot(player)
 	local list = carried[player] or {}
 	local handle = model.PrimaryPart
@@ -272,6 +269,12 @@ local function take(player: Player, model: Model, rarity: string, gate: number, 
 	then
 		return
 	end
+	for _, guard in takeGuards do
+		if not guard(player, model) then
+			return
+		end
+	end
+	local silent = model:GetAttribute("SilentSuitcase") == true
 	local position = handle.Position
 	local parent = model.Parent
 	local floor = model:GetPivot() * CFrame.new(0, -model:GetExtentsSize().Y / 2, 0)
@@ -291,7 +294,7 @@ local function take(player: Player, model: Model, rarity: string, gate: number, 
 		table.insert(list, item)
 		attachToBack(player, item, #list)
 	end
-	Feedback.Send(player, "Suitcase", { rarity = rarity, position = position })
+	Feedback.Send(player, "Suitcase", { rarity = rarity, position = position, silent = silent })
 	local tier = AllConfig.Feedback.Tiers[rarity]
 	if tier and tier.Server then
 		Feedback.Broadcast("Announce", { text = `{player.DisplayName} found a {string.upper(rarity)} suitcase at GATE {gate}`, rarity = rarity, owner = player })
@@ -306,6 +309,7 @@ spawnSuitcase = function(parent: Instance, cframe: CFrame, rarity: string, gate:
 	model:PivotTo(cframe * CFrame.new(0, height / 2, 0))
 	model:SetAttribute("Rarity", rarity)
 	model:SetAttribute("Gate", gate)
+	model:SetAttribute("SilentSuitcase", parent:GetAttribute("MuteSuitcases") == true)
 	addGlow(model, getRarity(rarity))
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = PROMPT_NAME
@@ -421,8 +425,9 @@ function SuitcaseService.RollRarity(run, index: number, rowsDeeper: number): str
 	return rollFor(run, index, rowsDeeper)
 end
 
+-- Every guard must agree (MimicService's bites, LabService's sealed case).
 function SuitcaseService.SetTakeGuard(guard: (player: Player, model: Model) -> boolean)
-	takeGuard = guard
+	table.insert(takeGuards, guard)
 end
 
 -- A challenge's prize (RunChallengeService): one row deeper in the rarity table than the room,

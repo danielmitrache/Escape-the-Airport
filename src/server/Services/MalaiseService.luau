@@ -64,6 +64,14 @@ local function stepPlayer(player: Player, seconds: number)
 	if isInDarkness(player, room, run) then
 		change += Config.DarkRisePerSecond
 	end
+	-- Breathing the ward's purge gas (PurgeService, or a Sealed Lab wing: LabService), flashlight or
+	-- not; the RESPIRATOR MASK filters it.
+	local wingIndex = player:GetAttribute("InWing") :: number?
+	local gasPlace: Instance? = if wingIndex then run.wings:FindFirstChild(`Wing_{wingIndex}`) else room
+	if gasPlace then
+		local gas = (gasPlace:GetAttribute("PurgeRise") :: number?) or 0
+		change += gas * math.max(0, 1 - ShopService.GetBonus(player, "Respirator"))
+	end
 	local gate = (player:GetAttribute("InWing") :: number?) or (room and room:GetAttribute("RoomIndex") :: number?) or RunService.GetGate(run)
 	change *= Revamp.Difficulty(gate).Malaise
 	-- A room can press harder for a while (the carousel, as it runs: CarouselService).

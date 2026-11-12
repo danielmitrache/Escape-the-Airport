@@ -232,21 +232,22 @@ local function addShine(model: Model, rarity: string)
 	end
 	local proximity = FeedbackConfig.Proximity[rarity]
 	local room = model.Parent
+	local silent = model:GetAttribute("SilentSuitcase") == true or (room and room:GetAttribute("MuteSuitcases") == true)
 	if room and room:IsA("Model") then
 		local box, size = room:GetBoundingBox()
 		inRooms[model] = {
 			Box = box,
 			Half = size / 2 + Vector3.one * ROOM_MARGIN,
-			Sounds = if proximity then addProximitySound(handle, proximity) else {},
+			Sounds = if proximity and not silent then addProximitySound(handle, proximity) else {},
 			Rarity = rarity,
 			Inside = false,
-			Pinged = false,
+			Pinged = silent,
 		}
 		model.Destroying:Connect(function()
 			inRooms[model] = nil
 		end)
 	end
-	if from(FeedbackConfig.SpotFrom) and spottable[model] == nil then
+	if not silent and from(FeedbackConfig.SpotFrom) and spottable[model] == nil then
 		spottable[model] = false
 		model.Destroying:Connect(function()
 			spottable[model] = nil

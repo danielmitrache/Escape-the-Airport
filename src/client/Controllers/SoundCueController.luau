@@ -168,7 +168,7 @@ function SoundCueController.Start()
 	end)
 
 	player:GetAttributeChangedSignal("InWing"):Connect(function()
-		if player:GetAttribute("InWing") ~= nil then
+		if player:GetAttribute("InWing") ~= nil and player:GetAttribute("InMimicHold") ~= true then
 			Feedback.PlaySound(Config.WingSoundId, Config.WingVolume)
 		end
 	end)

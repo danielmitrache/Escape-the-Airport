@@ -78,6 +78,81 @@ function SpawnCheck.CheckDoorway(template: Model): { string }
 	return found
 end
 
+-- The way out: a 10-wide, 6-deep walking space in front of the exit, inside the room. A solid part
+-- there (DeadLetterOffice once had a pigeonhole cabinet across it) blocks the run.
+function SpawnCheck.CheckExit(template: Model): { string }
+	local exit = template:FindFirstChild("Exit")
+	local found: { string } = {}
+	if not exit or not exit:IsA("BasePart") then
+		return found
+	end
+	local entrance = template.PrimaryPart
+	-- Into the room: the side of the exit plane the entrance is on.
+	local inward = exit.CFrame.LookVector
+	if entrance and (entrance.Position - exit.Position):Dot(inward) < 0 then
+		inward = -inward
+	end
+	local right = exit.CFrame.RightVector
+	local floorY = exit.Position.Y - exit.Size.Y / 2
+	for _, d in template:GetDescendants() do
+		if not d:IsA("BasePart") or not d.CanCollide or d == exit or d == entrance or d.Name == "Floor" then
+			continue
+		end
+		if d:FindFirstAncestor("Door") or d:FindFirstAncestor("ExitDoor") then
+			continue
+		end
+		-- Blocking means filling most of the way across (3 of 5 lanes), not grazing its edge.
+		for depth = 1, 6 do
+			local lanes = 0
+			for x = -4, 4, 2 do
+				for _, y in { 1.5, 3.5, 5.5 } do
+					local point = exit.Position + inward * depth + right * x
+					point = Vector3.new(point.X, floorY + y, point.Z)
+					local l = d.CFrame:PointToObjectSpace(point)
+					local half = d.Size / 2
+					if math.abs(l.X) <= half.X and math.abs(l.Y) <= half.Y and math.abs(l.Z) <= half.Z then
+						lanes += 1
+						break
+					end
+				end
+			end
+			if lanes >= 3 then
+				table.insert(found, `{d.Name}@{depth}`)
+				break
+			end
+		end
+	end
+	return found
+end
+
+-- Signs whose canvas does not match the face they are drawn on: the text comes out stretched.
+function SpawnCheck.CheckSigns(template: Model): { string }
+	local found: { string } = {}
+	for _, gui in template:GetDescendants() do
+		if not gui:IsA("SurfaceGui") or gui.SizingMode ~= Enum.SurfaceGuiSizingMode.FixedSize then
+			continue
+		end
+		local part = gui.Adornee or gui.Parent
+		if not part or not part:IsA("BasePart") then
+			continue
+		end
+		local s, face = part.Size, gui.Face
+		local w, h
+		if face == Enum.NormalId.Front or face == Enum.NormalId.Back then
+			w, h = s.X, s.Y
+		elseif face == Enum.NormalId.Left or face == Enum.NormalId.Right then
+			w, h = s.Z, s.Y
+		else
+			w, h = s.X, s.Z
+		end
+		local ratio = (w / h) / (gui.CanvasSize.X / gui.CanvasSize.Y)
+		if ratio > 1.15 or ratio < 0.87 then
+			table.insert(found, `{part.Name}({string.format("%.2f", ratio)})`)
+		end
+	end
+	return found
+end
+
 -- Returns the names of the points that rest on nothing.
 function SpawnCheck.Check(template: Model): { string }
 	local parts: { BasePart } = {}

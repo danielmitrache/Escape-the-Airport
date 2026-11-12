@@ -12,6 +12,7 @@ local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).R
 local TutorialConfig = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Tutorial
 local Progression = require(Shared.TerminalProgression)
 local Revamp = require(Shared.RunRevamp)
+local WardConfig = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Ward
 local RoomArt = require(script.Parent.Parent.Util.RunRoomArt)
 local RoomTemplates = require(script.Parent.Parent.Util.RunRoomTemplates)
 local SpawnCheck = require(script.Parent.Parent.Util.SpawnCheck)
@@ -32,6 +33,10 @@ type RoomState = {
 	usedUnique: { [string]: boolean },
 	-- The last room placed was one of them: the next is a plain room, so they never come in a row.
 	lastWasUnique: boolean,
+	-- Rooms with a clearance mechanism (EscapeGimmick): the last one's index and how many each district
+	-- got. Spaced out (Config.Ward), so the ward asks for some exploring without becoming an escape room.
+	lastGimmick: number,
+	gimmicks: { [number]: number },
 	-- How often each template has been used in this run: an unused one is strongly preferred, so every
 	-- room of a district shows up once before any repeats.
 	usedCount: { [string]: number },
@@ -144,14 +149,16 @@ local function getCandidates(run: Run, state: RoomState, index: number, variety:
 	local approach = Revamp.IsApproach(index)
 	for _, template in templates do
 		local maxIndex = template:GetAttribute("MaxIndex") :: number?
-		-- Districts: "1,3" keeps a template to those districts. District 2 ("Below", the baggage
-		-- system) has only its own hand-built rooms, so templates without the attribute stay out of it.
-		local districts = (template:GetAttribute("Districts") :: string?) or "1,3,4,5"
+		-- Baggage halls and the inspection ward each use their own authored model pool.
+		local districts = (template:GetAttribute("Districts") :: string?) or "1,4,5"
 		local inDistrict = table.find(string.split(districts, ","), tostring(Revamp.DistrictIndex(index))) ~= nil
 		local allowedHere = index >= (template:GetAttribute("MinIndex") :: number)
 			and (not maxIndex or index <= maxIndex)
 			and inDistrict
 			and not (template:GetAttribute("Unique") == true and state.usedUnique[template.Name])
+			and (template:GetAttribute("EscapeGimmick") == nil
+				or (index - state.lastGimmick > WardConfig.MinGap
+					and (state.gimmicks[Revamp.DistrictIndex(index)] or 0) < WardConfig.MaxPerDistrict))
 			and isRareDrawn(run, state, template)
 			and not (variety and state.lastWasUnique and template:GetAttribute("Unique") == true)
 			and template:GetAttribute("RunChallenge") == nil
@@ -216,7 +223,7 @@ end
 local function spawnRugs(run: Run, room: Model, index: number)
 	local floor = room:FindFirstChild("Floor", true)
 	local template = tostring(room:GetAttribute("Template"))
-	if run.tutorial or not floor or not floor:IsA("BasePart") or string.match(template, "^Restrooms") then
+	if run.tutorial or room:GetAttribute("NoRugs") == true or not floor or not floor:IsA("BasePart") or string.match(template, "^Restrooms") then
 		return
 	end
 	local rng = Random.new(run.seed * 31 + index)
@@ -378,6 +385,11 @@ local function generateNext(run: Run): boolean
 					state.usedUnique[template.Name] = true
 				end
 				state.lastWasUnique = template:GetAttribute("Unique") == true
+				if template:GetAttribute("EscapeGimmick") ~= nil then
+					state.lastGimmick = index
+					local district = Revamp.DistrictIndex(index)
+					state.gimmicks[district] = (state.gimmicks[district] or 0) + 1
+				end
 				state.usedCount[template.Name] = (state.usedCount[template.Name] or 0) + 1
 				if not run.tutorial then RoomArt.Apply(room, index, run.seed) end
 				-- Belts carry players along their own axis, which turned with the room.
@@ -567,6 +579,9 @@ onDoorTriggered = function(run: Run, index: number, player: Player)
 	if room:GetAttribute("RunChallenge") and room:GetAttribute("ChallengeCleared") ~= true then
 		return
 	end
+	if room:GetAttribute("EscapeGimmick") and room:GetAttribute("GimmickCleared") ~= true then
+		return
+	end
 
 	generateUpTo(run, index + Config.Lookahead)
 	-- Never open onto nothing: the door stays closed until the next room exists.
@@ -605,6 +620,8 @@ function RoomService.GenerateInitial(run: Run)
 		tarmacCells = {},
 		usedUnique = {},
 		lastWasUnique = false,
+		lastGimmick = -math.huge,
+		gimmicks = {},
 		usedCount = {},
 		rareDrawn = {},
 		lastGenerated = run.startGate - 1,
@@ -703,6 +720,18 @@ function RoomService.Init()
 	end
 	for _, child in folder:GetChildren() do
 		if child:IsA("Model") then
+			-- Live model sync may recreate marker parts after reference properties are applied.
+			-- Bind the authored ward's markers explicitly; its geometry stays in the model asset.
+			if child:GetAttribute("Districts") == "3" then
+				child.PrimaryPart = child:FindFirstChild("Entrance") :: BasePart?
+				local door = child:FindFirstChild("Door") :: Model?
+				if door then door.PrimaryPart = door:FindFirstChild("Panel") :: BasePart? end
+				for _, rotor in child:GetDescendants() do
+					if rotor:IsA("Model") and rotor.Name == "FanRotor" then
+						rotor.PrimaryPart = rotor:FindFirstChild("Spindle") :: BasePart?
+					end
+				end
+			end
 			validateTemplate(child)
 			table.insert(templates, child)
 			templatesByName[child.Name] = child
@@ -720,6 +749,14 @@ function RoomService.Init()
 				local inSwing = SpawnCheck.CheckDoorway(template)
 				if #inSwing > 0 then
 					warn(`[SpawnCheck] {template.Name}: in the door's swing: {table.concat(inSwing, ", ")}`)
+				end
+				local blocking = SpawnCheck.CheckExit(template)
+				if #blocking > 0 then
+					warn(`[SpawnCheck] {template.Name}: blocks the way to the exit: {table.concat(blocking, ", ")}`)
+				end
+				local stretched = SpawnCheck.CheckSigns(template)
+				if #stretched > 0 then
+					warn(`[SpawnCheck] {template.Name}: {#stretched} stretched signs, e.g. {table.concat(stretched, ", ", 1, math.min(#stretched, 4))}`)
 				end
 			end
 		end

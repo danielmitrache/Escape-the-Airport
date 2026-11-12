@@ -1,16 +1,22 @@
 --!strict
 -- The unclaimed hold (Server/Rooms/MimicWing, a wing): one real suitcase among look-alikes. All of them are
 -- the same model and rarity, with the same glow; the mimics differ in colour, the shell or the
--- trim, and the claim sample in the glass case by the door shows the real one's colours. Taking the
+-- trim, and the claim sample on the open plinth by the door shows the real one's colours. Taking the
 -- real one is a normal take (two rows rarer than the room). Taking a mimic: it takes you (a faint,
 -- the run ends), as The Cleaner would. Decided here, through SuitcaseService's take guard.
 local TweenService = game:GetService("TweenService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Config = (require(ReplicatedStorage.Shared.Config) :: any).MimicHold
 
 local RoomService = require(script.Parent.RoomService)
 local Suitcases = require(script.Parent.SuitcaseService)
 local Exits = require(script.Parent.ExitService)
+local Runs = require(script.Parent.RunService)
 
 local MimicService = {}
+local holds: { [Model]: any } = {}
+local fainting: { [Player]: boolean } = {}
 
 local ROWS_DEEPER = 2
 local SHELLS = {
@@ -114,7 +120,7 @@ local function setup(room: Model, index: number, run: any)
 			end
 		end
 	end
-	-- The claim sample in the case: a copy of the real one, nothing to take.
+	-- The claim sample on the plinth: a copy of the real one, nothing to take.
 	local sample = real:Clone()
 	for _, d in sample:GetDescendants() do
 		if d:IsA("ProximityPrompt") or d:IsA("Script") then
@@ -129,12 +135,43 @@ local function setup(room: Model, index: number, run: any)
 	sample.Parent = hold
 end
 
--- The annex (WingService): the same hold, behind a DO NOT ENTER door.
+-- The annex (WingService): the unclaimed baggage hold, with a deadline shared by all visits.
 function MimicService.SetupWing(wing: Model, index: number, run: any)
+	wing:SetAttribute("MuteSuitcases", true)
 	setup(wing, index, run)
+	holds[wing] = { Run = run, Index = index }
+	wing.Destroying:Connect(function()
+		holds[wing] = nil
+	end)
+end
+
+function MimicService.CanEnterWing(wing: Model): boolean
+	local deadline = wing:GetAttribute("EvacuateAt") :: number?
+	return wing:GetAttribute("EvacuationExpired") ~= true
+		and (deadline == nil or workspace:GetServerTimeNow() < deadline)
+end
+
+function MimicService.EnterWing(player: Player, wing: Model): boolean
+	if not MimicService.CanEnterWing(wing) then return false end
+	local deadline = wing:GetAttribute("EvacuateAt") :: number?
+	if not deadline then
+		deadline = workspace:GetServerTimeNow() + Config.Seconds
+		wing:SetAttribute("EvacuateAt", deadline)
+	end
+	player:SetAttribute("MimicEvacuateAt", deadline)
+	player:SetAttribute("InMimicHold", true)
+	return true
+end
+
+function MimicService.LeaveWing(player: Player)
+	player:SetAttribute("InMimicHold", nil)
+	player:SetAttribute("MimicEvacuateAt", nil)
 end
 
 function MimicService.Init()
+	Runs.OnPlayerLeftRun(function(_run: any, player: Player)
+		MimicService.LeaveWing(player)
+	end)
 	RoomService.OnRoomGenerated(function(room, index, run)
 		if room:GetAttribute("Mimic") == true then
 			setup(room, index, run)
@@ -142,6 +179,13 @@ function MimicService.Init()
 	end)
 	-- A mimic is not a bag: it leaps at whoever reaches for it.
 	Suitcases.SetTakeGuard(function(player: Player, model: Model): boolean
+		local hold = model.Parent
+		if hold and hold:IsA("Model") and hold:GetAttribute("Mimic") == true then
+			local deadline = hold:GetAttribute("EvacuateAt") :: number?
+			if player:GetAttribute("Downed") == true or not deadline or workspace:GetServerTimeNow() >= deadline then
+				return false
+			end
+		end
 		if model:GetAttribute("Mimic") ~= true then
 			return true
 		end
@@ -177,6 +221,31 @@ function MimicService.Init()
 	end)
 end
 
-function MimicService.Start() end
+function MimicService.Start()
+	task.spawn(function()
+		while true do
+			task.wait(Config.Tick)
+			local now = workspace:GetServerTimeNow()
+			for wing, state in holds do
+				local deadline = wing:GetAttribute("EvacuateAt") :: number?
+				if deadline and now >= deadline and wing.Parent and not state.Run.ended then
+					if wing:GetAttribute("EvacuationExpired") ~= true then
+						wing:SetAttribute("EvacuationExpired", true)
+					end
+					for _, player in Players:GetPlayers() do
+						if Runs.GetRun(player) == state.Run and player:GetAttribute("InWing") == state.Index
+							and player:GetAttribute("Downed") ~= true and not fainting[player] then
+							fainting[player] = true
+							task.spawn(function()
+								Exits.Faint(player, "did not evacuate the unclaimed hold")
+								fainting[player] = nil
+							end)
+						end
+					end
+				end
+			end
+		end
+	end)
+end
 
 return MimicService

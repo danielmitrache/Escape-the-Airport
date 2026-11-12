@@ -256,6 +256,17 @@ local Config = {
 				Prices = { 4500, 29000, 190000, 1200000, 8000000, 52000000, 340000000, 2200000000, 14000000000, 93000000000 },
 			},
 			{
+				-- THE PURGE's counter (Inspection Ward): needed from gate 26, so it starts where Battery's
+				-- second level does. Level 4 halves the gas's slow, level 8 removes it (PurgeService).
+				Id = "Respirator",
+				Name = "RESPIRATOR MASK",
+				Effect = "Purge gas raises Malaise %d%% slower",
+				PerLevel = 0.08,
+				Hint = "Lv 4: gas slows you less · Lv 8: not at all",
+				SlowReliefLevels = { [4] = 0.5, [8] = 1 },
+				Prices = { 20000, 130000, 820000, 5400000, 35000000, 230000000, 1500000000, 9600000000, 62000000000, 150000000000 },
+			},
+			{
 				Id = "Luck",
 				Name = "LUCKY CHARM",
 				Effect = "Rare and rarer suitcases are %d%% likelier",
@@ -439,10 +450,14 @@ local Config = {
 		Format = "GATE %d",
 	},
 	ExitDoor = {
-		-- Chance that a room with HasExitDoor actually gets its door. Those rooms are about half of all
-		-- rooms, so this puts an EXIT in about a third of them. Taking it is the extraction: back to the
-		-- hangar with everything carried.
-		Chance = 0.66,
+		-- About this share of rooms gets an EXIT, whatever share of a district's models can hold one:
+		-- each room adds Share of credit, and the next room with an exit point gets the door once the
+		-- credit passes 1 ± Jitter (ExitService). MaxCredit keeps a run of exit-less models from
+		-- bunching the doors up afterwards. Taking it is the extraction: back to the hangar with
+		-- everything carried.
+		Share = 1 / 3,
+		Jitter = 0.35,
+		MaxCredit = 1.6,
 		-- No way out before this room.
 		MinRoomIndex = 4,
 		-- Server-side limit, above the prompt's own range to tolerate latency.
@@ -477,6 +492,10 @@ local Config = {
 	Pizza = {
 		-- Per pizza prop in a room, rolled once per player: more players, more slices.
 		Chance = 0.35,
+		-- At least this many pizza finds per district (a slice per player each): when luck falls
+		-- behind an even pace, the next pizza prop holds slices. The pace looks this many rooms ahead.
+		MinPerDistrict = 2,
+		PaceLookahead = 5,
 		Relief = 30,
 		-- A slice can be eaten on the spot or taken for later, up to this many.
 		MaxCarried = 3,
@@ -525,6 +544,94 @@ local Config = {
 		DripSoundId = "rbxassetid://9112852458",
 		DripVolume = 0.6,
 		DripRollOffMax = 120,
+	},
+	Ward = {
+		ButtonHold = 0.4,
+		MaxDistance = 11,
+		-- Clearance rooms: at least this many ordinary rooms between two, and at most this many per
+		-- district (about one every 5 rooms in the ward's 25).
+		MinGap = 4,
+		MaxPerDistrict = 4,
+	},
+	-- THE PURGE (PurgeService): decontamination vents that fill a ward room with gas when its door opens.
+	Purge = {
+		-- Red and black balls per district (RunRevamp bag): 1 in 4 eligible rooms of the ward.
+		Odds = { [3] = { 1, 3 } },
+		-- Malaise per second in the gas, before the district's multiplier and resistance (the room is
+		-- also dark, which adds the usual dark rise without a flashlight).
+		RisePerSecond = 3,
+		-- Walk speed in the gas.
+		SpeedMult = 0.6,
+		-- Along the room (0 = entrance, 1 = exit): where the ceiling vents go.
+		VentSpots = { 0.3, 0.55, 0.8 },
+		JetSeconds = 4,
+		JetIdleRate = 3,
+		FogTransparency = 0.3,
+		FogVolumePerParticle = 1100,
+		FogMaxRate = 60,
+		Tick = 0.25,
+		-- ProSoundEffects: "Hiss Clunk Air Releases Mechanical 2", then a constant dull hiss.
+		BurstSoundId = "rbxassetid://9114808682",
+		BurstVolume = 1,
+		LoopSoundId = "rbxassetid://9125353894",
+		LoopVolume = 0.55,
+		-- Client: how much the view blurs in the gas.
+		BlurSize = 5,
+	},
+	-- THE SEALED LAB (Rooms/SealedLab, LabService): the ward's wing. The door seals behind you and the
+	-- purge starts; a blue beacon blinks three letters in Morse, the reference chart by the door
+	-- decodes them, and turning the lettered valves in that order clears the gas, opens the case
+	-- (a suitcase two rows rarer) and unseals the door.
+	Lab = {
+		-- Malaise per second from the gas at the start; each right valve takes a third off.
+		RisePerSecond = 3,
+		-- A wrong valve: the sequence starts again, the gas comes back in full, and a gulp of it.
+		WrongPenalty = 12,
+		ValveHold = 1,
+		ValveDistance = 9,
+		RowsDeeper = 2,
+		-- Morse timing (seconds): one unit is a dot; a dash is three; letters three apart, then a
+		-- long pause before the word starts again.
+		Unit = 0.32,
+		WordGap = 7,
+		-- Letters the chart shows; three are the code, two more label the decoy valves.
+		Letters = { "A", "D", "G", "K", "M", "O", "R", "S" },
+		-- Ward wings (district 3), planned per run (WingService): this many Sealed Labs (min, max) and
+		-- exactly this many Cleaner wings, nothing else. Shuffled, one due in each equal stretch of
+		-- the district from WardFirstGate rooms in to WardLastMargin rooms before its end.
+		WardLabs = { 1, 2 },
+		WardCleaners = 1,
+		WardFirstGate = 2,
+		WardLastMargin = 3,
+	},
+	Inspection = {
+		TimeLimit = 90,
+		MoveSeconds = 7,
+		WarningSeconds = 2,
+		ScanSeconds = 3,
+		MovementTolerance = 1.5,
+		MaxViolations = 3,
+		Tick = 0.1,
+		ClearanceHold = 0.6,
+		WarningSoundId = "rbxassetid://9125540218",
+		WarningVolume = 0.65,
+		ScanSoundId = "rbxassetid://9112775612",
+		ScanVolume = 0.4,
+		ViolationSoundId = "rbxassetid://91501650514390",
+	},
+	MimicHold = {
+		-- Starts on first entry; leaving and coming back never replenishes the air.
+		Seconds = 60,
+		WarningSeconds = 25,
+		CriticalSeconds = 10,
+		Tick = 0.1,
+		-- APM: Suspense Pulse. Local to the hold, separate from the Cleaner's drone.
+		MusicSoundId = "rbxassetid://1839655007",
+		MusicVolume = 0.4,
+		TickSoundId = "rbxassetid://131277917354604",
+		TickVolume = 0.3,
+		AlarmSoundId = "rbxassetid://100741812168783",
+		AlarmVolume = 0.55,
 	},
 	Cleaner = {
 		Tick = 0.1,

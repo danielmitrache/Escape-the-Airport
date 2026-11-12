@@ -14,6 +14,8 @@ local ART: {[string]: any} = {
 	Malaise = {Art.Shield, Color3.fromRGB(157, 61, 228), "STAY STRONG"},
 	Speed = {Art.Shoe, Color3.fromRGB(40, 152, 239), "MOVE FASTER"},
 	Luck = {Art.Clover, Color3.fromRGB(23, 192, 108), "FIND RARER"},
+	-- Placeholder art (the goggles) until there is a respirator icon.
+	Respirator = {Art.NightVision, Color3.fromRGB(120, 150, 70), "BREATHE EASY"},
 }
 
 function View.New(gui: ScreenGui, products: {any}, buy: (string) -> (), title: string): any
@@ -81,7 +83,7 @@ function View.New(gui: ScreenGui, products: {any}, buy: (string) -> (), title: s
 			local level = (player:GetAttribute("Upgrade_" .. product.Id) :: number?) or 0
 			local max = #product.Prices
 			local shown = if product.PerLevel < 1 then math.floor(product.PerLevel * 100 + 0.5) else product.PerLevel
-			state.Effect.Text = if product.Id == "GhostSpace" then "Place 2 more ghosts and earn more Miles!" elseif product.Id == "Incubators" then "Hatch one more suitcase at the same time!" elseif product.Id == "RackSpace" then "Keep 2 more suitcases on your rack!" else string.format(product.Effect, shown) .. (if max > 1 then " per level" else "")
+			state.Effect.Text = if product.Id == "GhostSpace" then "Place 2 more ghosts and earn more Miles!" elseif product.Id == "Incubators" then "Hatch one more suitcase at the same time!" elseif product.Id == "RackSpace" then "Keep 2 more suitcases on your rack!" else string.format(product.Effect, shown) .. (if max > 1 then " per level" else "") .. (if product.Hint then "\n" .. product.Hint else "")
 			state.Level.Text = if product.Id == "GhostSpace" then `{Config.Cell.Pads + level * 2} GHOST SPACES / LEVEL {level}/{max}` elseif product.Id == "Incubators" then `{Config.Cell.Machines + level} HATCHERS / LEVEL {level}/{max}` elseif product.Id == "RackSpace" then `{Config.Cell.RackSpots + level * 2} RACK SPOTS / LEVEL {level}/{max}` else `LEVEL {level}/{max}`
 			M.SetProgress(state.Progress, level / max, "")
 			local price = product.Prices[level + 1]

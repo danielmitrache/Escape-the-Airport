@@ -406,12 +406,14 @@ function FeedbackController.FloatText(position: Vector3, text: string, color: Co
 end
 
 -- Everything a rarity tier brings: sound and sting, burst and flash, shake and white flash.
-function FeedbackController.Celebrate(rarity: string, position: Vector3?, at: Instance?)
+function FeedbackController.Celebrate(rarity: string, position: Vector3?, at: Instance?, silent: boolean?)
 	local tier = FeedbackController.GetTier(rarity)
 	local color = FeedbackController.GetRarityColor(rarity)
-	FeedbackController.PlaySound(tier.Sound, tier.Volume, tier.Pitch, at)
-	if tier.Sting then
-		FeedbackController.PlaySound(tier.Sting, tier.Volume * 0.8, nil, at)
+	if not silent then
+		FeedbackController.PlaySound(tier.Sound, tier.Volume, tier.Pitch, at)
+		if tier.Sting then
+			FeedbackController.PlaySound(tier.Sting, tier.Volume * 0.8, nil, at)
+		end
 	end
 	if position then
 		FeedbackController.Burst(position, color, tier.Burst, tier.Flash)
@@ -456,7 +458,7 @@ handlers.Suitcase = function(payload)
 	local rarity = payload.rarity
 	local tier = FeedbackController.GetTier(rarity)
 	local color = FeedbackController.GetRarityColor(rarity)
-	FeedbackController.Celebrate(rarity, payload.position)
+	FeedbackController.Celebrate(rarity, payload.position, nil, payload.silent == true)
 	local count = (player:GetAttribute("SuitcaseCount") :: number?) or 0
 	local subtitle = `SUITCASE {count}/{AllConfig.Suitcases.MaxCarried} · bring it to EXIT`
 	if tier.Banner > 0 then

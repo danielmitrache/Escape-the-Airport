@@ -60,6 +60,11 @@ function RunTester.Init()
 	hook.Name = "RunTester"
 	hook.OnInvoke = function(command: string, id: any, n: number?): any
 		if command == "revampTest" then return require(script.Parent.RunRevampQA).Generation(n) end
+		if command == "labMix" then return require(script.Parent.LabQA).Mix(n) end
+		if command == "labLive" then return require(script.Parent.LabQA).Live() end
+		if command == "labVisit" then return require(script.Parent.LabQA).Visit() end
+		if command == "runCensus" then return require(script.Parent.RunRevampQA).Census(id, n) end
+		if command == "wardIntegrationTest" then return require(script.Parent.WardQA).Integration() end
 		if command == "revampAdvance" then return require(script.Parent.RunRevampQA).Advance(Players:GetPlayers()[1], n or 20) end
 		if command == "turnValve" then
 			local player = Players:GetPlayers()[1]
@@ -67,6 +72,18 @@ function RunTester.Init()
 			local Rooms = require(script.Parent.Parent.Services.RoomService)
 			local room = run and Rooms.GetRoom(run, Rooms.GetCurrentDoor(run))
 			return room ~= nil and require(script.Parent.Parent.Services.RunChallengeService).DebugTurnValve(player, room, tostring(id))
+		end
+		if command == "inspectionTerminal" then
+			local player = Players:GetPlayers()[1]
+			local run = player and RunService.GetRun(player)
+			local room = run and RoomService.GetRoom(run, RoomService.GetCurrentDoor(run))
+			return room ~= nil and require(Services.InspectionService).DebugAuthorize(player, room, tonumber(id) or 1)
+		end
+		if command == "wardControl" then
+			local player = Players:GetPlayers()[1]
+			local run = player and RunService.GetRun(player)
+			local room = run and RoomService.GetRoom(run, RoomService.GetCurrentDoor(run))
+			return room ~= nil and require(Services.WardService).DebugActivate(player, room, tonumber(id) or 1)
 		end
 		-- Every room that can have a wing gets one from now on (the bag of balls always draws red).
 		if command == "forceWings" then

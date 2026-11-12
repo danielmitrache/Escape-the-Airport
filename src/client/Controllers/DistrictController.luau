@@ -113,6 +113,15 @@ local function setAmbience(ambience: any?, fadeSeconds: number)
 		sound.Looped = true
 		sound.Volume = 0
 		sound.PlaybackSpeed = loop.Speed or 1
+		-- Muffled: heard through walls, from another floor (the ward's lobby music).
+		if loop.Muffled then
+			local eq = Instance.new("EqualizerSoundEffect")
+			eq.HighGain, eq.MidGain, eq.LowGain = -30, -8, 0
+			eq.Parent = sound
+			local reverb = Instance.new("ReverbSoundEffect")
+			reverb.DecayTime, reverb.WetLevel, reverb.DryLevel = 2.5, -6, -4
+			reverb.Parent = sound
+		end
 		sound.Parent = SoundService
 		sound:Play()
 		TweenService:Create(sound, TweenInfo.new(math.max(fadeSeconds, 1.5)), { Volume = loop.Volume }):Play()

@@ -14,14 +14,14 @@ local difficulty = {
 local features: {[number]: string} = {
 	[11] = "BaggageDescent",
 	[20] = "BaggageCompactor",
-	[26] = "SecurityMezzanine",
-	[40] = "SecurityLockdown",
+	[26] = "InspectionIntake",
+	[40] = "InspectionSweep",
 	[51] = "JetBridge",
 	[81] = "LostProperty",
 }
 local challenges: {[number]: string} = {
 	[20] = "BaggageCompactor",
-	[40] = "SecurityLockdown",
+	[40] = "InspectionSweep",
 }
 
 function Revamp.DistrictIndex(gate: number): number

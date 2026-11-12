@@ -363,7 +363,7 @@ end
 
 -- Every room draws from both bags, in order, so a seed always gives the same sequence.
 local function onRoomGenerated(room: Model, index: number, run)
-	if run.tutorial or Progression.IsArrival(run, index) or Revamp.ChallengeAt(index) then
+	if run.tutorial or Progression.IsArrival(run, index) or Revamp.ChallengeAt(index) or room:GetAttribute("EscapeGimmick") then
 		return
 	end
 	local state = run.data.Keycards

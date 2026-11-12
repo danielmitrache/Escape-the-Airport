@@ -20,6 +20,8 @@ function Movement.Refresh(player: Player)
 	-- Perks (Robux and locker gear): a speed multiplier, and suitcases weighing less.
 	local slow = carried * Config.Suitcases.SlowPerSuitcase * Perks.Get(player, "SlowMult")
 	local speed = math.max(4, (Config.Movement.WalkSpeed + bonus) * Perks.Get(player, "SpeedMult") - slow)
+	-- The ward's purge gas (PurgeService).
+	speed *= (player:GetAttribute("GasSlow") :: number?) or 1
 	humanoid.WalkSpeed = speed * (if GodMode.IsActive(player) then 2 else 1)
 end
 

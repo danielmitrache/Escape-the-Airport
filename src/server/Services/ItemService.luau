@@ -16,6 +16,8 @@ local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) 
 local FlashlightService = require(Services:WaitForChild("FlashlightService") :: ModuleScript) :: any
 local MalaiseService = require(Services:WaitForChild("MalaiseService") :: ModuleScript) :: any
 local Feedback = require(Services.Parent:WaitForChild("Util"):WaitForChild("Feedback") :: ModuleScript) :: any
+local Revamp = require(Shared:WaitForChild("RunRevamp") :: ModuleScript) :: any
+local Departures = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Terminals.Departures
 
 local TAKE_PROMPT_NAME = "TakePrompt"
 
@@ -129,7 +131,20 @@ end
 
 -- Slices go on the top box of some of the pizza props the room already got: each prop rolls
 -- once per player, so the expected number grows with the group.
-local function placeSlices(room: Model, run)
+-- The floor under the luck: at least PizzaConfig.MinPerDistrict pizza finds per district. A pizza
+-- prop is forced to hold slices when the district has fallen behind an even pace towards that
+-- (looking a couple of rooms ahead, since not every room has a pizza prop).
+local function isBehindPace(run, index: number): boolean
+	local district = Revamp.DistrictIndex(index)
+	local start = Departures[district].StartGate
+	local nextDeparture = Departures[district + 1]
+	local length = if nextDeparture then nextDeparture.StartGate - start else 30
+	local found = run.data.Items.pizzaFound[district] or 0
+	local due = PizzaConfig.MinPerDistrict * math.min(1, (index - start + 1 + PizzaConfig.PaceLookahead) / length)
+	return found < math.floor(due)
+end
+
+local function placeSlices(room: Model, run, index: number)
 	local props = room:FindFirstChild("Props")
 	if not props then
 		return
@@ -157,7 +172,13 @@ local function placeSlices(room: Model, run)
 				count += 1
 			end
 		end
+		if isBehindPace(run, index) then
+			count = math.max(count, players)
+		end
 		if count > 0 then
+			local district = Revamp.DistrictIndex(index)
+			local found = run.data.Items.pizzaFound
+			found[district] = (found[district] or 0) + 1
 			local top = boxes[1]
 			for _, box in boxes do
 				if box.Position.Y > top.Position.Y then
@@ -191,7 +212,7 @@ local function onRoomGenerated(room: Model, index: number, run)
 	if run.tutorial then
 		return
 	end
-	placeSlices(room, run)
+	placeSlices(room, run, index)
 	-- Battery_* points always get one: rooms that need light to be played (the mimic hold).
 	for _, child in (room:FindFirstChild("Spawns") :: Folder):GetChildren() do
 		if child:IsA("Attachment") and string.match(child.Name, "^Battery_") then
@@ -237,7 +258,8 @@ function ItemService.Init()
 	assert(slicePart:FindFirstChildOfClass("ProximityPrompt"), "Items/PizzaSlice: PrimaryPart has no ProximityPrompt")
 	-- Own streams: pickups must not change which rooms a seed generates.
 	RunService.OnRunCreated(function(run)
-		run.data.Items = { rng = Random.new(run.seed + 5), pizzaRng = Random.new(run.seed + 10) }
+		-- pizzaFound: per district, how many pizza props held slices (for the MinPerDistrict floor).
+		run.data.Items = { rng = Random.new(run.seed + 5), pizzaRng = Random.new(run.seed + 10), pizzaFound = {} }
 	end)
 	-- Carried slices belong to the run.
 	RunService.OnPlayerLeftRun(function(_run, player: Player)

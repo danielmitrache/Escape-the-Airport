@@ -13,6 +13,7 @@ local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript
 local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) :: any
 local Progression = require(Shared.TerminalProgression)
 local GodMode = require(Shared.GodMode)
+local WardFixes = require(Services.Parent:WaitForChild("Util"):WaitForChild("WardFixes") :: ModuleScript) :: any
 
 local ExitService = {}
 
@@ -78,6 +79,7 @@ local function onExitTriggered(player: Player, panel: BasePart, run, roomIndex: 
 		or (not run.tutorial and not Progression.CanExit(run, roomIndex))
 		or not room
 		or (room:GetAttribute("RunChallenge") ~= nil and room:GetAttribute("ChallengeCleared") ~= true)
+		or (room:GetAttribute("EscapeGimmick") ~= nil and room:GetAttribute("GimmickCleared") ~= true)
 		or roomIndex > RoomService.GetCurrentDoor(run)
 		or (root.Position - panel.Position).Magnitude > Config.MaxDistance
 	then
@@ -89,21 +91,35 @@ end
 local function placeExitDoor(room: Model, index: number, run, forced: boolean?)
 	if not run.tutorial and not Progression.CanExit(run, index) then return end
 	forced = forced or Progression.RequiresExit(run, index)
-	if room:GetAttribute("HasExitDoor") ~= true or (run.tutorial and not forced) then
+	if run.tutorial and not forced then
 		return
 	end
-	if not forced and (index < Config.MinRoomIndex or run.data.Exit.placementRng:NextNumber() > Config.Chance) then
+	-- Pacing: every room from MinRoomIndex adds Config.Share of an EXIT; one is placed in the first
+	-- room that can hold it once the credit passes a slightly random threshold. Whatever share of a
+	-- district's models have an exit point, about Config.Share of its rooms get one, without long gaps.
+	local state = run.data.Exit
+	if not forced then
+		-- The first rooms count towards the share too; they just never hold the door themselves.
+		state.credit = math.min(state.credit + Config.Share, Config.MaxCredit)
+		if index < Config.MinRoomIndex or room:GetAttribute("HasExitDoor") ~= true or state.credit < state.threshold then
+			return
+		end
+	elseif room:GetAttribute("HasExitDoor") ~= true then
 		return
 	end
+	state.credit = math.max(state.credit - 1, -Config.Share)
+	state.threshold = 1 + (state.placementRng:NextNumber() * 2 - 1) * Config.Jitter
 	local point = (room:FindFirstChild("Spawns") :: Folder):FindFirstChild("ExitDoor") :: Attachment
+	WardFixes.ClearDoorway(room, point.WorldCFrame)
 	local door = prefab:Clone()
 	door:PivotTo(point.WorldCFrame)
 	local panel = door.PrimaryPart :: BasePart
 	local prompt = panel:FindFirstChildOfClass("ProximityPrompt") :: ProximityPrompt
-	if room:GetAttribute("RunChallenge") then
-		prompt.Enabled = room:GetAttribute("ChallengeCleared") == true
-		room:GetAttributeChangedSignal("ChallengeCleared"):Connect(function()
-			prompt.Enabled = room:GetAttribute("ChallengeCleared") == true
+	if room:GetAttribute("RunChallenge") or room:GetAttribute("EscapeGimmick") then
+		local cleared = if room:GetAttribute("RunChallenge") then "ChallengeCleared" else "GimmickCleared"
+		prompt.Enabled = room:GetAttribute(cleared) == true
+		room:GetAttributeChangedSignal(cleared):Connect(function()
+			prompt.Enabled = room:GetAttribute(cleared) == true
 		end)
 	end
 	prompt.Triggered:Connect(function(player: Player)
@@ -130,7 +146,8 @@ function ExitService.Init()
 	end
 	RunService.OnRunCreated(function(run)
 		-- Own stream: EXIT doors must not change which rooms a seed generates.
-		run.data.Exit = { placementRng = Random.new(run.seed + 2) }
+		local rng = Random.new(run.seed + 2)
+		run.data.Exit = { placementRng = rng, credit = 0, threshold = 1 + (rng:NextNumber() * 2 - 1) * Config.Jitter }
 	end)
 	RoomService.OnRoomGenerated(placeExitDoor)
 end

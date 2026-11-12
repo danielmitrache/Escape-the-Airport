@@ -78,6 +78,34 @@
       }
     },
 
+    "ServerStorage": {
+      "$className": "ServerStorage",
+      "$ignoreUnknownInstances": true,
+      "Rooms": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true,
+        "InspectionIntake": { "$path": "src/models/restricted/InspectionIntake.rbxm" },
+        "SterilePassage": { "$path": "src/models/restricted/SterilePassage.rbxm" },
+        "ObservationBend": { "$path": "src/models/restricted/ObservationBend.rbxm" },
+        "ClearanceBend": { "$path": "src/models/restricted/ClearanceBend.rbxm" },
+        "DecontaminationBay": { "$path": "src/models/restricted/DecontaminationBay.rbxm" },
+        "ConfiscatedArchive": { "$path": "src/models/restricted/ConfiscatedArchive.rbxm" },
+        "XRayGallery": { "$path": "src/models/restricted/XRayGallery.rbxm" },
+        "ObservationTheatre": { "$path": "src/models/restricted/ObservationTheatre.rbxm" },
+        "InspectionSweep": { "$path": "src/models/restricted/InspectionSweep.rbxm" },
+        "RecordsStairwell": { "$path": "src/models/restricted/RecordsStairwell.rbxm" },
+        "VentilationAtrium": { "$path": "src/models/restricted/VentilationAtrium.rbxm" },
+        "DualIsolation": { "$path": "src/models/restricted/DualIsolation.rbxm" },
+        "AuthorizationArchive": { "$path": "src/models/restricted/AuthorizationArchive.rbxm" },
+        "TimedTransfer": { "$path": "src/models/restricted/TimedTransfer.rbxm" },
+        "PressureReservoir": { "$path": "src/models/restricted/PressureReservoir.rbxm" },
+        "StaffBreakLoop": { "$path": "src/models/restricted/StaffBreakLoop.rbxm" },
+        "CableAccess": { "$path": "src/models/restricted/CableAccess.rbxm" },
+        "SpecimenSplit": { "$path": "src/models/restricted/SpecimenSplit.rbxm" },
+        "ShutterCrossing": { "$path": "src/models/restricted/ShutterCrossing.rbxm" },
+        "DeadLetterOffice": { "$path": "src/models/restricted/DeadLetterOffice.rbxm" }
+      }
+    },
     "ServerScriptService": {
       "Server": {
         "$path": "src/server"
@@ -119,6 +147,11 @@
           ]
         }
       }
+    },
+    "MaterialService": {
+      "$className": "MaterialService",
+      "$ignoreUnknownInstances": true,
+      "InspectionMaterials": { "$path": "src/models/restricted-materials.rbxm" }
     },
     "Lighting": {
       "$properties": {

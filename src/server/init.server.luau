@@ -13,9 +13,13 @@ local services = {
 	load("RoomService"),
 	load("RunService"),
 	load("RunChallengeService"),
+	load("InspectionService"),
+	load("WardService"),
 	load("BoardService"),
 	load("ExitService"),
 	load("PowerService"),
+	-- After the ward's mechanisms (WardService) mark their rooms, before The Queue picks its own.
+	load("PurgeService"),
 	load("FlashlightService"),
 	load("MalaiseService"),
 	-- KeycardService, then SuitcaseService, then ItemService: keycards, then suitcases claim their
@@ -24,6 +28,7 @@ local services = {
 	load("SuitcaseService"),
 	load("CarouselService"),
 	load("MimicService"),
+	load("LabService"),
 	load("ItemService"),
 	load("CleanerService"),
 	load("WingService"),
@@ -52,6 +57,10 @@ end
 table.insert(services, require(script.Debug.GodCommand))
 -- Studio-only test hook; it does nothing outside Studio.
 table.insert(services, require(script:WaitForChild("Debug"):WaitForChild("RunTester") :: ModuleScript) :: any)
+
+-- Fixes to the authored ward models, before RoomService reads the templates.
+require(script:WaitForChild("Util"):WaitForChild("WardFixes") :: ModuleScript).Apply()
+require(script:WaitForChild("Util"):WaitForChild("WardDressing") :: ModuleScript).Apply()
 
 for _, service in services do
 	service.Init()

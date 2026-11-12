@@ -58,6 +58,63 @@ function QA.Generation(samples: number?): any
 	return {Seeds = seeds, Gates = total, Challenges = specials, Odds = odds}
 end
 
+-- Per district, over many detached runs from gate 1: rooms, rooms with an EXIT, pizza slices.
+-- Arrival-only exits are not counted apart: this is what a player walking through sees.
+function QA.Census(samples: number?, lastGate: number?): any
+	local seeds = samples or 8
+	local last = lastGate or 50
+	local stats: { [number]: { Rooms: number, Exits: number, Slices: number, Runs: number, MinSlices: number, MaxGap: number } } = {}
+	for sample = 1, seeds do
+		local seed = 424242 + sample * 7919
+		local run = assert(Runs.CreateDetached(1, seed), "No Studio run slot available")
+		local seen: { [number]: boolean } = {}
+		local perRun: { [number]: number } = {}
+		local gap = 0
+		local ok, failure = pcall(function()
+			for gate = 1, last do
+				assert(Rooms.DebugAdvanceDetached(run, gate), `Seed {seed}: generation stalled at {gate}`)
+				local room = assert(Rooms.GetRoom(run, gate))
+				local district = Revamp.DistrictIndex(gate)
+				local s = stats[district] or { Rooms = 0, Exits = 0, Slices = 0, Runs = 0, MinSlices = math.huge, MaxGap = 0 }
+				stats[district] = s
+				if not seen[district] then
+					seen[district] = true
+					s.Runs += 1
+				end
+				s.Rooms += 1
+				if room:FindFirstChild("ExitDoor") then
+					s.Exits += 1
+					gap = 0
+				elseif gate >= 4 then
+					gap += 1
+					s.MaxGap = math.max(s.MaxGap, gap)
+				end
+				for _, d in room:GetDescendants() do
+					if d.Name == "PizzaSlice" and d:IsA("Model") then
+						s.Slices += 1
+						perRun[district] = (perRun[district] or 0) + 1
+					end
+				end
+				local nextGate = gate + 1
+				if Revamp.DistrictIndex(nextGate) ~= district or gate == last then
+					s.MinSlices = math.min(s.MinSlices, perRun[district] or 0)
+				end
+				if gate % 8 == 0 then task.wait() end
+			end
+		end)
+		Runs.DestroyDetached(run)
+		assert(ok, tostring(failure))
+		task.wait()
+	end
+	local report = {}
+	for district, s in stats do
+		table.insert(report, string.format("D%d: exits %d/%d rooms (%.0f%%, longest gap %d), slices %.1f per run (min %d)",
+			district, s.Exits, s.Rooms, s.Exits / s.Rooms * 100, s.MaxGap, s.Slices / s.Runs, s.MinSlices))
+	end
+	table.sort(report)
+	return table.concat(report, "\n")
+end
+
 -- Use the real door guard and room callbacks. Pause at a challenge for the player's prompt test.
 function QA.Advance(player: Player, destination: number): number
 	local run = assert(Runs.GetRun(player), "Enter a Studio test run first")
@@ -66,6 +123,7 @@ function QA.Advance(player: Player, destination: number): number
 		local index = Rooms.GetCurrentDoor(run)
 		local room = assert(Rooms.GetRoom(run, index))
 		if room:GetAttribute("RunChallenge") and room:GetAttribute("ChallengeCleared") ~= true then return index end
+		if room:GetAttribute("EscapeGimmick") and room:GetAttribute("GimmickCleared") ~= true then return index end
 		local card = Keys.GetCardPart(run, index)
 		if card then
 			character:PivotTo(card.CFrame + Vector3.new(0, 3, 0))

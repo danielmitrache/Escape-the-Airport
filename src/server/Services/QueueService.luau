@@ -249,7 +249,7 @@ end
 local function onRoomGenerated(room: Model, index: number, run: any)
 	local state = run.data.Queue :: RunState?
 	if not state or run.tutorial or index < Config.MinRoomIndex or Progression.IsArrival(run, index)
-		or Revamp.ChallengeAt(index) then
+		or Revamp.ChallengeAt(index) or room:GetAttribute("EscapeGimmick") or room:GetAttribute("PurgeVents") then
 		return
 	end
 	if PowerService.WillLoseLights(run, index) and (index < 26 or room:GetAttribute("Locked") == true) then return end

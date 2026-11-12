@@ -43,7 +43,7 @@ export type Look = {
 }
 
 export type Ambience = {
-	Loops: { { Id: string, Volume: number, Speed: number? } },
+	Loops: { { Id: string, Volume: number, Speed: number?, Muffled: boolean? } },
 	OneShots: { Ids: { string }, Volume: number, Every: { number } }?,
 }
 
@@ -185,23 +185,40 @@ local DistrictLook: { Look } = {
 			},
 		},
 	},
-	-- 3 RESTRICTED TERMINAL: steam and amber strikes.
+	-- 3 RESTRICTED TERMINAL: the inspection ward, cold porcelain and mint enamel, leaning into
+	-- frutiger aero (a wellness brochure gone wrong): cleaner aqua light, more colour and a soft
+	-- glossy bloom. Lobby music through the walls and the PA chime now and then. The haze stays
+	-- light: the mist is on the floor (WardDressing), never a room-filling fog.
 	{
-		Ambient = rgb(26, 21, 16),
-		OutdoorAmbient = rgb(40, 32, 24),
-		Brightness = 0.85,
-		Density = 0.48,
-		Haze = 3.2,
-		Offset = 0.15,
-		AtmosphereColor = rgb(138, 116, 88),
-		Decay = rgb(84, 60, 38),
-		Glare = 0.1,
-		Saturation = -0.3,
-		Contrast = 0.16,
-		Tint = rgb(255, 240, 220),
-		BloomIntensity = 0.7,
-		Lightning = { Colors = { rgb(255, 196, 96), rgb(255, 150, 70) }, Period = 28, Strength = 0.25 },
-		Motes = { dust, steam },
+		Ambient = rgb(26, 38, 42),
+		OutdoorAmbient = rgb(30, 42, 46),
+		Brightness = 1.05,
+		Density = 0.3,
+		Haze = 1.3,
+		Offset = 0.2,
+		AtmosphereColor = rgb(150, 200, 205),
+		Decay = rgb(70, 110, 120),
+		Glare = 0,
+		Saturation = 0.04,
+		Contrast = 0.1,
+		Tint = rgb(220, 248, 255),
+		BloomIntensity = 0.85,
+		Lightning = { Colors = { rgb(185, 255, 225) }, Period = 9999, Strength = 0 },
+		Motes = {},
+		Rain = 0.05,
+		Ambience = {
+			Loops = {
+				{ Id = "rbxassetid://9112823813", Volume = 0.04, Speed = 0.75 },
+				-- APM "Life in an Elevator", slowed and muffled.
+				{ Id = "rbxassetid://1841647093", Volume = 0.09, Speed = 0.86, Muffled = true },
+			},
+			OneShots = {
+				-- Pipes gurgling in the walls (no chime: that is The Announcement's warning).
+				Ids = { "rbxassetid://9125410093" },
+				Volume = 0.35,
+				Every = { 25, 55 },
+			},
+		},
 	},
 	-- 4 NIGHT TERMINAL: thick violet-teal fog, frequent strikes, paper starting to rise.
 	{
