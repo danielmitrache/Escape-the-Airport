@@ -1,8 +1,9 @@
 --!strict
 -- The Queue: in some rooms, a figure is standing at the queue in front of the door the moment the
 -- door into the room opens. It stands still. Players may move as they like but must not look at
--- it: each player's gaze adds up, and whoever reaches the limit is taken. After a while, or after
--- taking someone, it is gone. Being taken ends the run like fainting. Clients report where their
+-- it: each player's gaze adds up, and whoever reaches the limit is taken. It stays until its eyes
+-- have met a player's (a clear line between them), then for a while; after that, or after taking
+-- someone, it is gone. Being taken ends the run like fainting. Clients report where their
 -- camera looks; the server decides. State is per run (run.data.Queue).
 
 local Players = game:GetService("Players")
@@ -21,9 +22,15 @@ local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) 
 local PowerService = require(Services.PowerService)
 local Perks = require(Shared:WaitForChild("Perks") :: ModuleScript) :: any
 
--- Seeing its head or its chest counts as looking at it.
-local WATCH_OFFSETS = { Vector3.new(0, 3, 0), Vector3.new(0, 1, 0) }
+-- Seeing any of it counts as looking at it: the eye (centre RootHeight + EyeHeight above the floor
+-- point, 4.7), its lower edge, the rings around it and the wing tips. Sideways offsets are turned to
+-- face the looking player (the figure has no fixed front: it turns to whoever looks).
+local WATCH_UP = { 4.7, 3.5, 7.4, 2.2 }
+local WATCH_SIDE = { { 4.7, 2.6 }, { 4.7, -2.6 }, { 6.6, 4.2 }, { 6.6, -4.2 } }
 local HEAD_HEIGHT = 1.5
+-- A part this see-through (glass, invisible blockers, hitboxes) does not hide it.
+local SEE_THROUGH = 0.3
+local MAX_PASSES = 6
 
 type Queue = {
 	room: Model,
@@ -95,7 +102,36 @@ local function refreshSightFilter()
 	sightParams.FilterDescendantsInstances = characters
 end
 
-local function isLookingAt(player: Player, point: Vector3, dark: boolean): boolean
+-- Nothing that hides it between origin and origin + offset: what blocks has to be solid and
+-- opaque enough to hide it. Glass, invisible collision boxes and the like are looked through.
+local function clearLine(origin: Vector3, offset: Vector3, params: RaycastParams): boolean
+	local filter = params.FilterDescendantsInstances
+	local added = false
+	for _ = 1, MAX_PASSES do
+		local hit = workspace:Raycast(origin, offset, params)
+		if not hit then
+			if added then
+				params.FilterDescendantsInstances = filter
+			end
+			return true
+		end
+		local part = hit.Instance
+		if part.Transparency < SEE_THROUGH then
+			if added then
+				params.FilterDescendantsInstances = filter
+			end
+			return false
+		end
+		local extended = params.FilterDescendantsInstances
+		table.insert(extended, part)
+		params.FilterDescendantsInstances = extended
+		added = true
+	end
+	params.FilterDescendantsInstances = filter
+	return false
+end
+
+local function isLookingAt(player: Player, point: Vector3): boolean
 	local look = looks[player]
 	local root = getAliveRoot(player)
 	if not look or not root or not isPresent(player) or os.clock() - look.at > Config.LookStaleSeconds then
@@ -108,20 +144,31 @@ local function isLookingAt(player: Player, point: Vector3, dark: boolean): boole
 	if distance > Config.WatchRange or distance < 0.01 then
 		return false
 	end
-	-- In the dark it cannot be seen, unless the flashlight is on or it is right there.
-	-- NIGHT VISION GOGGLES see it in the dark like any light would.
-	if dark and player:GetAttribute("FlashlightOn") ~= true and not Perks.Has(player, "NightVision") and (point - head).Magnitude > Config.DarkWatchRange then
-		return false
-	end
+	-- No exception for dark rooms: the eye and its halo glow, so it is seen in any dark.
 	if (offset / distance):Dot(look.direction) < minDot then
 		return false
 	end
-	return workspace:Raycast(origin, offset, sightParams) == nil
+	return clearLine(origin, offset, sightParams)
 end
 
-local function isLookingAtFigure(player: Player, queue: Queue, dark: boolean): boolean
-	for _, offset in WATCH_OFFSETS do
-		if isLookingAt(player, queue.position + offset, dark) then
+local function isLookingAtFigure(player: Player, queue: Queue): boolean
+	local base = queue.position
+	for _, up in WATCH_UP do
+		if isLookingAt(player, base + Vector3.new(0, up, 0)) then
+			return true
+		end
+	end
+	local root = getAliveRoot(player)
+	if not root then
+		return false
+	end
+	local toward = (root.Position - base) * Vector3.new(1, 0, 1)
+	if toward.Magnitude < 0.01 then
+		return false
+	end
+	local side = Vector3.new(-toward.Z, 0, toward.X).Unit
+	for _, spec in WATCH_SIDE do
+		if isLookingAt(player, base + Vector3.new(0, spec[1], 0) + side * spec[2]) then
 			return true
 		end
 	end
@@ -159,7 +206,8 @@ local function appear(queue: Queue)
 	queue.figure = figure
 	queue.position = point.WorldCFrame.Position
 	queue.phase = "Shown"
-	queue.vanishAt = os.clock() + Config.ShowSeconds
+	-- Its time only starts running once its eyes and a player's eyes have met (eyeContact).
+	queue.vanishAt = math.huge
 	queue.room:SetAttribute("QueueShown", true)
 	print(`[QueueService] the figure appeared in {queue.room.Name}`)
 end
@@ -190,17 +238,47 @@ local function onDoorOpened(index: number, _player: Player, run: any)
 	end
 end
 
+-- A clear straight line from the figure's eyes to a player's eyes: nothing solid in between, the
+-- figure itself and characters aside. Where the player looks does not matter.
+local function hasEyeContact(queue: Queue, players: { Player }): boolean
+	local figure = queue.figure
+	if not figure then
+		return false
+	end
+	local eyes = queue.position + Vector3.new(0, Config.RootHeight + Config.EyeHeight, 0)
+	local filter = table.clone(sightParams.FilterDescendantsInstances)
+	table.insert(filter, figure)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.RespectCanCollide = true
+	params.FilterDescendantsInstances = filter
+	for _, player in players do
+		local root = getAliveRoot(player)
+		if root and isPresent(player) and not RunService.IsInTransition(player) then
+			local target = root.Position + Vector3.new(0, HEAD_HEIGHT, 0)
+			local offset = target - eyes
+			if offset.Magnitude <= Config.WatchRange and clearLine(eyes, offset, params) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 local function stepQueue(queue: Queue, players: { Player }, seconds: number)
 	local now = os.clock()
 	if queue.phase == "Shown" then
+		if queue.vanishAt == math.huge and hasEyeContact(queue, players) then
+			queue.vanishAt = now + Config.ShowSeconds
+			print(`[QueueService] eye contact in {queue.room.Name}; it leaves in {Config.ShowSeconds}s`)
+		end
 		if now >= queue.vanishAt then
 			vanish(queue)
 			print(`[QueueService] the figure left {queue.room.Name}`)
 			return
 		end
-		local dark = queue.room:GetAttribute("Dark") == true
 		for _, player in players do
-			if not RunService.IsInTransition(player) and isLookingAtFigure(player, queue, dark) then
+			if not RunService.IsInTransition(player) and isLookingAtFigure(player, queue) then
 				-- QUEUE MASK (Robux) and gear make it build up slower.
 				local gaze = (queue.gaze[player] or 0) + seconds * Perks.Get(player, "GazeMult")
 				queue.gaze[player] = gaze
@@ -249,7 +327,8 @@ end
 local function onRoomGenerated(room: Model, index: number, run: any)
 	local state = run.data.Queue :: RunState?
 	if not state or run.tutorial or index < Config.MinRoomIndex or Progression.IsArrival(run, index)
-		or Revamp.ChallengeAt(index) or room:GetAttribute("EscapeGimmick") or room:GetAttribute("PurgeVents") then
+		or Revamp.ChallengeAt(index) or room:GetAttribute("EscapeGimmick") or room:GetAttribute("PurgeVents")
+		or room:GetAttribute("BlindSpot") then
 		return
 	end
 	if PowerService.WillLoseLights(run, index) and (index < 26 or room:GetAttribute("Locked") == true) then return end
@@ -283,6 +362,28 @@ local function onRoomGenerated(room: Model, index: number, run: any)
 		end
 	end)
 	print(`[QueueService] run {run.id}: room {index} has a queue`)
+end
+
+-- Studio test hook (RunTester "queueHere"): it appears in the given room at once, on a floor point
+-- this far ahead of the player, facing them.
+function QueueService.DebugAppear(run: any, room: Model, player: Player, ahead: number): boolean
+	local state = run.data.Queue :: RunState?
+	local root = getAliveRoot(player)
+	if not state or not root then
+		return false
+	end
+	local forward = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+	local point = Instance.new("Attachment")
+	point.Name = "Queue_Debug"
+	point.Parent = room.PrimaryPart or room:FindFirstChildWhichIsA("BasePart", true)
+	point.WorldCFrame = CFrame.lookAt(root.Position + forward.Unit * ahead - Vector3.new(0, 3, 0), root.Position - Vector3.new(0, 3, 0))
+	local queue: Queue = {
+		room = room, points = { point }, phase = "Idle", vanishAt = 0, figure = nil,
+		position = point.WorldCFrame.Position, gaze = {}, state = state,
+	}
+	state.queues[-1] = queue
+	appear(queue)
+	return true
 end
 
 function QueueService.Init()

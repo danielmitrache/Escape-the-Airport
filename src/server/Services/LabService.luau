@@ -1,7 +1,7 @@
 --!strict
 -- THE SEALED LAB, on the server (the wing is built by Rooms/SealedLab, placed by WingService).
--- Per wing: three code letters (blinked in Morse by the beacon: LabController reads the wing's
--- MorseCode attribute), five lettered valves (the code's three and two decoys), the gas, the sealed
+-- Per wing: the code, A, B and C in a shuffled order (blinked in Morse once each time START is pressed:
+-- LabController reads the wing's MorseCode and MorseStartedAt), three valves A, B, C, the gas, the sealed
 -- return door and the case with the prize. First entry seals the door and starts the purge. A right
 -- valve in order takes a third off the gas; a wrong one restarts the sequence, brings the gas back in
 -- full and costs a gulp of Malaise. The third right valve clears the gas, opens the case and the door.
@@ -131,7 +131,7 @@ local function turn(lab: Lab, slot: number, wheel: BasePart, player: Player): bo
 			Feedback.Send(player, "WardMechanism", { action = "Gate", part = wheel })
 		else
 			setGas(lab)
-			setStatus(lab, `VENTILATION {lab.stage}/3`, "TURN THE VALVES IN THE LIGHT'S ORDER", AMBER)
+			setStatus(lab, `VENTILATION {lab.stage}/3`, "PRESS START · TURN A, B, C IN THE LIGHT'S ORDER", AMBER)
 		end
 		return true
 	end
@@ -143,7 +143,7 @@ local function turn(lab: Lab, slot: number, wheel: BasePart, player: Player): bo
 		if not lab.vented and lab.stage == 0 then lab.lamps[slot].Color = AMBER end
 	end)
 	setGas(lab)
-	setStatus(lab, "WRONG VALVE · PRESSURE SURGE", "START AGAIN FROM THE FIRST LETTER", RED)
+	setStatus(lab, "WRONG VALVE · PRESSURE SURGE", "PRESS START TO HEAR THE CODE AGAIN", RED)
 	for _, p in Players:GetPlayers() do
 		if RunService.GetRun(p) == lab.run and p:GetAttribute("InWing") == lab.index and p:GetAttribute("DebugGodMode") ~= true then
 			local value = ((p:GetAttribute("Malaise") :: number?) or 0) + Config.WrongPenalty
@@ -159,17 +159,17 @@ end
 -- WingService: a new Sealed Lab for a run.
 function LabService.SetupWing(wing: Model, index: number, run: any)
 	local rng = Random.new((run.seed * 7 + index * 131) % 2147483647)
-	local pool = table.clone(Config.Letters)
-	for i = #pool, 2, -1 do
-		local j = rng:NextInteger(1, i)
-		pool[i], pool[j] = pool[j], pool[i]
+	-- The code is A, B and C in a shuffled order; the valves get the three letters in another.
+	local function shuffled(): { string }
+		local list = table.clone(Config.Letters)
+		for i = #list, 2, -1 do
+			local j = rng:NextInteger(1, i)
+			list[i], list[j] = list[j], list[i]
+		end
+		return list
 	end
-	local code = { pool[1], pool[2], pool[3] }
-	local labels = { pool[1], pool[2], pool[3], pool[4], pool[5] }
-	for i = #labels, 2, -1 do
-		local j = rng:NextInteger(1, i)
-		labels[i], labels[j] = labels[j], labels[i]
-	end
+	local code = shuffled()
+	local labels = shuffled()
 	local lab: Lab = {
 		wing = wing, index = index, run = run, code = code, stage = 0,
 		sealed = false, started = false, vented = false, lamps = {}, letters = {}, prize = nil,
@@ -181,6 +181,25 @@ function LabService.SetupWing(wing: Model, index: number, run: any)
 	local folder = wing:FindFirstChild("Lab") :: Folder
 	for slot = 1, #labels do
 		lab.letters[slot] = labels[slot]
+	end
+	-- START: the lamp blinks the code once, from now (LabController reads MorseStartedAt).
+	local button = folder:FindFirstChild("StartButton") :: BasePart?
+	if button then
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "LabStart"
+		prompt.ActionText, prompt.ObjectText = "Play the code", "VENT CODE"
+		prompt.HoldDuration, prompt.MaxActivationDistance = 0, Config.ValveDistance
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = button
+		local lastPress = 0
+		prompt.Triggered:Connect(function(player: Player)
+			if lab.vented or not inLab(player, lab, button) or os.clock() - lastPress < Config.ReplayCooldown then
+				return
+			end
+			lastPress = os.clock()
+			wing:SetAttribute("MorseStartedAt", workspace:GetServerTimeNow())
+			Feedback.Send(player, "WardMechanism", { action = "Switch", part = button })
+		end)
 	end
 	for _, d in folder:GetChildren() do
 		local slot = d:GetAttribute("Slot") :: number?
@@ -211,7 +230,7 @@ function LabService.SetupWing(wing: Model, index: number, run: any)
 	local point = (wing:FindFirstChild("Spawns") :: Folder):FindFirstChild("Suitcase") :: Attachment
 	lab.prize = Suitcases.PlaceAt(wing, CFrame.new(point.WorldPosition), index, run, Config.RowsDeeper)
 	if lab.prize then lab.prize:SetAttribute("LabPrize", true) end
-	setStatus(lab, "SPECIMEN STORE · SEALED", "TURN THE VALVES IN THE LIGHT'S ORDER", AMBER)
+	setStatus(lab, "SPECIMEN STORE · SEALED", "PRESS START · TURN A, B, C IN THE LIGHT'S ORDER", AMBER)
 	wing.Destroying:Connect(function()
 		labs[wing] = nil
 		for _, d in folder:GetChildren() do activators[d :: any] = nil end
@@ -230,7 +249,7 @@ function LabService.EnterWing(_player: Player, wing: Model)
 	setGas(lab)
 	local gas = wing:FindFirstChild("PurgeVents")
 	if gas then GasKit.Start(gas) end
-	setStatus(lab, "DOOR SEALED · GAS PURGE", "TURN THE VALVES IN THE LIGHT'S ORDER", AMBER)
+	setStatus(lab, "DOOR SEALED · GAS PURGE", "PRESS START · TURN A, B, C IN THE LIGHT'S ORDER", AMBER)
 end
 
 function LabService.IsSealed(wing: Model): boolean

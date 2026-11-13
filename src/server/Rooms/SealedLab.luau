@@ -2,9 +2,10 @@
 -- THE SEALED LAB: the Inspection Ward's wing, behind a DECON LAB door (WingService picks it in the
 -- ward, next to The Cleaner's wings). A dead decontamination lab, white tile gone grey, specimen
 -- shelves, and a sealed glass case at the back with a suitcase in it. Step in and the door seals,
--- the vents purge (the same gas as THE PURGE). A blue beacon on the back wall blinks three letters in
--- Morse; the chart by the door decodes them; five lettered valves stand round the room. Turn the
--- three right ones in the beacon's order: the fans clear the gas, the case opens, the door unseals.
+-- the vents purge (the same gas as THE PURGE). By the door, a console: a START button, a blue lamp
+-- and a Morse chart for A, B and C. The button makes the lamp blink the three letters once, in some
+-- order; three valves, A, B and C, stand round the room. Turn them in that order: the fans clear the
+-- gas, the case opens, the door unseals.
 -- Built into ServerStorage/Wings at server start; LabService runs it. Laid out like the other wings
 -- (MimicWing): floor top at 0, the return door at z = 0 facing in, the room towards -Z.
 local ServerStorage = game:GetService("ServerStorage")
@@ -29,7 +30,7 @@ local MINT = rgb(150, 245, 210)
 
 -- Morse for the chart (the client blinks from the same table: LabController).
 local MORSE: { [string]: string } = {
-	A = ".-", D = "-..", G = "--.", K = "-.-", M = "--", N = "-.", O = "---", R = ".-.", S = "...", U = "..-", W = ".--",
+	A = ".-", B = "-...", C = "-.-.",
 }
 Room.Morse = MORSE
 
@@ -191,42 +192,46 @@ function Room.Build(): Model
 	end
 	r:Part(Vector3.new(1.2, 0.05, L - 6), Vector3.new(0, 0.03, -L / 2 - 2), rgb(60, 66, 66), M.DiamondPlate, { Collide = false, Name = "Drain" }, r.Decor)
 
-	-- The Morse beacon, high on the back wall, and the chart by the door (on the left wall, readable
-	-- on arrival and when coming back to the valves).
-	local beacon = r:Part(Vector3.new(1.4, 1.4, 1.4), Vector3.new(0, 10.5, -L + 1), BLUE, M.Neon,
-		{ Collide = false, Name = "MorseBeacon", Shape = Enum.PartType.Ball }, lab)
-	local glow = Instance.new("PointLight")
-	glow.Name, glow.Color, glow.Range, glow.Brightness, glow.Shadows = "Light", BLUE, 40, 2.2, false
-	glow.Parent = beacon
-	r:Part(Vector3.new(2.6, 2.6, 0.4), Vector3.new(0, 10.5, -L + 0.3), rgb(40, 46, 50), M.Metal, { Collide = false, Name = "BeaconMount" }, r.Decor)
-	CollectionService:AddTag(beacon, "MorseBeacon")
-	board(r, "BeaconLabel", Vector3.new(0, 8.3, -L + 0.12), Vector3.zAxis, Vector2.new(6, 1.2), {
-		{ "VENT SEQUENCE · READ THE LIGHT", BLUE, 0.9 },
-	}, lab)
+	-- The sequence console on the left wall by the door: the chart, the lamp beside it, the START
+	-- button under the lamp. Everything needed to read the code is in one place.
 	local chartLines: { { any } } = {
-		{ "INTERNATIONAL CODE", MINT, 0.09 },
-		{ "·  short     —  long", rgb(150, 170, 165), 0.05 },
+		{ "VENT CODE", MINT, 0.14 },
+		{ "·  short     —  long", rgb(150, 170, 165), 0.09 },
 	}
-	-- Eight letters: 0.04 + 0.09 + 0.05 + 8 × 0.082 + 10 × 0.015 = 0.99 of the board, so all fit.
 	for _, letter in Config.Letters do
 		local code = string.gsub(string.gsub(MORSE[letter], "%.", "· "), "%-", "— ")
-		table.insert(chartLines, { `{letter}    {code}`, rgb(230, 236, 232), 0.082 })
+		table.insert(chartLines, { `{letter}    {code}`, rgb(230, 236, 232), 0.2 })
 	end
-	-- High enough to clear the bench below it.
-	board(r, "MorseChart", Vector3.new(-W + 0.12, 8, -7), Vector3.xAxis, Vector2.new(6, 9), chartLines, lab)
+	board(r, "MorseChart", Vector3.new(-W + 0.12, 7, -7), Vector3.xAxis, Vector2.new(5, 5), chartLines, lab)
+	r:Part(Vector3.new(0.5, 6.2, 3.2), Vector3.new(-W + 0.25, 5, -11.6), rgb(40, 46, 50), M.Metal, { Collide = false, Name = "ConsolePanel" }, r.Decor)
+	local beacon = r:Part(Vector3.new(1.3, 1.3, 1.3), Vector3.new(-W + 0.9, 6.9, -11.6), rgb(20, 34, 54), M.SmoothPlastic,
+		{ Collide = false, Name = "MorseBeacon", Shape = Enum.PartType.Ball }, lab)
+	local glow = Instance.new("PointLight")
+	glow.Name, glow.Color, glow.Range, glow.Brightness, glow.Shadows = "Light", BLUE, 30, 2.6, false
+	glow.Enabled = false
+	glow.Parent = beacon
+	local tone = Instance.new("Sound")
+	tone.Name, tone.SoundId, tone.Volume, tone.Looped = "Tone", "rbxassetid://80768358891915", 0.35, true
+	tone.RollOffMaxDistance = 60
+	tone.Parent = beacon
+	CollectionService:AddTag(beacon, "MorseBeacon")
+	local button = r:Part(Vector3.new(0.5, 1.1, 1.1), Vector3.new(-W + 0.7, 3.9, -11.6), rgb(210, 50, 40), M.SmoothPlastic,
+		{ Collide = false, Name = "StartButton", Shape = Enum.PartType.Cylinder }, lab)
+	board(r, "ButtonLabel", Vector3.new(-W + 0.52, 2.7, -11.6), Vector3.xAxis, Vector2.new(2.6, 0.7), {
+		{ "START", rgb(240, 240, 235), 0.9 },
+	}, lab)
+	button:SetAttribute("StartButton", true)
 	-- The status board over the return door.
 	board(r, "LabStatus", Vector3.new(0, 11.4, 0.35), -Vector3.zAxis, Vector2.new(10, 2.2), {
 		{ "DOOR SEALED · GAS PURGE", rgb(240, 170, 60), 0.42 },
-		{ "TURN THE VALVES IN THE LIGHT'S ORDER", rgb(200, 210, 205), 0.4 },
+		{ "PRESS START · TURN A, B, C IN THE LIGHT'S ORDER", rgb(200, 210, 205), 0.4 },
 	}, lab)
 
-	-- Five valve stations round the walls.
+	-- Three valve stations round the walls.
 	local stations = {
-		{ Vector3.new(-W + 0.6, 3.6, -16), Vector3.xAxis },
 		{ Vector3.new(W - 0.6, 3.6, -14), -Vector3.xAxis },
 		{ Vector3.new(-W + 0.6, 3.6, -32), Vector3.xAxis },
 		{ Vector3.new(W - 0.6, 3.6, -30), -Vector3.xAxis },
-		{ Vector3.new(-9, 3.6, -L + 0.6), Vector3.zAxis },
 	}
 	for i, s in stations do
 		valve(r, lab, i, s[1], s[2])

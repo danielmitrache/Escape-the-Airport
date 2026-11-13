@@ -25,11 +25,63 @@ local FlashlightService = {}
 local lights: { [Player]: SpotLight } = {}
 local lastToggle: { [Player]: number } = {}
 
+-- While it is on, the torch is in the character's right hand (ServerStorage/Items/HandFlashlight),
+-- so other players see it. Every client raises that arm itself (FlashlightController: R15 joints are
+-- AnimationConstraints, posed through Transform, not C0). The owner's client hides its own torch
+-- (first person draws Viewmodels/Flashlight instead).
+local HAND_OFFSET = CFrame.new(0, -0.3, -0.05) * CFrame.Angles(math.rad(-90), 0, 0)
+local held: { [Player]: Model } = {}
+local handPrefab: Model
+
+local function letGo(player: Player)
+	local model = held[player]
+	held[player] = nil
+	if model then
+		model:Destroy()
+	end
+end
+
+local function takeInHand(player: Player)
+	if held[player] then
+		return
+	end
+	local character = player.Character
+	if not character then
+		return
+	end
+	local hand = character:FindFirstChild("RightHand") :: BasePart?
+	if not hand then
+		return
+	end
+	local model = handPrefab:Clone()
+	model:PivotTo(hand.CFrame * HAND_OFFSET)
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = hand
+	weld.Part1 = model.PrimaryPart
+	weld.Parent = model.PrimaryPart
+	model.Parent = character
+	local lens = model:FindFirstChild("Lens", true) :: BasePart?
+	if lens then
+		lens.Material = Enum.Material.Neon
+		lens.Color = Color3.fromRGB(255, 240, 200)
+		local glow = lens:FindFirstChildOfClass("PointLight")
+		if glow then
+			glow.Enabled = true
+		end
+	end
+	held[player] = model
+end
+
 local function setOn(player: Player, on: boolean)
 	player:SetAttribute("FlashlightOn", on)
 	local light = lights[player]
 	if light then
 		light.Enabled = on
+	end
+	if on then
+		takeInHand(player)
+	else
+		letGo(player)
 	end
 end
 
@@ -56,7 +108,12 @@ local function onPlayerAdded(player: Player)
 	player:SetAttribute("FlashlightBattery", Config.MaxBattery)
 	player:SetAttribute("FlashlightOn", false)
 	player.CharacterAdded:Connect(function(character: Model)
+		-- The old character's torch went with it.
+		held[player] = nil
 		attachLight(player, character)
+		if player:GetAttribute("FlashlightOn") == true then
+			task.defer(takeInHand, player)
+		end
 	end)
 	if player.Character then
 		attachLight(player, player.Character)
@@ -111,6 +168,8 @@ function FlashlightService.AddBattery(player: Player, amount: number): boolean
 end
 
 function FlashlightService.Init()
+	handPrefab = (game:GetService("ServerStorage"):WaitForChild("Items") :: Folder):WaitForChild("HandFlashlight") :: Model
+	assert(handPrefab.PrimaryPart, "Items/HandFlashlight: missing PrimaryPart")
 	PerkEvents.OnChanged(function(player: Player)
 		local light = lights[player]
 		if light and light.Parent then
@@ -130,6 +189,7 @@ function FlashlightService.Init()
 	Players.PlayerRemoving:Connect(function(player: Player)
 		lights[player] = nil
 		lastToggle[player] = nil
+		held[player] = nil
 	end)
 	for _, player in Players:GetPlayers() do
 		task.spawn(onPlayerAdded, player)

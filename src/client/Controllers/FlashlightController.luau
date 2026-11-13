@@ -17,6 +17,8 @@ local TouchButtons = require(script.Parent:WaitForChild("TouchButtons") :: Modul
 local ACTION = "ToggleFlashlight"
 
 local FlashlightController = {}
+-- Set in Start.
+FlashlightController.Toggle = nil :: (() -> ())?
 
 local player: Player
 local lastClick = 0
@@ -29,6 +31,16 @@ end
 
 local function updateLight()
 	local character = player.Character
+	-- The torch in the character's hand is for other players; first person draws its own
+	-- (ToolbeltController, Viewmodels/Flashlight).
+	local inHand = character and character:FindFirstChild("HandFlashlight")
+	if inHand then
+		for _, part in inHand:GetDescendants() do
+			if part:IsA("BasePart") then
+				part.LocalTransparencyModifier = 1
+			end
+		end
+	end
 	local head = character and character:FindFirstChild("Head")
 	local mount = head and head:FindFirstChild("FlashlightMount") :: Attachment?
 	local light = mount and mount:FindFirstChild("Flashlight") :: SpotLight?
@@ -47,6 +59,24 @@ local function updateLight()
 	end
 end
 
+-- Everyone holding a lit torch (the server puts it in their right hand) raises that arm to point it:
+-- laid over whatever the Animator set this frame, as R15 AnimationConstraints want (Transform, in
+-- PreSimulation). Players' FlashlightOn attributes replicate, so this works for every character.
+local ARM_RAISE = CFrame.Angles(math.rad(80), 0, 0)
+local function raiseArms()
+	for _, other in Players:GetPlayers() do
+		if other:GetAttribute("FlashlightOn") == true then
+			local character = other.Character
+			local arm = character and character:FindFirstChild("RightUpperArm")
+			local shoulder = arm and arm:FindFirstChild("RightShoulder")
+			if shoulder and (shoulder:IsA("AnimationConstraint") or shoulder:IsA("Motor6D")) and character:FindFirstChild("HandFlashlight") then
+				local joint = shoulder :: any
+				joint.Transform = ARM_RAISE * joint.Transform
+			end
+		end
+	end
+end
+
 function FlashlightController.Start()
 	player = Players.LocalPlayer
 	local remote = (ReplicatedStorage:WaitForChild("Remotes") :: Folder):WaitForChild("ToggleFlashlight") :: RemoteEvent
@@ -62,6 +92,8 @@ function FlashlightController.Start()
 			Feedback.PlaySound(FeedbackConfig.FlashlightSoundId, FeedbackConfig.FlashlightVolume, if on then 1.1 else 0.9)
 		end
 	end
+	-- The toolbelt's USE goes through here too, so it clicks the same (ToolbeltController).
+	FlashlightController.Toggle = toggle
 	ContextActionService:BindAction(ACTION, function(_, state: Enum.UserInputState)
 		if state == Enum.UserInputState.Begin then
 			toggle()
@@ -76,6 +108,7 @@ function FlashlightController.Start()
 	refreshButton()
 
 	RunService.RenderStepped:Connect(updateLight)
+	RunService.PreSimulation:Connect(raiseArms)
 end
 
 return FlashlightController

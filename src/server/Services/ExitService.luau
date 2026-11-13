@@ -101,12 +101,16 @@ local function placeExitDoor(room: Model, index: number, run, forced: boolean?)
 	if not forced then
 		-- The first rooms count towards the share too; they just never hold the door themselves.
 		state.credit = math.min(state.credit + Config.Share, Config.MaxCredit)
-		if index < Config.MinRoomIndex or room:GetAttribute("HasExitDoor") ~= true or state.credit < state.threshold then
+		-- Overdue after MaxGap rooms without one (counted from where exits became possible).
+		state.lastExit = state.lastExit or (index - 1)
+		local overdue = index - state.lastExit >= Config.MaxGap
+		if index < Config.MinRoomIndex or room:GetAttribute("HasExitDoor") ~= true or (state.credit < state.threshold and not overdue) then
 			return
 		end
 	elseif room:GetAttribute("HasExitDoor") ~= true then
 		return
 	end
+	state.lastExit = index
 	state.credit = math.max(state.credit - 1, -Config.Share)
 	state.threshold = 1 + (state.placementRng:NextNumber() * 2 - 1) * Config.Jitter
 	local point = (room:FindFirstChild("Spawns") :: Folder):FindFirstChild("ExitDoor") :: Attachment

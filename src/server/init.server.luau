@@ -31,8 +31,11 @@ local services = {
 	load("LabService"),
 	load("ItemService"),
 	load("CleanerService"),
+	-- CLOSED CIRCUIT's shadow. It picks its rooms before The Queue, which skips rooms marked BlindSpot.
+	load("BlindSpotService"),
 	load("WingService"),
 	load("EntityService"),
+	load("DelaySlipService"),
 	load("SeatService"),
 	load("HangarService"),
 	load("TerminalService"),

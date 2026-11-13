@@ -12,8 +12,8 @@ local RunUtil = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("R
 
 local TouchButtons = {}
 
--- Around the jump button's centre, in jump-button sizes: left, up-left, up.
-local SLOTS = { Vector2.new(-1.15, 0.05), Vector2.new(-0.85, -0.95), Vector2.new(0.05, -1.2) }
+-- Around the jump button's centre, in jump-button sizes: left, up-left, up, far left.
+local SLOTS = { Vector2.new(-1.15, 0.05), Vector2.new(-0.85, -0.95), Vector2.new(0.05, -1.2), Vector2.new(-2.15, 0.05) }
 local SCALE = 0.72
 local MARGIN = 8
 
@@ -92,7 +92,7 @@ local function getGui(): ScreenGui
 	return screen
 end
 
--- A button in the arc beside the jump button (slot 1 to 3); returns it for the caller to dim.
+-- A button in the arc beside the jump button (slot 1 to 4); returns it for the caller to dim.
 function TouchButtons.Add(title: string, slot: number, callback: () -> ()): TextButton
 	local button = Instance.new("TextButton")
 	button.Name = title

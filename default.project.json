@@ -27,6 +27,12 @@
         "QueueTaken": {
           "$className": "RemoteEvent"
         },
+        "ToggleSensor": {
+          "$className": "RemoteEvent"
+        },
+        "UseDelaySlip": {
+          "$className": "RemoteEvent"
+        },
         "BuyUpgrade": {
           "$className": "RemoteEvent"
         },
@@ -81,6 +87,7 @@
     "ServerStorage": {
       "$className": "ServerStorage",
       "$ignoreUnknownInstances": true,
+      "ClosedCircuitLockedDoorKit": { "$path": "src/models/closedcircuit-locked-door-kit.rbxm" },
       "Rooms": {
         "$className": "Folder",
         "$ignoreUnknownInstances": true,
@@ -103,7 +110,31 @@
         "CableAccess": { "$path": "src/models/restricted/CableAccess.rbxm" },
         "SpecimenSplit": { "$path": "src/models/restricted/SpecimenSplit.rbxm" },
         "ShutterCrossing": { "$path": "src/models/restricted/ShutterCrossing.rbxm" },
-        "DeadLetterOffice": { "$path": "src/models/restricted/DeadLetterOffice.rbxm" }
+        "DeadLetterOffice": { "$path": "src/models/restricted/DeadLetterOffice.rbxm" },
+        "SecurityOffice": { "$path": "src/models/closedcircuit/SecurityOffice.rbxm" },
+        "WaitingArea94": { "$path": "src/models/closedcircuit/WaitingArea94.rbxm" },
+        "PayphoneCorridor": { "$path": "src/models/closedcircuit/PayphoneCorridor.rbxm" },
+        "ElectronicsStore": { "$path": "src/models/closedcircuit/ElectronicsStore.rbxm" },
+        "ClosedArcade": { "$path": "src/models/closedcircuit/ClosedArcade.rbxm" },
+        "LostFoundCounter": { "$path": "src/models/closedcircuit/LostFoundCounter.rbxm" },
+        "CustomsHall": { "$path": "src/models/closedcircuit/CustomsHall.rbxm" },
+        "SmokingLounge": { "$path": "src/models/closedcircuit/SmokingLounge.rbxm" },
+        "StaffBreakRoom": { "$path": "src/models/closedcircuit/StaffBreakRoom.rbxm" },
+        "MovingWalkway": { "$path": "src/models/closedcircuit/MovingWalkway.rbxm" },
+        "KidsPlayZone": { "$path": "src/models/closedcircuit/KidsPlayZone.rbxm" },
+        "YellowOffices": { "$path": "src/models/closedcircuit/YellowOffices.rbxm" },
+        "EndlessStaffCorridor": { "$path": "src/models/closedcircuit/EndlessStaffCorridor.rbxm" },
+        "ThePoolrooms": { "$path": "src/models/closedcircuit/ThePoolrooms.rbxm" },
+        "ParkingLevel": { "$path": "src/models/closedcircuit/ParkingLevel.rbxm" },
+        "DeadEscalators": { "$path": "src/models/closedcircuit/DeadEscalators.rbxm" },
+        "CrewBriefing": { "$path": "src/models/closedcircuit/CrewBriefing.rbxm" },
+        "ArrivalsAtrium": { "$path": "src/models/closedcircuit/ArrivalsAtrium.rbxm" },
+        "StairThree": { "$path": "src/models/closedcircuit/StairThree.rbxm" },
+        "FoodCourt": { "$path": "src/models/closedcircuit/FoodCourt.rbxm" },
+        "InterfaithChapel": { "$path": "src/models/closedcircuit/InterfaithChapel.rbxm" },
+        "FirstAidStation": { "$path": "src/models/closedcircuit/FirstAidStation.rbxm" },
+        "PagingDesk": { "$path": "src/models/closedcircuit/PagingDesk.rbxm" },
+        "DutyFree": { "$path": "src/models/closedcircuit/DutyFree.rbxm" }
       }
     },
     "ServerScriptService": {
@@ -151,7 +182,8 @@
     "MaterialService": {
       "$className": "MaterialService",
       "$ignoreUnknownInstances": true,
-      "InspectionMaterials": { "$path": "src/models/restricted-materials.rbxm" }
+      "InspectionMaterials": { "$path": "src/models/restricted-materials.rbxm" },
+      "ClosedCircuitMaterials": { "$path": "src/models/closedcircuit-materials.rbxm" }
     },
     "Lighting": {
       "$properties": {

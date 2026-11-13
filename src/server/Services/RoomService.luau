@@ -33,6 +33,9 @@ type RoomState = {
 	usedUnique: { [string]: boolean },
 	-- The last room placed was one of them: the next is a plain room, so they never come in a row.
 	lastWasUnique: boolean,
+	-- Recording gaps are spaced by 5–6 gates, even when variety falls back after a collision.
+	nextUnrecorded: number,
+	lastUnrecorded: number,
 	-- Rooms with a clearance mechanism (EscapeGimmick): the last one's index and how many each district
 	-- got. Spaced out (Config.Ward), so the ward asks for some exploring without becoming an escape room.
 	lastGimmick: number,
@@ -144,17 +147,24 @@ local function isRareDrawn(run: Run, state: RoomState, template: Model): boolean
 end
 
 -- With variety on, also rejects the previous room type and recently used models.
-local function getCandidates(run: Run, state: RoomState, index: number, variety: boolean, needsExit: boolean): { Model }
+local function getCandidates(run: Run, state: RoomState, index: number, variety: boolean, needsExit: boolean, ordinaryFallback: boolean): { Model }
 	local candidates = {}
 	local approach = Revamp.IsApproach(index)
+	local closedCircuit = Revamp.DistrictIndex(index) == 4
+	local recordingGap = closedCircuit and index >= state.nextUnrecorded and index - state.lastUnrecorded > 1
 	for _, template in templates do
 		local maxIndex = template:GetAttribute("MaxIndex") :: number?
-		-- Baggage halls and the inspection ward each use their own authored model pool.
-		local districts = (template:GetAttribute("Districts") :: string?) or "1,4,5"
+		-- Each rebuilt sector uses its own pool; old terminal models remain in sectors 1 and 5.
+		local districts = (template:GetAttribute("Districts") :: string?) or "1,5"
 		local inDistrict = table.find(string.split(districts, ","), tostring(Revamp.DistrictIndex(index))) ~= nil
 		local allowedHere = index >= (template:GetAttribute("MinIndex") :: number)
 			and (not maxIndex or index <= maxIndex)
 			and inDistrict
+			and (not closedCircuit or template:GetAttribute("ClosedCircuit") == true)
+			and (not closedCircuit
+				or (template:GetAttribute("Unrecorded") == true) == recordingGap
+				or (ordinaryFallback and template:GetAttribute("Unrecorded") ~= true))
+			and not (template:GetAttribute("Unrecorded") == true and index - state.lastUnrecorded <= 1)
 			and not (template:GetAttribute("Unique") == true and state.usedUnique[template.Name])
 			and (template:GetAttribute("EscapeGimmick") == nil
 				or (index - state.lastGimmick > WardConfig.MinGap
@@ -365,8 +375,9 @@ local function generateNext(run: Run): boolean
 	-- The tutorial's run has its rooms written down.
 	local fixedName = if run.tutorial then TutorialConfig.Rooms[index] else Revamp.FeatureAt(index)
 	local fixed = if fixedName then templatesByName[fixedName] else nil
-	for _, variety in { true, false } do
-		local candidates = if fixed then { fixed } else getCandidates(run, state, index, variety, Progression.RequiresExit(run, index))
+	-- If none of the due recording gaps fit, use an ordinary room and keep the gap due.
+	for pass = 1, 3 do
+		local candidates = if fixed then { fixed } else getCandidates(run, state, index, pass == 1, Progression.RequiresExit(run, index), pass == 3)
 		for _ = 1, Config.MaxPlacementAttempts do
 			if #candidates == 0 then
 				break
@@ -385,6 +396,10 @@ local function generateNext(run: Run): boolean
 					state.usedUnique[template.Name] = true
 				end
 				state.lastWasUnique = template:GetAttribute("Unique") == true
+				if template:GetAttribute("Unrecorded") == true then
+					state.lastUnrecorded = index
+					state.nextUnrecorded = index + state.rng:NextInteger(5, 6)
+				end
 				if template:GetAttribute("EscapeGimmick") ~= nil then
 					state.lastGimmick = index
 					local district = Revamp.DistrictIndex(index)
@@ -392,6 +407,7 @@ local function generateNext(run: Run): boolean
 				end
 				state.usedCount[template.Name] = (state.usedCount[template.Name] or 0) + 1
 				if not run.tutorial then RoomArt.Apply(room, index, run.seed) end
+				if previous and not run.tutorial then RoomArt.SetDestination(previous, room) end
 				-- Belts carry players along their own axis, which turned with the room.
 				for _, belt in room:GetDescendants() do
 					local dir = belt:GetAttribute("BeltDirection")
@@ -620,6 +636,8 @@ function RoomService.GenerateInitial(run: Run)
 		tarmacCells = {},
 		usedUnique = {},
 		lastWasUnique = false,
+		nextUnrecorded = 51 + Random.new(run.seed + 9412):NextInteger(4, 5),
+		lastUnrecorded = -math.huge,
 		lastGimmick = -math.huge,
 		gimmicks = {},
 		usedCount = {},
@@ -722,7 +740,7 @@ function RoomService.Init()
 		if child:IsA("Model") then
 			-- Live model sync may recreate marker parts after reference properties are applied.
 			-- Bind the authored ward's markers explicitly; its geometry stays in the model asset.
-			if child:GetAttribute("Districts") == "3" then
+			if child:GetAttribute("Districts") == "3" or child:GetAttribute("Districts") == "4" then
 				child.PrimaryPart = child:FindFirstChild("Entrance") :: BasePart?
 				local door = child:FindFirstChild("Door") :: Model?
 				if door then door.PrimaryPart = door:FindFirstChild("Panel") :: BasePart? end

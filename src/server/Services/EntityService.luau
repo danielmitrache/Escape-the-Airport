@@ -53,21 +53,66 @@ local function runWave(run)
 	end
 end
 
-local function announce(run)
+-- A DELAY SLIP (ItemService) pushes the next announcement back, or calls off a warning.
+type Delay = { extra: number, cancelWarning: boolean }
+
+local function getDelay(run): Delay
+	local delay = run.data.AnnouncementDelay :: Delay?
+	if not delay then
+		delay = { extra = 0, cancelWarning = false }
+		run.data.AnnouncementDelay = delay
+	end
+	return delay :: Delay
+end
+
+local function waitWhileRunning(run, seconds: number)
+	local delay = getDelay(run)
+	local deadline = os.clock() + seconds + delay.extra
+	delay.extra = 0
+	while os.clock() < deadline and not run.ended do
+		task.wait(0.25)
+		if delay.extra > 0 then
+			deadline += delay.extra
+			delay.extra = 0
+		end
+	end
+end
+
+-- Returns false when the warning was called off (the announcement comes later instead).
+local function announce(run): boolean
+	local delay = getDelay(run)
+	delay.cancelWarning = false
 	setPhase(run, "Warning")
-	task.wait(Config.WarningSeconds)
+	local deadline = os.clock() + Config.WarningSeconds
+	while os.clock() < deadline and not run.ended do
+		task.wait(0.1)
+		if delay.cancelWarning then
+			delay.cancelWarning = false
+			setPhase(run, "None")
+			return false
+		end
+	end
 	if not run.ended and not protectedGate(run, RoomService.GetCurrentDoor(run)) then
 		setPhase(run, "Wave")
 		runWave(run)
 	end
 	setPhase(run, "None")
+	return true
 end
 
-local function waitWhileRunning(run, seconds: number)
-	local deadline = os.clock() + seconds
-	while os.clock() < deadline and not run.ended do
-		task.wait(1)
+-- Pushes the run's next announcement back by this many seconds; a warning under way is called off
+-- and the announcement comes that much later. Returns false while a wave is already passing.
+function EntityService.Delay(run: any, seconds: number): boolean
+	local phase = run.state:GetAttribute("AnnouncementPhase")
+	if phase == "Wave" or run.tutorial then
+		return false
 	end
+	local delay = getDelay(run)
+	if phase == "Warning" then
+		delay.cancelWarning = true
+	end
+	delay.extra += seconds
+	return true
 end
 
 local function cycle(run, rng: Random)
@@ -83,9 +128,13 @@ local function cycle(run, rng: Random)
 			task.wait(0.5)
 		end
 		if run.ended then return end
-		announce(run)
-		local interval = Revamp.Difficulty(RoomService.GetCurrentDoor(run)).Interval
-		waitWhileRunning(run, rng:NextNumber(interval[1], interval[2]))
+		if announce(run) then
+			local interval = Revamp.Difficulty(RoomService.GetCurrentDoor(run)).Interval
+			waitWhileRunning(run, rng:NextNumber(interval[1], interval[2]))
+		else
+			-- Called off by a delay slip: the extra time it added is the wait.
+			waitWhileRunning(run, 0)
+		end
 	end
 end
 

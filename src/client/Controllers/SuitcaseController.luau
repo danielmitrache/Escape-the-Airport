@@ -182,6 +182,8 @@ local function addRays(handle: BasePart, color: Color3)
 	table.insert(rays, image)
 end
 
+local FINDING_SOUNDS = false
+
 -- Silent until the player is inside the suitcase's room (a check in checkRooms); then the sound's
 -- own roll-off makes it grow as they come near.
 local function addProximitySound(handle: BasePart, proximity: any): { any }
@@ -238,10 +240,12 @@ local function addShine(model: Model, rarity: string)
 		inRooms[model] = {
 			Box = box,
 			Half = size / 2 + Vector3.one * ROOM_MARGIN,
-			Sounds = if proximity and not silent then addProximitySound(handle, proximity) else {},
+			-- Finding one makes no sound (hums, pings and stings were too much, and the same every
+			-- time): only taking it does (FeedbackController, Suitcase). FINDING_SOUNDS brings them back.
+			Sounds = if FINDING_SOUNDS and proximity and not silent then addProximitySound(handle, proximity) else {},
 			Rarity = rarity,
 			Inside = false,
-			Pinged = silent,
+			Pinged = silent or not FINDING_SOUNDS,
 		}
 		model.Destroying:Connect(function()
 			inRooms[model] = nil
@@ -318,11 +322,13 @@ local function checkSpotted()
 					if not hit then
 						spottable[model] = true
 						local rarity = (model:GetAttribute("Rarity") :: string?) or "Common"
-						local tier = Feedback.GetTier(rarity)
-						-- Each rarity has its own sting, and the top ones a second on top.
-						Feedback.PlaySound(tier.Sound or FeedbackConfig.SpotSoundId, 0.8, tier.Pitch)
-						if tier.Sting then
-							Feedback.PlaySound(tier.Sting, 0.6)
+						if FINDING_SOUNDS then
+							local tier = Feedback.GetTier(rarity)
+							-- Each rarity has its own sting, and the top ones a second on top.
+							Feedback.PlaySound(tier.Sound or FeedbackConfig.SpotSoundId, 0.8, tier.Pitch)
+							if tier.Sting then
+								Feedback.PlaySound(tier.Sting, 0.6)
+							end
 						end
 						Feedback.Toast(`Something glints… {string.upper(rarity)} SUITCASE`, Feedback.GetRarityColor(rarity))
 					end

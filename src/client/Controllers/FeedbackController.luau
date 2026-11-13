@@ -458,7 +458,15 @@ handlers.Suitcase = function(payload)
 	local rarity = payload.rarity
 	local tier = FeedbackController.GetTier(rarity)
 	local color = FeedbackController.GetRarityColor(rarity)
-	FeedbackController.Celebrate(rarity, payload.position, nil, payload.silent == true)
+	-- Picked up: one clean sound of its own (Config.Feedback.SuitcasePickup), a little higher for a
+	-- rarer one and never quite the same twice, instead of the tier's fanfare and sting.
+	FeedbackController.Celebrate(rarity, payload.position, nil, true)
+	if payload.silent ~= true then
+		local pickup = Config.SuitcasePickup
+		local rare = FeedbackController.GetRarityRank(rarity) >= FeedbackController.GetRarityRank(pickup.BigFrom)
+		local pitch = 1 + FeedbackController.GetRarityRank(rarity) * pickup.PitchPerRank + (math.random() - 0.5) * pickup.PitchJitter
+		FeedbackController.PlaySound(if rare then pickup.BigSoundId else pickup.SoundId, if rare then pickup.BigVolume else pickup.Volume, pitch)
+	end
 	local count = (player:GetAttribute("SuitcaseCount") :: number?) or 0
 	local subtitle = `SUITCASE {count}/{AllConfig.Suitcases.MaxCarried} · bring it to EXIT`
 	if tier.Banner > 0 then

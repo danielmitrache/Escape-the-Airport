@@ -27,9 +27,22 @@ function RoomArt.Apply(room: Model, index: number, _seed: number)
 	local top = panel.Position + Vector3.new(0, panel.Size.Y / 2 + 1.1, 0) + inward * (panel.Size.Z / 2 + 0.25)
 	-- The door into a new district names it.
 	local entering = next.StartGate == index + 1 and index + 1 > 1
-	local header = Art.Part(frame, "GateHeader", Vector3.new(if entering then 12 else 7, 1.5, 0.2), CFrame.lookAt(top, top + inward), Art.Ink)
-	Art.Text(header, if entering then `GATE {index + 1}  ·  {next.Name}` else `GATE {index + 1}`, next.Color, "GateTitle", Enum.NormalId.Front)
+	local recording = room:GetAttribute("ClosedCircuit") == true
+	local header = Art.Part(frame, "GateHeader", Vector3.new(if entering or recording then 12 else 7, if recording then 2.2 else 1.5, 0.2), CFrame.lookAt(top, top + inward), Art.Ink)
+	local title = Art.Text(header, if entering then `GATE {index + 1}  ·  {next.Name}` else `GATE {index + 1}`, if recording then Color3.fromRGB(224, 219, 192) else next.Color, "GateTitle", Enum.NormalId.Front)
+	title.TextWrapped = true
 	frame.Parent = room
+end
+
+-- The destination becomes known when the next template is selected. This is dynamic wayfinding,
+-- like the gate number, and does not change the authored geometry of either room.
+function RoomArt.SetDestination(room: Model, destination: Model)
+	if room:GetAttribute("ClosedCircuit") ~= true then return end
+	local trim = room:FindFirstChild("GateTrim")
+	local title = trim and trim:FindFirstChild("GateTitle", true)
+	if title and title:IsA("TextLabel") and destination:GetAttribute("Unrecorded") == true then
+		title.Text = `GATE {destination:GetAttribute("RoomIndex")}\nUNRECORDED`
+	end
 end
 
 return RoomArt

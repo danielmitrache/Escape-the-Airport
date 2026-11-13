@@ -44,6 +44,7 @@ local KeycardService = {}
 local cardPrefab: Model
 local masterPrefab: Model
 local kitPrefab: Model
+local circuitKitPrefab: Model
 local heldLock: { [Player]: Lock } = {}
 local heldMaster: { [Player]: boolean } = {}
 
@@ -309,13 +310,15 @@ local function lockRoom(room: Model, index: number, run)
 	-- The kit's pivot goes on the door's surface on the room's side, facing into the room.
 	local inward = -(room:FindFirstChild("Exit") :: BasePart).CFrame.LookVector
 	local surface = panel.Position + inward * (panel.Size.Z / 2)
-	local kit = kitPrefab:Clone()
+	local recording = room:GetAttribute("ClosedCircuit") == true
+	local kit = (if recording then circuitKitPrefab else kitPrefab):Clone()
 	kit:PivotTo(CFrame.lookAt(surface, surface + inward))
 	kit.Parent = room
-	-- The STAFF ONLY sign takes the place of the gate number over the door (RunRoomArt).
+	-- Older sectors replace the gate number. CLOSED CIRCUIT's authored lower sign keeps both
+	-- the number and the UNRECORDED destination visible above the door.
 	local trim = room:FindFirstChild("GateTrim")
 	local header = trim and trim:FindFirstChild("GateHeader")
-	if header then
+	if header and not recording then
 		header:Destroy()
 	end
 
@@ -420,6 +423,11 @@ function KeycardService.Init()
 	cardPrefab = items:WaitForChild("Keycard") :: Model
 	masterPrefab = items:WaitForChild("MasterKey") :: Model
 	kitPrefab = ServerStorage:WaitForChild("LockedDoorKit") :: Model
+	circuitKitPrefab = ServerStorage:WaitForChild("ClosedCircuitLockedDoorKit") :: Model
+	-- Synced from an .rbxm by Rojo, which can drop the PrimaryPart reference: Root, as in LockedDoorKit.
+	if not circuitKitPrefab.PrimaryPart then
+		circuitKitPrefab.PrimaryPart = circuitKitPrefab:FindFirstChild("Root") :: BasePart?
+	end
 	assert(cardPrefab.PrimaryPart, "Items/Keycard: missing PrimaryPart")
 	assert(masterPrefab.PrimaryPart, "Items/MasterKey: missing PrimaryPart")
 	assert(
@@ -427,6 +435,7 @@ function KeycardService.Init()
 		"Items/MasterKey: PrimaryPart has no ProximityPrompt"
 	)
 	assert(kitPrefab.PrimaryPart and kitPrefab:FindFirstChild("LED"), "LockedDoorKit: needs a PrimaryPart and an LED")
+	assert(circuitKitPrefab.PrimaryPart and circuitKitPrefab:FindFirstChild("LED"), "ClosedCircuitLockedDoorKit: needs a PrimaryPart and an LED")
 	for _, template in (ServerStorage:WaitForChild("Rooms") :: Folder):GetChildren() do
 		assert(#getHiddenPoints(template :: Model) > 0, `{template.Name}: needs a Hidden Item_* point for the keycard`)
 	end

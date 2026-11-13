@@ -1,7 +1,7 @@
 --!strict
 -- Studio-only test hook: runs without players, to check that several runs live side by side.
 -- Invoke ServerStorage/RunTester (a BindableFunction) from the command bar or a test script:
---   create            -> id of a new detached run
+--   create, options   -> id of a detached run; optional {startGate = 51, seed = 941251}
 --   generate, id, n   -> generates that run's rooms up to n; returns how many it has
 --   destroy, id       -> removes it
 --   report            -> one line per run: slot, origin, rooms, wings, gate
@@ -14,6 +14,7 @@
 --   resetProgress     -> the first player loses every pass and Miles-desk upgrade (ghosts stay)
 --   takeSuitcase, m   -> the first player takes suitcase model m, as its prompt would
 --   openDoor          -> the first player opens their current door, as its prompt would
+--   queueHere, _, n   -> The Queue appears in the first player's room, n studs ahead (default 14)
 
 local Players = game:GetService("Players")
 local RunServiceRoblox = game:GetService("RunService")
@@ -95,6 +96,13 @@ function RunTester.Init()
 			end
 			return false
 		end
+		-- The Queue appears in the first player's current room, n studs ahead of them (default 14).
+		if command == "queueHere" then
+			local player = Players:GetPlayers()[1]
+			local run = player and RunService.GetRun(player)
+			local room = run and RoomService.GetRoom(run, RoomService.GetCurrentDoor(run))
+			return room ~= nil and require(Services.QueueService).DebugAppear(run, room, player, n or 14)
+		end
 		if command == "openDoor" then
 			local player = Players:GetPlayers()[1]
 			local run = player and RunService.GetRun(player)
@@ -126,7 +134,9 @@ function RunTester.Init()
 			return true
 		end
 		if command == "create" then
-			local run = RunService.CreateDetached()
+			-- Optional Studio-only options make sector QA reproduce an exact start and seed.
+			local options = if type(id) == "table" then id else {}
+			local run = RunService.CreateDetached(options.startGate, options.seed)
 			return run and run.id
 		elseif command == "generate" then
 			local run = RunService.GetRunById(id)

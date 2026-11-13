@@ -267,6 +267,26 @@ local Config = {
 				Prices = { 20000, 130000, 820000, 5400000, 35000000, 230000000, 1500000000, 9600000000, 62000000000, 150000000000 },
 			},
 			{
+				-- THE BLIND SPOT's counter (CLOSED CIRCUIT, from gate 51). Five levels; what each one
+				-- changes is BlindSpot.SensorLevels (range = SensorBaseRange + PerLevel per level).
+				Id = "Sensor",
+				Name = "HEARTBEAT SENSOR",
+				Effect = "Senses The Blind Spot %d studs further",
+				PerLevel = 10,
+				Hint = "Hold it with R · sharper and quicker every level · Lv 5: warns when it comes",
+				Prices = { 820000, 35000000, 1500000000, 62000000000, 1000000000000 },
+			},
+			{
+				-- The Announcement's counter: pushes it back DelaySlip.Seconds, then recharges
+				-- (DelaySlip.BaseCooldown minus PerLevel per level; DelaySlipService).
+				Id = "Delay",
+				Name = "PA JAMMER",
+				Effect = "Recharges %d seconds sooner",
+				PerLevel = 40,
+				Hint = "Jams the PA: The Announcement comes 30s later · recharges in 4 min at Lv 1",
+				Prices = { 15000, 130000, 1200000, 15000000, 200000000 },
+			},
+			{
 				Id = "Luck",
 				Name = "LUCKY CHARM",
 				Effect = "Rare and rarer suitcases are %d%% likelier",
@@ -457,7 +477,10 @@ local Config = {
 		-- everything carried.
 		Share = 1 / 3,
 		Jitter = 0.35,
-		MaxCredit = 1.6,
+		-- Credit kept through a run of exit-less models, so the average stays about one in three.
+		MaxCredit = 2.5,
+		-- Never longer than this many rooms without one: the next room that can hold it gets it.
+		MaxGap = 4,
 		-- No way out before this room.
 		MinRoomIndex = 4,
 		-- Server-side limit, above the prompt's own range to tolerate latency.
@@ -590,12 +613,12 @@ local Config = {
 		ValveHold = 1,
 		ValveDistance = 9,
 		RowsDeeper = 2,
-		-- Morse timing (seconds): one unit is a dot; a dash is three; letters three apart, then a
-		-- long pause before the word starts again.
-		Unit = 0.32,
-		WordGap = 7,
-		-- Letters the chart shows; three are the code, two more label the decoy valves.
-		Letters = { "A", "D", "G", "K", "M", "O", "R", "S" },
+		-- Morse timing (seconds): one unit is a dot; a dash is three; letters three apart. The START
+		-- button plays the code once (it can be pressed again any time).
+		Unit = 0.4,
+		ReplayCooldown = 1,
+		-- The three valves are A, B and C; the code is the three in a shuffled order.
+		Letters = { "A", "B", "C" },
 		-- Ward wings (district 3), planned per run (WingService): this many Sealed Labs (min, max) and
 		-- exactly this many Cleaner wings, nothing else. Shuffled, one due in each equal stretch of
 		-- the district from WardFirstGate rooms in to WardLastMargin rooms before its end.
@@ -679,8 +702,11 @@ local Config = {
 		-- Starts after the baggage challenge. Later districts draw The Queue more often.
 		MinRoomIndex = 21,
 		Tick = 0.1,
-		-- The figure appears when the door into its room opens and stays this long.
+		-- The figure appears when the door into its room opens. It stays until its eyes and a player's
+		-- eyes have a clear line between them, then this long.
 		ShowSeconds = 5,
+		-- The centre of its eye (the figure is one large eye), above the root (RootHeight).
+		EyeHeight = 1.5,
 		-- Seconds of looking at it, added up per player, before it takes that player.
 		GazeLimit = 1.5,
 		-- Taken: it rushes at the screen for this long, then the run ends as if the player fainted.
@@ -689,8 +715,8 @@ local Config = {
 		-- with nothing solid in between, from no further than WatchRange.
 		ViewAngle = 35,
 		WatchRange = 90,
-		-- In a dark room without a lit flashlight, it can only be seen from this close.
-		DarkWatchRange = 8,
+		-- Dark rooms make no difference: it glows. See-through parts (glass, invisible blockers)
+		-- do not hide it either (QueueService).
 		-- Clients report their camera this often; older reports count as not looking.
 		LookSendInterval = 0.1,
 		LookStaleSeconds = 0.5,
@@ -699,15 +725,101 @@ local Config = {
 		-- The root of the figure stands this far above the floor.
 		RootHeight = 3.2,
 		-- Heard by players near the room when it appears; while looking at it; when it takes someone.
-		AppearSoundId = "rbxassetid://9042321568",
-		AppearVolume = 1,
+		-- Its own sound, and the only warning: a deep thump and a sonar ping (APM, Heavy Sonar).
+		-- The one-shots are 6-7 s recordings: each plays for its *Seconds, then fades out (0.5 s), and
+		-- all of them fade the moment it is gone (QueueController).
+		AppearSoundId = "rbxassetid://9040279850",
+		AppearVolume = 0.25,
+		AppearSeconds = 1.5,
 		AppearHearRange = 120,
+		-- Walking into its room: a choir's two chords (APM, Drama Sting 7), slowed, cut short.
+		EnterSoundId = "rbxassetid://1846902441",
+		EnterVolume = 0.18,
+		EnterSeconds = 2.5,
+		EnterPitch = 0.8,
+		-- While looking at it: rises with the gaze, from silence to this.
 		GazeSoundId = "rbxassetid://9112775612",
-		GazeVolume = 3,
+		GazeVolume = 0.5,
 		TakenSoundId = "rbxassetid://1837950656",
-		TakenVolume = 1.5,
+		TakenVolume = 0.4,
+		TakenSeconds = 1.2,
 		-- The screen tints this much at the limit.
 		GazeTint = 0.75,
+	},
+	-- DELAY SLIP: The Announcement comes Seconds later; recharge = BaseCooldown - Shop PerLevel x level
+	-- (Lv 1: 240 s ... Lv 5: 80 s), never under MinCooldown.
+	DelaySlip = {
+		Seconds = 30,
+		BaseCooldown = 280,
+		MinCooldown = 60,
+	},
+	-- THE BLIND SPOT (CLOSED CIRCUIT, gates 51-80): a black shape in the dark whose eyes are all you
+	-- see. The flashlight banishes it; coming close raises Malaise; touching it is fainting.
+	BlindSpot = {
+		Tick = 0.1,
+		-- Red and black balls: about one room in three of the sector.
+		Odds = { 1, 2 },
+		-- Never at these gates (arrival, set pieces).
+		SkipGates = { [51] = true, [60] = true, [80] = true },
+		-- Where it may stand: a grid over the room, this many studs apart, kept this far from the
+		-- entrance when it first appears.
+		GridStep = 6,
+		-- Grid points this close (with a clear line between) are neighbours it can step between.
+		NeighbourRange = 9,
+		SpawnMinFromEntrance = 24,
+		WanderSpeed = 4,
+		StalkSpeed = 5.5,
+		-- Each step picks the neighbour that gets closer to its goal plus up to this much noise
+		-- (studs), so it never comes in a straight line; and now and then it stops for a moment.
+		StepNoise = 10,
+		PauseChance = 0.18,
+		PauseSeconds = { 0.6, 1.6 },
+		-- Mostly it waits where players have to pass: the way to the exit, a keycard, a hidden
+		-- point. It stays there this long unless someone comes close, then moves on.
+		LurkChance = 0.65,
+		LurkSeconds = { 12, 25 },
+		-- It comes for a player it can see from this far (its eyes to theirs, nothing in between),
+		-- once it has watched them this long; out of sight, that watching fades at the same pace.
+		-- While lurking it only comes for someone within LurkStrikeRange.
+		StalkRange = 50,
+		LurkStrikeRange = 18,
+		NoticeSeconds = 2.5,
+		EyeHeight = 8.2,
+		-- Held in the flashlight's beam this long (seconds), it comes apart; it is back after a while,
+		-- at least this far from every player.
+		BanishSeconds = 0.4,
+		RespawnSeconds = { 10, 15 },
+		-- It (re)appears at least this far from every player, and out of their sight when it can.
+		RespawnMinDistance = 35,
+		-- Malaise per second, rising from nothing at NearRange to PressPerSecond at ContactRange.
+		-- Within ContactRange it surges by SurgePerSecond on top, past every resistance: about a
+		-- second to get away before Malaise is full (and the player faints).
+		NearRange = 16,
+		ContactRange = 6,
+		PressPerSecond = 9,
+		SurgePerSecond = 110,
+		-- HEARTBEAT SENSOR: a top-down view around the holder. Range = SensorBaseRange + Shop
+		-- "Sensor" PerLevel per level; per level, how far off the shown spot may be (studs) and how
+		-- often it refreshes (seconds). The top level also warns when it is coming for you.
+		SensorBaseRange = 10,
+		SensorLevels = {
+			{ Jitter = 6, Interval = 1.6 },
+			{ Jitter = 4, Interval = 1.0 },
+			{ Jitter = 2.5, Interval = 0.6 },
+			{ Jitter = 1, Interval = 0.3 },
+			{ Jitter = 0, Interval = 0.15 },
+		},
+		SensorWarnLevel = 5,
+		SensorToggleCooldown = 0.25,
+		-- Sounds (verified in Studio). Entering its room; coming apart; the low rumble near it; the beep.
+		RoomSoundId = "rbxassetid://9116420139",
+		RoomVolume = 0.55,
+		BanishSoundId = "rbxassetid://101950628492250",
+		BanishVolume = 0.8,
+		NearSoundId = "rbxassetid://9119386571",
+		NearVolume = 0.7,
+		BeepSoundId = "rbxassetid://124455167265111",
+		BeepVolume = 0.35,
 	},
 	Keycard = {
 		-- Each eligible room draws a lock from its district's bag in RunRevamp.
@@ -885,6 +997,17 @@ local Config = {
 				{ SoundId = "rbxassetid://9125899162", Volume = 1.2, Pitch = 0.6 },
 				{ SoundId = "rbxassetid://121538758381608", Volume = 0.7, Pitch = 0.5 },
 			} },
+		},
+		-- Taking a suitcase off the floor: the only suitcase sound in a run (finding one is silent).
+		-- From BigFrom on, a bigger "bling"; pitch rises PitchPerRank per rarity rank, +/- PitchJitter/2.
+		SuitcasePickup = {
+			SoundId = "rbxassetid://4612374209",
+			Volume = 0.55,
+			BigSoundId = "rbxassetid://4612374036",
+			BigVolume = 0.7,
+			BigFrom = "Rare",
+			PitchPerRank = 0.025,
+			PitchJitter = 0.08,
 		},
 		-- Sounds that had none: every button, sitting, hiding in a locker,
 		-- a key used on a door, the flashlight's battery running low and out, eating, the heart

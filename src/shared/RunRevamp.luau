@@ -16,7 +16,7 @@ local features: {[number]: string} = {
 	[20] = "BaggageCompactor",
 	[26] = "InspectionIntake",
 	[40] = "InspectionSweep",
-	[51] = "JetBridge",
+	[51] = "SecurityOffice",
 	[81] = "LostProperty",
 }
 local challenges: {[number]: string} = {

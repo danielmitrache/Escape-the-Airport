@@ -209,8 +209,9 @@ local DistrictLook: { Look } = {
 		Ambience = {
 			Loops = {
 				{ Id = "rbxassetid://9112823813", Volume = 0.04, Speed = 0.75 },
-				-- APM "Life in an Elevator", slowed and muffled.
-				{ Id = "rbxassetid://1841647093", Volume = 0.09, Speed = 0.86, Muffled = true },
+				-- Lobby music through the walls: "you are d r e a m i n g" (DistrokidOfficial),
+				-- muffled. (Was APM "Life in an Elevator": rock, taken out.)
+				{ Id = "rbxassetid://125558481619731", Volume = 0.1, Speed = 0.94, Muffled = true },
 			},
 			OneShots = {
 				-- Pipes gurgling in the walls (no chime: that is The Announcement's warning).
@@ -220,23 +221,25 @@ local DistrictLook: { Look } = {
 			},
 		},
 	},
-	-- 4 NIGHT TERMINAL: thick violet-teal fog, frequent strikes, paper starting to rise.
+	-- 4 CLOSED CIRCUIT: the airport as a 1994 night security tape. Dim: islands of failing neon,
+	-- warm CRT glow, corners left in shadow; washed-out, slightly green, no fog.
 	{
-		Ambient = rgb(28, 26, 44),
-		OutdoorAmbient = rgb(34, 32, 58),
-		Brightness = 1,
-		Density = 0.5,
-		Haze = 3,
-		Offset = 0.05,
-		AtmosphereColor = rgb(80, 84, 112),
-		Decay = rgb(46, 60, 84),
+		Ambient = rgb(22, 25, 21),
+		OutdoorAmbient = rgb(16, 18, 15),
+		Brightness = 0.4,
+		Density = 0,
+		Haze = 0,
+		Offset = 0,
+		AtmosphereColor = rgb(150, 156, 132),
+		Decay = rgb(80, 86, 70),
 		Glare = 0,
-		Saturation = -0.3,
-		Contrast = 0.16,
-		Tint = rgb(228, 232, 255),
-		BloomIntensity = 0.85,
-		Lightning = { Colors = { rgb(170, 110, 255), rgb(70, 232, 220) }, Period = 14, Strength = 0.4 },
-		Motes = { paper(7, rgb(204, 200, 190)), sparks(6, rgb(120, 240, 230)) },
+		Saturation = -0.32,
+		Contrast = 0.14,
+		Tint = rgb(232, 244, 226),
+		BloomIntensity = 0.6,
+		Lightning = { Colors = { rgb(207, 229, 190) }, Period = 9999, Strength = 0 },
+		Motes = {},
+		Rain = 0,
 	},
 	-- 5 FORBIDDEN TERMINAL: the airport taken over by what was lost. Near-opaque magenta haze,
 	-- acid-green and magenta strikes every few seconds, paper snowing upward.

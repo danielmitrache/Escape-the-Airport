@@ -16,7 +16,13 @@ local ART: {[string]: any} = {
 	Luck = {Art.Clover, Color3.fromRGB(23, 192, 108), "FIND RARER"},
 	-- Placeholder art (the goggles) until there is a respirator icon.
 	Respirator = {Art.NightVision, Color3.fromRGB(120, 150, 70), "BREATHE EASY"},
+	-- Placeholder art until there is a sensor icon.
+	Sensor = {Art.NightVision, Color3.fromRGB(70, 170, 110), "SENSE IT"},
+	-- Placeholder art until there is a slip icon.
+	Delay = {Art.Shield, Color3.fromRGB(230, 140, 40), "NOT YET"},
 }
+-- A product without its own art still gets a card rather than breaking the whole desk.
+local FALLBACK_ART = {Art.Energy, Color3.fromRGB(120, 130, 150), "UPGRADE"}
 
 function View.New(gui: ScreenGui, products: {any}, buy: (string) -> (), title: string): any
 	local window = gui:WaitForChild("Window") :: Frame
@@ -37,7 +43,7 @@ function View.New(gui: ScreenGui, products: {any}, buy: (string) -> (), title: s
 	layout.SortOrder, layout.Padding, layout.Parent = Enum.SortOrder.LayoutOrder, UDim.new(0, 22), list
 	local cards, states = {}, {}
 	for index, product in products do
-		local art = ART[product.Id]
+		local art = ART[product.Id] or FALLBACK_ART
 		local card, face = V.Panel(list, "Card_" .. product.Id, art[2])
 		card.Size, card.LayoutOrder = UDim2.new(1, 0, 0, 254), index
 		cards[product.Id] = card

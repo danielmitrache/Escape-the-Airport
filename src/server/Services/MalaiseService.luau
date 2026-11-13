@@ -72,6 +72,8 @@ local function stepPlayer(player: Player, seconds: number)
 		local gas = (gasPlace:GetAttribute("PurgeRise") :: number?) or 0
 		change += gas * math.max(0, 1 - ShopService.GetBonus(player, "Respirator"))
 	end
+	-- Something close presses on the player (THE BLIND SPOT: BlindSpotService), per second.
+	change += (player:GetAttribute("MalaisePress") :: number?) or 0
 	local gate = (player:GetAttribute("InWing") :: number?) or (room and room:GetAttribute("RoomIndex") :: number?) or RunService.GetGate(run)
 	change *= Revamp.Difficulty(gate).Malaise
 	-- A room can press harder for a while (the carousel, as it runs: CarouselService).
@@ -80,6 +82,8 @@ local function stepPlayer(player: Player, seconds: number)
 	change *= math.max(0, 1 - ShopService.GetBonus(player, "Malaise"))
 	-- ANTI-MALAISE (Robux) and gear.
 	change *= Perks.Get(player, "MalaiseMult")
+	-- A surge nothing softens (THE BLIND SPOT right beside the player: BlindSpotService).
+	change += (player:GetAttribute("MalaiseSurge") :: number?) or 0
 
 	local value = getMalaise(player) + change * seconds
 	if value >= Config.Max then

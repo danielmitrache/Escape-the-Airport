@@ -383,7 +383,7 @@ local EXTRA_WING_SPOTS: { [string]: { { number } } } = {
 	ObservationTheatre = { { -33, -6, -7.1, -90 }, { 33, -6, -7.1, 90 }, { 12.9, -6, -95, 180 } },
 	PressureReservoir = { { 28.5, -6, -32.1, 90 }, { -28.5, -6, -11.1, -90 }, { 11.5, -6, -87, 180 } },
 	-- At the back, under the stairs to the exit.
-	RecordsStairwell = { { -0.5, -6, -85, 180 }, { 25.5, -6, -30.1, 90 }, { -25.5, -6, -6.1, -90 } },
+	RecordsStairwell = { { -0.5, -6, -85, 180 }, { 25.5, -6, -30.1, 90 }, { -25.5, -6, -8.5, -90 } },
 	ShutterCrossing = { { -21.5, -6, -20.1, -90 }, { 12.5, -6, -87, 180 } },
 	SpecimenSplit = { { -7.1, -6, -32.1, 90 }, { -28.5, -6, -14.1, -90 }, { 14.2, -6, -75, 180 } },
 	StaffBreakLoop = { { -23.5, -6, -36.1, -90 }, { 23.5, -6, -12.1, 90 } },
@@ -396,6 +396,13 @@ local EXTRA_WING_SPOTS: { [string]: { { number } } } = {
 local EXIT_SPOTS: { [string]: { number } } = {
 	ObservationTheatre = { -14.1, -6, -95, 180 },
 	XRayGallery = { 11.8, -6, -91, 180 },
+	-- The bends' side walls stop at the opening into the turn (z -18 to -30); the authored spots hung
+	-- over its edge, half the door on nothing. Moved onto the long stretch of wall by the entrance.
+	ObservationBend = { -15, -6, -7.5, -90 },
+}
+-- The same for wing doors (the authored WingDoor spot).
+local WING_SPOTS: { [string]: { number } } = {
+	ClearanceBend = { 15, -6, -9.5, 90 },
 }
 -- Exits with furniture in front that goes to make room (the whole model, with what hangs on it).
 local CLEAR_FOR_EXIT: { [string]: boolean } = {
@@ -435,7 +442,7 @@ local function fixDoorSpots(room: Model)
 		if not a or not a:IsA("Attachment") then
 			continue
 		end
-		local moved = if name == "ExitDoor" then EXIT_SPOTS[room.Name] else nil
+		local moved = if name == "ExitDoor" then EXIT_SPOTS[room.Name] else WING_SPOTS[room.Name]
 		if moved then
 			a.CFrame = CFrame.new(moved[1], moved[2], moved[3]) * CFrame.Angles(0, math.rad(moved[4]), 0)
 			continue
