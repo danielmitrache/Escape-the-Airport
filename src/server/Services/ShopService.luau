@@ -76,6 +76,12 @@ local function onBuy(player: Player, id: unknown)
 	if not product or player:GetAttribute("DataLoaded") ~= true or player:GetAttribute("RunId") ~= nil then
 		return
 	end
+	local tutorialStep = player:GetAttribute("TutorialStep")
+	local required = if tutorialStep == "UpgradeBattery" then "Battery" elseif tutorialStep == "UpgradeMalaise" then "Malaise" else nil
+	if required and id ~= required then
+		Feedback.Send(player, "PurchaseFailed", { id = id, reason = "BUY THE HIGHLIGHTED TUTORIAL UPGRADE FIRST" })
+		return
+	end
 	if not isAtShop(player, cellProducts[id] == true) then
 		return
 	end
@@ -92,7 +98,7 @@ local function onBuy(player: Player, id: unknown)
 		return
 	end
 	if miles < price then
-		Feedback.Send(player, "PurchaseFailed", { id = id, reason = `NEED {math.ceil(price - miles)} MORE MILES` })
+		Feedback.Send(player, "PurchaseFailed", { id = id, reason = `NEED ${math.ceil(price - miles)} MORE` })
 		return
 	end
 	player:SetAttribute("Miles", miles - price)

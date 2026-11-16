@@ -9,6 +9,7 @@ local TweenService = game:GetService("TweenService")
 local Lighting = game:GetService("Lighting")
 local Config = (require(RS.Shared.Config) :: any).Monetization
 local Economy = require(RS.Shared.Economy) :: any
+local CashPacks = require(RS.Shared.CashPacks)
 local Perks = require(RS.Shared.Perks) :: any
 local RunUtil = require(RS.Shared.RunUtil) :: any
 local Windows = require(script.Parent.WindowUtil) :: any
@@ -17,6 +18,8 @@ local Art = require(RS.Shared.UIAssets)
 
 local Shop = {}
 local ORDER = { "Featured", "Passes", "Revives", "Miles" }
+-- What each section is called on screen (the Miles section sells cash).
+local TITLES: { [string]: string } = { Miles = "Cash" }
 local INK = Color3.fromRGB(8, 9, 16)
 local PURPLE = Color3.fromRGB(139, 46, 250)
 local BLUE = Color3.fromRGB(0, 160, 255)
@@ -44,13 +47,14 @@ local compact = false
 local scrollTween: Tween? = nil
 
 local PASS_ART: { [string]: any } = {
-	DoubleMiles = { "2x Miles", Art.Miles, BLUE, "Double your Miles, forever!", "x2" },
+	DoubleMiles = { "2x Cash", Art.Miles, BLUE, "Double your cash, forever!", "x2" },
 	FastHatch = { "Fast Hatch", Art.Hatch, PURPLE, "Hatch your suitcases twice as fast!", "x2" },
 	BigBackpack = { "Big Backpack", Art.Inventory, Color3.fromRGB(255, 142, 18), "Carry 5 suitcases on every run!", "+2" },
 	NightVision = { "Night Vision", Art.NightVision, Color3.fromRGB(24, 186, 125), "See clearly in the dark!", "24/7" },
-	QueueMask = { "Entity Mask", Art.Shield, Color3.fromRGB(233, 74, 111), "Twice the time to look away!", "x2" },
+	QueueMask = { "The Eye Mask", Art.Shield, Color3.fromRGB(233, 74, 111), "Twice the time to look away!", "x2" },
 	GuardianAngel = { "Guardian Angel", Art.Angel, Color3.fromRGB(213, 145, 24), "One free revive every run!", "+1" },
 	KeycardXray = { "Keycard Xray", Art.Key, Color3.fromRGB(69, 113, 244), "Spot the hidden keycard through walls!", "XRAY" },
+	PizzaXray = { "Pizza Xray", Art.Pizza, Color3.fromRGB(239, 145, 35), "See pizza outlines in your current room!", "XRAY" },
 }
 
 local function owns(entry: any): boolean
@@ -65,20 +69,41 @@ end
 
 local function price(entry: any): number return prices[entry.Data.Id] or entry.Data.Price end
 
+local function cashAmount(product: any, rate: number): number
+	return (player:GetAttribute(`CashQuote_{product.Id}`) :: number?) or CashPacks.Amount(product, rate)
+end
+
 local function refresh()
 	if not gui then return end
-	balance.Text = `{Economy.FormatNumber(player:GetAttribute("Miles") or 0)} Miles`
+	balance.Text = Economy.FormatCash((player:GetAttribute("Miles") :: number?) or 0)
+	local production = CashPacks.Rate(player)
+	for _, card in cards do
+		if card.Quantity and card.Entry.Data.Grant.ProductionCash then
+			card.Units = cashAmount(card.Entry.Data, production)
+			card.Quantity.Text = `+{Economy.FormatCash(card.Units)}`
+		end
+	end
 	for _, card in cards do
 		local entry, data = card.Entry, card.Entry.Data
 		local owned, available = owns(entry), productId(entry) > 0
+		local needsOwnership = entry.Pass and (data.GamePassId or 0) > 0 and player:GetAttribute(`PassChecked_{data.Id}`) ~= true
+		local checkingOwnership = needsOwnership and player:GetAttribute(`PassChecking_{data.Id}`) == true
+		local dynamicCash = data.Grant and data.Grant.ProductionCash
+		local noIncome = dynamicCash and card.Units <= 0
+		local busy = dynamicCash and player:GetAttribute("CashPackBusy") == true
 		if owned and entry.Pass and data.Toggle then
 			-- An owned pass that acts in a run turns off and on right here (a harder run, say).
 			local off = player:GetAttribute(`PassOff_{data.Id}`) == true
 			V.SetButton(card.Buy, if off then "OFF" else "ON", false, not off)
 			card.Buy.Root.Active = true
 			card.Buy.Price.TextSize = card.Buy.FontSize
+		elseif not owned and needsOwnership then
+			V.SetButton(card.Buy, if checkingOwnership then "CHECKING..." else "CHECK OWNERSHIP", false, false)
+			card.Buy.Root.Active = not checkingOwnership
 		else
-			V.SetButton(card.Buy, if owned then "OWNED" elseif not available then "COMING SOON" else tostring(price(entry)), available and not owned, owned)
+			V.SetButton(card.Buy, if owned then "OWNED" elseif not available then "COMING SOON"
+				elseif busy then "PENDING" elseif noIncome then "NO INCOME" else tostring(price(entry)),
+				available and not owned and not noIncome and not busy, owned)
 		end
 		if card.Status then
 			if entry.Section == "Revives" then
@@ -89,7 +114,10 @@ local function refresh()
 			end
 		end
 		-- Value means lower cost per unit than the smallest pack. Never invent a sale or old price.
-		if card.Badge and card.Units then
+		if card.Badge and dynamicCash then
+			-- Cash packs have proportional value; do not advertise a bulk discount.
+			card.Badge.Visible = false
+		elseif card.Badge and card.Units and card.Units > 0 then
 			local better, groupCount, base = 0, 0, nil
 			for _, other in cards do
 				if other.Entry.Section == entry.Section and other.Units then
@@ -119,7 +147,16 @@ local function register(entry: any, root: Frame, buy: any, extra: any?): any
 			return
 		end
 		if owns(entry) or productId(entry) <= 0 then return end
-		if entry.Pass and (entry.Data.GamePassId or 0) > 0 then Market:PromptGamePassPurchase(player, entry.Data.GamePassId)
+		if entry.Data.Grant and entry.Data.Grant.ProductionCash then
+			if player:GetAttribute("CashPackBusy") == true then return end
+			local amount = card.Units or 0
+			if amount > 0 then
+				(RS:WaitForChild("Remotes"):WaitForChild("BuyCashPack") :: RemoteEvent):FireServer(entry.Data.Id, amount)
+			end
+			return
+		end
+		if entry.Pass and (entry.Data.GamePassId or 0) > 0 then
+			(RS:WaitForChild("Remotes"):WaitForChild("RequestGamePass") :: RemoteEvent):FireServer(entry.Data.Id)
 		else Market:PromptProductPurchase(player, entry.Data.ProductId) end
 	end)
 	if productId(entry) > 0 then
@@ -193,7 +230,7 @@ local function starter(entry: any)
 	ghost(f)
 	local rewardColor = Color3.fromRGB(67, 20, 113)
 	local grant = entry.Data.Grant or {}
-	for _, reward in { { "MilesReward", Art.Miles, 4, `{Economy.FormatNumber(grant.Miles or 0)} MILES`, 0.35 }, { "ReviveReward", Art.Revive, 3, `{grant.Revive or 0} REVIVES`, 0.67 } } do
+	for _, reward in { { "MilesReward", Art.Miles, 4, `{Economy.FormatCash(grant.Miles or 0)}`, 0.35 }, { "ReviveReward", Art.Revive, 3, `{grant.Revive or 0} REVIVES`, 0.67 } } do
 		local slot = V.Frame(f, reward[1], UDim2.new(0.28, 0, 0, 214), UDim2.new(reward[5], 0, 0, 96), rewardColor, 4)
 		slot.BackgroundTransparency = 0.48
 		V.Corner(slot, 16)
@@ -214,7 +251,7 @@ local function boost(entry: any)
 	local root, f = V.Panel(sections.Featured.Body, entry.Data.Id, Color3.fromRGB(4, 175, 230))
 	V.Burst(f, UDim2.fromOffset(112, 112), UDim2.new(0.15, 0, 0.5, 0))
 	V.Pile(f, Art.Miles, 4, UDim2.new(0.27, 0, 1, -14), UDim2.fromOffset(8, 6))
-	V.Text(f, "Name", "2x MILES", UDim2.new(0.65, 0, 0, 68), UDim2.new(0.30, 0, 0, 9), 45, Color3.fromRGB(255, 245, 82), true)
+	V.Text(f, "Name", "2x CASH", UDim2.new(0.65, 0, 0, 68), UDim2.new(0.30, 0, 0, 9), 45, Color3.fromRGB(255, 245, 82), true)
 	local status = V.Text(f, "Duration", "1 HOUR", UDim2.new(0.34, 0, 0, 52), UDim2.new(0.30, 0, 0, 87), 30, nil, true)
 	local buy = V.Button(f, "Buy", UDim2.new(0.36, -22, 0, 76), UDim2.new(0.64, 0, 1, -96), 41)
 	register(entry, root, buy, { Height = 210, Status = status })
@@ -239,7 +276,8 @@ end
 
 local function pack(entry: any, index: number)
 	local revive = entry.Section == "Revives"
-	local units = if revive then entry.Data.Grant.Revive else entry.Data.Grant.Miles
+	local dynamicCash = entry.Data.Grant.ProductionCash == true
+	local units = if revive then entry.Data.Grant.Revive elseif dynamicCash then cashAmount(entry.Data, CashPacks.Rate(player)) else entry.Data.Grant.Miles
 	local asset = if revive then Art.Revive else Art.Miles
 	local color = if revive then PINK else GREEN
 	local root, f = V.Panel(sections[entry.Section].Body, entry.Data.Id, color)
@@ -251,11 +289,11 @@ local function pack(entry: any, index: number)
 	local strip = V.Frame(f, "QuantityStrip", UDim2.new(1, -16, 0, 45), UDim2.new(0, 8, 1, -138), color:Lerp(INK, 0.65), 14)
 	strip.BackgroundTransparency = 0.18
 	V.Corner(strip, 22)
-	local quantity = if revive then `{units} {if units == 1 then "REVIVE" else "REVIVES"}` else `+{Economy.FormatNumber(units)} MILES`
+	local quantity = if revive then `{units} {if units == 1 then "REVIVE" else "REVIVES"}` else `+{Economy.FormatCash(units)}`
 	local text = V.Text(strip, "Quantity", quantity, UDim2.fromScale(1, 1), UDim2.new(), 28)
 	text.ZIndex = 15
 	local buy = V.Button(f, "Buy", UDim2.new(1, -18, 0, 76), UDim2.new(0, 9, 1, -87), 39)
-	register(entry, root, buy, { Height = 370, Units = units, Badge = badge })
+	register(entry, root, buy, { Height = 370, Units = units, Badge = badge, Quantity = text })
 end
 
 local function divider(parent: Frame, name: string)
@@ -357,6 +395,7 @@ end
 function Shop.SetOpen(open: boolean)
 	if not gui then return end
 	if open then
+		(RS:WaitForChild("Remotes"):WaitForChild("RefreshPasses") :: RemoteEvent):FireServer()
 		Windows.CloseOthers("ItemShopHUD")
 		layout()
 		refresh()
@@ -379,7 +418,7 @@ function Shop.Start()
 	gui:SetAttribute("IllustratedShop", true)
 	task.spawn(function()
 		pcall(function() game:GetService("ContentProvider"):PreloadAsync({Art.ShopAirport, Art.ShopGlass, Art.ShopDiagonal,
-			Art.ShopRays, Art.ShopSparkles, Art.Miles, Art.Revive, Art.Robux, Art.Angel, Art.Key, Art.Shield, Art.NightVision}) end)
+			Art.ShopRays, Art.ShopSparkles, Art.Miles, Art.Revive, Art.Robux, Art.Angel, Art.Key, Art.Shield, Art.NightVision, Art.Pizza}) end)
 	end)
 	local window = Windows.Window(gui)
 	face = Windows.Face(window)
@@ -413,7 +452,7 @@ function Shop.Start()
 	rail = V.Frame(face, "SectionShortcuts", UDim2.new(0, 110, 1, -120), UDim2.new(1, -120, 0, 119), nil, 4)
 	for index, name in ORDER do
 		local root = V.Frame(list, name, UDim2.new(1, -12, 0, 100), UDim2.new(), nil, 3)
-		divider(root, name)
+		divider(root, TITLES[name] or name)
 		local body = V.Frame(root, "Offers", UDim2.new(1, 0, 0, 1), UDim2.fromOffset(0, 73), nil, 3)
 		sections[name] = { Root = root, Body = body, Cards = {} }
 		local button = Instance.new("TextButton")
@@ -424,7 +463,7 @@ function Shop.Start()
 		visual.AnchorPoint = Vector2.new(0.5, 0.5)
 		local icon = V.Image(visual, "Icon", ({Art.Star, Art.Shop, Art.Revive, Art.Miles})[index], UDim2.fromOffset(68, 68), UDim2.fromOffset(19, 0), 6)
 		V.Float(icon, 2, index)
-		V.Text(visual, "Caption", name, UDim2.new(1, 0, 0, 32), UDim2.fromOffset(0, 67), 23)
+		V.Text(visual, "Caption", TITLES[name] or name, UDim2.new(1, 0, 0, 32), UDim2.fromOffset(0, 67), 23)
 		local fit = Instance.new("UIScale")
 		fit.Name, fit.Parent = "RailFit", button
 		local hover = Instance.new("UIScale")
@@ -450,13 +489,17 @@ function Shop.Start()
 	local packIndex: { [string]: number } = { Revives = 0, Miles = 0 }
 	for _, data in Config.Products do
 		if not data.ContextOnly and not data.Hidden then
-			local section = if data.Once then "Featured" elseif data.Grant.Revive then "Revives" elseif data.Grant.Miles then "Miles" else "Featured"
+			local section = if data.Once then "Featured" elseif data.Grant.Revive then "Revives" elseif data.Grant.Miles or data.Grant.ProductionCash then "Miles" else "Featured"
 			local entry = { Data = data, Section = section }
 			if data.Once then starter(entry) elseif section == "Featured" then boost(entry)
 			else packIndex[section] += 1 pack(entry, packIndex[section]) end
 		end
 	end
 	for _, data in Config.Passes do if not data.Hidden then pass({ Data = data, Section = "Passes", Pass = true }) end end
+	-- A copy left in the place (saved from a Studio preview) would blur the world for good.
+	for _, stale in Lighting:GetChildren() do
+		if stale.Name == "ShopGlassBlur" and stale:IsA("BlurEffect") then stale:Destroy() end
+	end
 	blur = Instance.new("BlurEffect")
 	blur.Name, blur.Size, blur.Enabled, blur.Parent = "ShopGlassBlur", 0, false, Lighting
 	gui:GetPropertyChangedSignal("Enabled"):Connect(function()
@@ -482,6 +525,13 @@ function Shop.Start()
 	refresh()
 	for _, data in Config.Passes do
 		if data.Toggle then player:GetAttributeChangedSignal(`PassOff_{data.Id}`):Connect(refresh) end
+		for _, prefix in { "Pass_", "PassChecked_", "PassChecking_" } do
+			player:GetAttributeChangedSignal(prefix .. data.Id):Connect(refresh)
+		end
+	end
+	player:GetAttributeChangedSignal("CashPackBusy"):Connect(refresh)
+	for _, data in Config.Products do
+		if data.Grant.ProductionCash then player:GetAttributeChangedSignal(`CashQuote_{data.Id}`):Connect(refresh) end
 	end
 	task.spawn(function() while true do task.wait(0.5) if gui.Enabled then refresh() end end end)
 end

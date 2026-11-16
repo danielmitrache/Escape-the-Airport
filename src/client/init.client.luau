@@ -54,6 +54,7 @@ local controllers = {
 	load("CoopReviveController"),
 	load("SpectateController"),
 	load("KeycardXrayController"),
+	load("PizzaXrayController"),
 	load("HangarMenuController"),
 	load("NametagController"),
 	load("SoundCueController"),

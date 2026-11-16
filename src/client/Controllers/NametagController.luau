@@ -54,7 +54,7 @@ local function attach(player: Player, character: Model)
 	local best = makeLine("Best", 3, BEST, tag)
 
 	local function refresh()
-		miles.Text = `✈ {formatNumber((player:GetAttribute("Miles") :: number?) or 0)} MILES`
+		miles.Text = `${formatNumber((player:GetAttribute("Miles") :: number?) or 0)}`
 		local saved = (player:GetAttribute("GhostsSaved") :: number?) or 0
 		ghosts.Text = `👻 {formatNumber(saved)} {if saved == 1 then "GHOST" else "GHOSTS"} SAVED`
 		local gate = (player:GetAttribute("BestGate") :: number?) or 0

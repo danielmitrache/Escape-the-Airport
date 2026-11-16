@@ -101,7 +101,7 @@ function Controller.Start()
 				if menuOpen() then
 					hide()
 				elseif card.Visible then
-					amount.Text = `UP TO {Economy.FormatNumber(total)} MILES WHILE OFFLINE`
+					amount.Text = `UP TO {Economy.FormatCash(total)} WHILE OFFLINE`
 					if now >= hideAt then
 						hide()
 					elseif not fading and now >= hideAt - settings.FadeOut then
@@ -110,7 +110,7 @@ function Controller.Start()
 						animation:Play()
 					end
 				elseif now >= nextAt then
-					amount.Text = `UP TO {Economy.FormatNumber(total)} MILES WHILE OFFLINE`
+					amount.Text = `UP TO {Economy.FormatCash(total)} WHILE OFFLINE`
 					card.Visible, card.GroupTransparency = true, 1
 					animation = TweenService:Create(card, TweenInfo.new(0.35), {GroupTransparency = 0})
 					animation:Play()

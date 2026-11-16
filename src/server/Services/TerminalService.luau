@@ -50,6 +50,11 @@ end
 -- ENTER: alone, or the leader with every party member in the hangar. Open real glass doors, then fade
 -- into one run. Access is checked again at entry (RunService.EnterGroup).
 local function board(player: Player, gate: Model)
+	local tutorial = player:GetAttribute("TutorialStep")
+	if tutorial and tutorial ~= "Done" and tutorial ~= "Terminal" then
+		Feedback.Send(player,"PurchaseFailed",{reason="FINISH THE HIGHLIGHTED TUTORIAL STEP FIRST"})
+		return
+	end
 	local clock=os.clock()
 	if pendingBoarding[player] or clock-(lastAttempt[player] or 0)<0.7 then return end
 	lastAttempt[player]=clock

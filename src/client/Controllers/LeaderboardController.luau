@@ -32,7 +32,7 @@ end
 -- Rows: how many lines (default Config.Shown); Detail: a second, smaller line under the name.
 local STYLE: { [string]: any } = {
 	Gate = { Title = "FURTHEST GATE", Color = Color3.fromRGB(70, 170, 255), Format = function(value: number): string return `GATE {value}` end },
-	Earners = { Title = "TOP EARNERS", Color = Color3.fromRGB(90, 225, 120), Format = function(value: number): string return `{Economy.FormatNumber(value)}/s` end },
+	Earners = { Title = "TOP EARNERS", Color = Color3.fromRGB(90, 225, 120), Format = function(value: number): string return `{Economy.FormatCash(value)}/s` end },
 	Rarest = {
 		Title = "RAREST GHOST",
 		Color = Color3.fromRGB(190, 110, 255),

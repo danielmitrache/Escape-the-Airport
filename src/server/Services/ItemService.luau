@@ -32,6 +32,8 @@ local slicePrefab: Model
 local pizzaBoxPrefab: Model
 local sliceEaters: { [Model]: (Player) -> () } = {}
 local sliceTakers: { [Model]: (Player) -> () } = {}
+local pizzaTakenCallbacks: { (Player, Model) -> () } = {}
+local pizzaEatenCallbacks: { (Player) -> () } = {}
 -- Per player, across runs in this server session. Ordinary pizza does not use this cooldown.
 local rescueReadyAt: { [Player]: number } = {}
 
@@ -105,6 +107,7 @@ local function spawnSlice(room: Model, position: Vector3, pizzaRng: Random, owne
 		return owner == nil or (player == owner and RunService.GetRun(player) == run and not RunService.IsInTransition(player))
 	end
 	local function eat(player: Player)
+		if slice:GetAttribute("TutorialPizza") == true then return end
 		if slice.Parent and canUse(player) and isInReach(player, part) and MalaiseService.Relieve(player, PizzaConfig.Relief) then
 			Feedback.Send(player, "Pickup", { item = "PizzaEaten", position = part.Position })
 			slice:Destroy()
@@ -127,6 +130,7 @@ local function spawnSlice(room: Model, position: Vector3, pizzaRng: Random, owne
 			Feedback.Send(player, "Pickup", { item = "Pizza", position = part.Position })
 			slice:Destroy()
 			player:SetAttribute("PizzaCount", count + 1)
+			for _, callback in pizzaTakenCallbacks do callback(player, slice) end
 		end
 	end
 	takePrompt.Triggered:Connect(take)
@@ -170,8 +174,66 @@ local function onEatPizza(player: Player)
 	end
 	if MalaiseService.Relieve(player, PizzaConfig.Relief) then
 		player:SetAttribute("PizzaCount", count - 1)
+		for _, callback in pizzaEatenCallbacks do callback(player) end
 		Feedback.Send(player, "Pickup", { item = "PizzaEaten" })
 	end
+end
+
+function ItemService.OnPizzaTaken(callback: (Player, Model) -> ())
+	table.insert(pizzaTakenCallbacks, callback)
+end
+
+function ItemService.OnPizzaEaten(callback: (Player) -> ())
+	table.insert(pizzaEatenCallbacks, callback)
+end
+
+-- Place a tutorial slice on clear floor near the middle of the room, using a box that contains every
+-- possible yaw of the prefab. The query excludes only the player's character, so props and walls
+-- in neighbouring models also block a candidate. No marker is added to the authored room.
+function ItemService.PlaceTutorialPizza(room: Model, player: Player, run: any): Model?
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not run.tutorial or RunService.GetRun(player) ~= run or not root then return nil end
+	local entrance = room.PrimaryPart
+	if not entrance then return nil end
+	local exit = room:FindFirstChild("Exit") :: BasePart?
+	local roomBounds = room:GetBoundingBox()
+	local middle = if exit then entrance.Position:Lerp(exit.Position, 0.5) else roomBounds.Position
+	local floorY = entrance.Position.Y - entrance.Size.Y / 2
+	local cf, size = slicePrefab:GetBoundingBox()
+	local pivot = slicePrefab:GetPivot()
+	local localCenter = pivot:PointToObjectSpace(cf.Position)
+	local radius = Vector2.new(localCenter.X, localCenter.Z).Magnitude + Vector2.new(size.X, size.Z).Magnitude / 2
+	local bottom = cf.Y - size.Y / 2
+	local rays = RaycastParams.new()
+	rays.FilterType = Enum.RaycastFilterType.Include
+	rays.FilterDescendantsInstances = { room }
+	rays.RespectCanCollide = true
+	local overlap = OverlapParams.new()
+	overlap.FilterType = Enum.RaycastFilterType.Exclude
+	overlap.FilterDescendantsInstances = { character :: Model }
+	overlap.MaxParts = 1
+	local forward = entrance.CFrame.LookVector * Vector3.new(1, 0, 1)
+	if forward.Magnitude < 0.01 then forward = Vector3.new(0, 0, -1) end
+	forward = forward.Unit
+	local side = Vector3.new(-forward.Z, 0, forward.X)
+	for _, distance in { 0, 3, -3, 6, -6 } do
+		for _, across in { 0, 3, -3, 6, -6 } do
+			local point = middle + forward * distance + side * across
+			local from = Vector3.new(point.X, floorY + 5, point.Z)
+			local hit = workspace:Raycast(from, Vector3.new(0, -12, 0), rays)
+			if not hit or hit.Normal.Y < 0.98 or math.abs(hit.Position.Y - floorY) > 0.5 then continue end
+			local position = hit.Position + Vector3.new(0, pivot.Y - bottom + 0.12, 0)
+			local center = position + Vector3.new(0, cf.Y - pivot.Y, 0)
+			if #workspace:GetPartBoundsInBox(CFrame.new(center), Vector3.new(radius * 2 + 0.2, size.Y + 0.1, radius * 2 + 0.2), overlap) > 0 then continue end
+			local slice = spawnSlice(room, position, run.data.Items.pizzaRng, player, run)
+			slice:SetAttribute("TutorialPizza", true)
+			local prompt = (slice.PrimaryPart :: BasePart):FindFirstChildOfClass("ProximityPrompt")
+			if prompt then prompt.Enabled = false end
+			return slice
+		end
+	end
+	return nil
 end
 
 -- Malaise is per player, so slices scale with the run's players when the room is made.

@@ -29,6 +29,7 @@ local KIND: { [string]: string } = {
 	NightVision = "flag",
 	CleanerRepel = "flag",
 	KeycardXray = "flag",
+	PizzaXray = "flag",
 }
 
 local passes: { [string]: any } = {}

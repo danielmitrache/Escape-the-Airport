@@ -100,15 +100,27 @@ function AnnouncementController.Start()
 	end
 
 	local connection: RBXScriptConnection? = nil
+	local hurryConnection: RBXScriptConnection? = nil
 	RunUtil.WatchMyRun(function(run: Instance?)
 		if connection then
 			connection:Disconnect()
 			connection = nil
 		end
+		if hurryConnection then
+			hurryConnection:Disconnect()
+			hurryConnection = nil
+		end
 		silence()
 		runState = run and run:FindFirstChild("State")
 		if runState then
 			connection = runState:GetAttributeChangedSignal("AnnouncementPhase"):Connect(onPhaseChanged)
+			-- Everyone seated: the server brings the wave forward, so the build-up starts now.
+			local state = runState
+			hurryConnection = state:GetAttributeChangedSignal("AnnouncementHurry"):Connect(function()
+				if state:GetAttribute("AnnouncementHurry") == true and isWarning() and not buildUp.IsPlaying then
+					buildUp:Play()
+				end
+			end)
 			if getPhase() == "Wave" then
 				onPhaseChanged()
 			end

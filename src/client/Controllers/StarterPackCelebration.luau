@@ -235,7 +235,7 @@ function StarterPackCelebration.Play(feedback: any, data: any, onReceive: (() ->
 		{ icon = Art.Ghosts, text = `{string.upper(rarity)} {ghostName}`, color = feedback.GetRarityColor(rarity) },
 	}
 	if grant.Miles then
-		table.insert(rows, { icon = Art.Miles, text = `+{Economy.FormatNumber(grant.Miles)} MILES`, color = GREEN })
+		table.insert(rows, { icon = Art.Miles, text = `+{Economy.FormatCash(grant.Miles)}`, color = GREEN })
 	end
 	if grant.Revive then
 		table.insert(rows, { icon = Art.Revive, text = `+{grant.Revive} REVIVES`, color = PINK })

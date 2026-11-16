@@ -94,7 +94,7 @@ local function onRequest(player: Player, action: unknown, id: unknown)
 			return
 		end
 		if miles < item.Price then
-			Feedback.Send(player, "PurchaseFailed", { id = id, reason = "Not enough Miles" })
+			Feedback.Send(player, "PurchaseFailed", { id = id, reason = "Not enough cash" })
 			return
 		end
 		player:SetAttribute("Miles", miles - item.Price)

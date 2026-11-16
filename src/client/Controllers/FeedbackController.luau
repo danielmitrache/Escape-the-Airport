@@ -841,7 +841,7 @@ handlers.Collect = function(payload)
 	local amount = payload.amount or 0
 	if typeof(collector) == "Instance" and collector:IsA("BasePart") then
 		local size = math.clamp(0.8 + math.log10(math.max(amount, 1)) * 0.25, 0.8, 2)
-		FeedbackController.FloatText(collector.Position + Vector3.new(0, 4, 0), `+{FeedbackController.FormatNumber(amount)} ✈`, GOLD, size)
+		FeedbackController.FloatText(collector.Position + Vector3.new(0, 4, 0), `+${FeedbackController.FormatNumber(amount)}`, GOLD, size)
 		FeedbackController.Burst(collector.Position + Vector3.new(0, 1, 0), GOLD, math.clamp(amount // 20, 6, 60), 8)
 	end
 	if isMe(payload.owner) then
@@ -854,9 +854,9 @@ handlers.Sold = function(payload)
 	local color = FeedbackController.GetRarityColor(payload.rarity or "Common")
 	FeedbackController.PlaySound(Config.PurchaseSoundId, 0.7, 1.1)
 	FeedbackController.PlaySound(Config.CoinSoundId, 0.6)
-	FeedbackController.Toast(`SOLD {payload.what} · +{FeedbackController.FormatNumber(amount)} MILES`, color)
+	FeedbackController.Toast(`SOLD {payload.what} · +${FeedbackController.FormatNumber(amount)}`, color)
 	if typeof(payload.position) == "Vector3" then
-		FeedbackController.FloatText(payload.position + Vector3.new(0, 4, 0), `+{FeedbackController.FormatNumber(amount)} ✈`, GOLD, 1.2)
+		FeedbackController.FloatText(payload.position + Vector3.new(0, 4, 0), `+${FeedbackController.FormatNumber(amount)}`, GOLD, 1.2)
 		FeedbackController.Burst(payload.position + Vector3.new(0, 2, 0), color, 30, 10)
 	end
 end
@@ -871,7 +871,7 @@ handlers.RunEnd = function(payload)
 	task.wait(AllConfig.Runs.FadeSeconds * 2 + AllConfig.Runs.BlackSeconds + 0.3)
 	FeedbackController.PlaySound(Config.CoinSoundId, 0.7, 1.05)
 	local verb = if payload.kind == "Extracted" then "REACHED" else "GOT TO"
-	FeedbackController.Toast(`+{FeedbackController.FormatNumber(miles)} MILES · {verb} GATE {payload.gate or 0}`, GOLD)
+	FeedbackController.Toast(`+${FeedbackController.FormatNumber(miles)} · {verb} GATE {payload.gate or 0}`, GOLD)
 end
 
 -- Every few gates, how deep the run has got.

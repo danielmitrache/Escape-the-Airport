@@ -27,7 +27,7 @@ local DESCRIPTIONS: {[string]: string} = {
 	Delay = "Delays The Announcement. Has to recharge after each use.",
 	Adrenaline = "Move 2x faster for a short burst. Recharges after the boost ends.",
 	PackedLunch = "Start every run with pizza slices in your pocket.",
-	GhostSpace = "Place more ghosts to earn more Miles.",
+	GhostSpace = "Place more ghosts to earn more cash.",
 	Incubators = "Hatch more suitcases at the same time.",
 	RackSpace = "Keep more suitcases on your rack.",
 }
@@ -113,7 +113,7 @@ function View.New(gui: ScreenGui, products: {any}, buy: (string) -> (), title: s
 	local api = {Window = window, List = list, Close = header.Close, Cards = cards}
 	function api.Update(player: Player)
 		local miles = (player:GetAttribute("Miles") :: number?) or 0
-		balance.Text = `{Economy.FormatNumber(miles)} Miles`
+		balance.Text = `{Economy.FormatCash(miles)}`
 		for _, product in products do
 			local state = states[product.Id]
 			local level = (player:GetAttribute("Upgrade_" .. product.Id) :: number?) or 0
@@ -139,9 +139,11 @@ function View.New(gui: ScreenGui, products: {any}, buy: (string) -> (), title: s
 			state.Level.Text = `LEVEL {level}/{max}`
 			M.SetProgress(state.Progress, level / max, "")
 			local price = product.Prices[level + 1]
-			local affordable = not locked and price ~= nil and miles >= price
+			local tutorialStep = player:GetAttribute("TutorialStep")
+			local required = if tutorialStep == "UpgradeBattery" then "Battery" elseif tutorialStep == "UpgradeMalaise" then "Malaise" else nil
+			local affordable = not locked and price ~= nil and miles >= price and (required == nil or required == product.Id)
 			state.CanBuy = affordable
-			state.Buy.Price.Text = if locked then `UNLOCKS AT GATE {product.UnlockGate}` elseif price then `{Economy.FormatNumber(price)} MILES` else "MAX LEVEL"
+			state.Buy.Price.Text = if locked then `UNLOCKS AT GATE {product.UnlockGate}` elseif price then `{Economy.FormatCash(price)}` else "MAX LEVEL"
 			state.Buy.Root.Active = affordable
 			local color = if locked then Color3.fromRGB(83, 91, 108) elseif not price then Color3.fromRGB(92, 153, 167) elseif affordable then M.Green else Color3.fromRGB(107, 125, 150)
 			state.Buy.Gradient.Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.18), color)

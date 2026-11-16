@@ -12,7 +12,6 @@ local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).F
 local FeedbackConfig = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Feedback
 local RunUtil = require(Shared:WaitForChild("RunUtil") :: ModuleScript) :: any
 local Feedback = require(script.Parent:WaitForChild("FeedbackController") :: ModuleScript) :: any
-local TouchButtons = require(script.Parent:WaitForChild("TouchButtons") :: ModuleScript) :: any
 
 local ACTION = "ToggleFlashlight"
 
@@ -100,13 +99,6 @@ function FlashlightController.Start()
 		end
 		return Enum.ContextActionResult.Sink
 	end, false, Enum.KeyCode.F)
-	local lightButton = TouchButtons.Add("Light", 1, toggle)
-	local function refreshButton()
-		TouchButtons.SetEnabled(lightButton, getBattery() > 0)
-	end
-	player:GetAttributeChangedSignal("FlashlightBattery"):Connect(refreshButton)
-	refreshButton()
-
 	RunService.RenderStepped:Connect(updateLight)
 	RunService.PreSimulation:Connect(raiseArms)
 end

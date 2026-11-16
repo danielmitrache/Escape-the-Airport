@@ -14,16 +14,16 @@ local BREATH = 0.04
 -- Which window belongs to which booth, and what is said when it opens.
 local LINES: { [string]: { Window: string, Lines: { string } } } = {
 	Shop = { Window = "ShopHUD", Lines = {
-		"Welcome to the Miles Desk!",
+		"Welcome to the Upgrade Desk!",
 		"Upgrades for every traveller.",
-		"Spend those Miles, they don't fly themselves!",
+		"Spend that cash, it won't spend itself!",
 		"Deeper gates, better luggage. Trust me.",
 	} },
 	GhostBuyer = { Window = "GhostBuyerHUD", Lines = {
 		"Ooh... what have you brought me?",
 		"Every ghost has a price.",
 		"Don't worry, I'll take good care of them.",
-		"Rare ones fetch the best Miles...",
+		"Rare ones fetch the best prices...",
 	} },
 }
 

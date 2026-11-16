@@ -71,9 +71,16 @@ function Economy.FormatNumber(value: number): string
 	return sign .. text .. suffixes[index]
 end
 
--- A rate in Miles per second: "+1.2K/s".
+-- Money as players read it: "$1.2M". (The balance is still stored as the Miles attribute.)
+function Economy.FormatCash(value: number): string
+	local text = Economy.FormatNumber(value)
+	if string.sub(text, 1, 1) == "-" then return "-$" .. string.sub(text, 2) end
+	return "$" .. text
+end
+
+-- Money per second: "+$1.2K/s".
 function Economy.FormatRate(perSecond: number): string
-	return `+{Economy.FormatNumber(perSecond)}/s`
+	return `+{Economy.FormatCash(perSecond)}/s`
 end
 
 return Economy

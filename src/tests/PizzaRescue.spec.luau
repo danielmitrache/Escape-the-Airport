@@ -227,6 +227,25 @@ return function(source: string, config: any): any
 		f.eatCarried(f.players[1])
 		check(f.players[1].attrs.PizzaCount == 0 and f.players[1].attrs.Malaise == 95 - config.Pizza.Relief, "Carried rescue could not be eaten")
 	end)
+	case("tutorial pizza must be taken then eaten", function(f)
+		local player = f.players[1]
+		f.malaise(player, 95)
+		f.inRoom(player, 2)
+		local slice = f.slices()[1]
+		slice:SetAttribute("TutorialPizza", true)
+		local taken, eaten = 0, 0
+		f.service.OnPizzaTaken(function(who, item)
+			check(who == player and item:GetAttribute("TutorialPizza") == true, "Tutorial take callback lost the pickup")
+			taken += 1
+		end)
+		f.service.OnPizzaEaten(function(who) check(who == player, "Wrong eater"); eaten += 1 end)
+		f.service.DebugEatSlice(player, slice)
+		check(slice.Parent ~= nil and player.attrs.Malaise == 95, "Tutorial pizza was eaten off the floor")
+		f.service.DebugTakeSlice(player, slice)
+		check(player.attrs.PizzaCount == 1 and taken == 1 and eaten == 0, "Taking tutorial pizza did not notify the lesson")
+		f.eatCarried(player)
+		check(player.attrs.PizzaCount == 0 and player.attrs.Malaise == 95 - config.Pizza.Relief and eaten == 1, "Eating tutorial pizza did not finish the lesson")
+	end)
 	case("full inventory preserves slice for eating", function(f)
 		f.malaise(f.players[1], 95)
 		f.inRoom(f.players[1], 2)

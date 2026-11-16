@@ -387,7 +387,7 @@ local function refreshRateSign(cell: Instance)
     local label = sign:FindFirstChild("Rate") :: TextLabel
     owner.Text = string.upper(name)
     local perSecond = (cell:GetAttribute("IncomePerSecond") :: number?) or ((cell:GetAttribute("MilesRate") :: number?) or 0)
-    local text = `{utf8.char(0x2708)} {Economy.FormatNumber(perSecond)} MILES/S`
+    local text = `{Economy.FormatCash(perSecond)}/S`
     if label.Text ~= text then
         label.Text = text
         local scale = label:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")

@@ -57,7 +57,7 @@ function Stations.Build(cell: Model)
 	prompt.Parent = screen
 	local function update()
 		owner.Text = string.upper((cell:GetAttribute("OwnerName") :: string?) or "UNASSIGNED")
-		status.Text = if cell:GetAttribute("OwnerUserId") then "PAY WITH MILES" else "AWAITING OWNER"
+		status.Text = if cell:GetAttribute("OwnerUserId") then "PAY WITH CASH" else "AWAITING OWNER"
 	end
 	cell:GetAttributeChangedSignal("OwnerName"):Connect(update)
 	cell:GetAttributeChangedSignal("OwnerUserId"):Connect(update)

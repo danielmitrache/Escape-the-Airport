@@ -1,7 +1,6 @@
 --!strict
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Icons = require(ReplicatedStorage.Shared.UIAssets)
-local HudButton = require(script.Parent.HudButton)
 local MilesHud = {}
 
 function MilesHud.Build(gui: ScreenGui, label: TextLabel)
@@ -21,16 +20,22 @@ function MilesHud.Build(gui: ScreenGui, label: TextLabel)
 	stroke.Thickness = 3
 	stroke.Transparency = 1
 	stroke.Parent = wallet
-	local plane = HudButton.New(wallet, "Plane", "", Icons.Plane)
+	-- The cash icon on its own, no button background behind it.
+	local plane = Instance.new("ImageLabel")
+	plane.Name = "Plane"
+	plane.Image = Icons.Miles
+	plane.BackgroundTransparency = 1
+	plane.ScaleType = Enum.ScaleType.Fit
 	plane.Size = UDim2.fromOffset(78, 78)
 	plane.Position = UDim2.fromOffset(0, 0)
-	plane.Active = false
-	plane.Selectable = false
+	plane.Parent = wallet
 	game:GetService("CollectionService"):RemoveTag(label, "HudChip")
 	label.Parent = wallet
-	label.Position = UDim2.fromOffset(90, 24)
+	-- Vertically centred on the icon.
+	label.AnchorPoint = Vector2.new(0, 0.5)
+	label.Position = UDim2.fromOffset(90, 39)
 	label.Size = UDim2.fromOffset(186, 48)
-	label.AnchorPoint = Vector2.zero
+	label.TextYAlignment = Enum.TextYAlignment.Center
 	label.BackgroundTransparency = 1
 	label.TextColor3 = Color3.fromRGB(115, 239, 80)
 	label.Font = Enum.Font.FredokaOne
@@ -58,7 +63,8 @@ function MilesHud.Build(gui: ScreenGui, label: TextLabel)
 	caption.TextColor3 = Color3.fromRGB(240, 240, 230)
 	caption.TextSize = 14
 	caption.TextXAlignment = Enum.TextXAlignment.Left
-	caption.Text = "MILES"
+	caption.Text = ""
+	caption.Visible = false
 	caption.Parent = wallet
 	local scale = Instance.new("UIScale")
 	scale.Parent = wallet
@@ -68,7 +74,7 @@ function MilesHud.Build(gui: ScreenGui, label: TextLabel)
 		wallet.Position = UDim2.fromOffset(if compact then 10 else 16, if compact then 10 else 16)
 		plane.Size = UDim2.fromOffset(if compact then 54 else 78, if compact then 54 else 78)
 		plane.Position = UDim2.fromOffset(0, if compact then 12 else 0)
-		label.Position = UDim2.fromOffset(if compact then 66 else 90, 24)
+		label.Position = UDim2.fromOffset(if compact then 66 else 90, 39)
 		caption.Position = UDim2.fromOffset(if compact then 68 else 92, 7)
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)

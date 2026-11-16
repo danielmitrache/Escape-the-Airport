@@ -26,7 +26,7 @@ local function refresh()
 	if replacing and not selected then replacing = nil end
 	local capacity = Perks.CellCapacity(player)
 	local summary = if replacing then "SPACE FULL / CHOOSE A GHOST TO REPLACE / CLOSE TO CANCEL"
-		else `{active}/{capacity} IN YOUR SPACE / {#entries - active} IN STORAGE / ONLY ACTIVE GHOSTS EARN MILES`
+		else `{active}/{capacity} IN YOUR SPACE / {#entries - active} IN STORAGE / ONLY ACTIVE GHOSTS EARN CASH`
 	if #entries == 0 then summary = "NO GHOSTS YET / HATCH A SUITCASE TO FIND YOUR FIRST GHOST" end
 	if gui.AbsoluteSize.X < 800 and not replacing and #entries > 0 then
 		summary = `{active}/{capacity} ACTIVE / {#entries - active} STORED`

@@ -48,6 +48,9 @@
         "ClaimOfflineMiles": {
           "$className": "RemoteEvent"
         },
+        "BuyCashPack": {
+          "$className": "RemoteEvent"
+        },
         "GhostChoice": {
           "$className": "RemoteEvent"
         },
@@ -57,6 +60,9 @@
         "TutorialSkip": {
           "$className": "RemoteEvent"
         },
+        "TutorialContinue": {
+          "$className": "RemoteEvent"
+        },
         "SellGhost": {
           "$className": "RemoteEvent"
         },
@@ -64,6 +70,12 @@
           "$className": "RemoteEvent"
         },
         "PassToggle": {
+          "$className": "RemoteEvent"
+        },
+        "RefreshPasses": {
+          "$className": "RemoteEvent"
+        },
+        "RequestGamePass": {
           "$className": "RemoteEvent"
         },
         "GiveUp": {

@@ -142,6 +142,8 @@ function GhostListView.New(gui: ScreenGui, title: string, activate: (any) -> ())
 				text.TextSize = 25
 				text.TextScaled = false
 				text.TextWrapped = true
+				-- The price (the line under the action) is drawn bigger.
+				text.RichText = true
 				row = { card = card, entry = entry, portrait = view, pictured = nil :: string? }
 				rows[entry.key] = row
 				button.Activated:Connect(function() activate(row.entry) end)
@@ -173,6 +175,10 @@ function GhostListView.New(gui: ScreenGui, title: string, activate: (any) -> ())
 			WindowUtil.SetText(f, "Info", `{data.era} / {data.destination}\n{Economy.FormatRate(data.rate)}`)
 			WindowUtil.SetText(f, "State", if entry.active then "IN YOUR SPACE" else "IN STORAGE", if entry.active then Color3.fromRGB(120, 230, 140) else Color3.fromRGB(180, 180, 170))
 			local text, confirm = buttonText(entry)
+			local action1, price = string.match(text, "^(.-)\n(.+)$")
+			if action1 and price then
+				text = `{action1}\n<font size="{if narrow then 32 else 38}">{price}</font>`
+			end
 			WindowUtil.SetButton(f.Action, text, if confirm then WindowUtil.Colors.Red elseif entry.active and title == "YOUR GHOSTS" then WindowUtil.Colors.Grey else WindowUtil.Colors.Green)
 			-- Rows are kept by key (an active ghost's is its pad), so redraw when the type changes.
 			if row.pictured ~= data.type and picture(row.portrait, data) then row.pictured = data.type end
@@ -184,10 +190,15 @@ function GhostListView.New(gui: ScreenGui, title: string, activate: (any) -> ())
 	function api.Open(open: boolean)
 		if open then WindowUtil.Open(gui) else gui.Enabled = false end
 	end
-	-- The same red X as the Ghost Index, where the old one was.
+	-- The same red X as the Ghost Index, inside the header bar: centred on it, off its right edge.
 	local oldClose = face:FindFirstChild("Close") :: GuiButton
-	local close = require(script.Parent.MenuVisuals).CloseButton(face, oldClose.Position).Root :: GuiButton
-	close.AnchorPoint = oldClose.AnchorPoint
+	local header = face:FindFirstChild("Header") :: GuiObject
+	local middle = header.Position.Y.Offset + header.Size.Y.Offset * (0.5 - header.AnchorPoint.Y)
+	-- The header is centred and Size.X.Offset narrower than the face; 12 px of green after the X.
+	local right = -header.Size.X.Offset / 2 + 12
+	local close = require(script.Parent.MenuVisuals).CloseButton(face, UDim2.new(1, -right, 0, middle)).Root :: GuiButton
+	close.AnchorPoint = Vector2.new(1, 0.5)
+	close.Size = UDim2.fromOffset(56, 54)
 	close.ZIndex = math.max(close.ZIndex, oldClose.ZIndex)
 	oldClose:Destroy()
 	close.Name = "Close"

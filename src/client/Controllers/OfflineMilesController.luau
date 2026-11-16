@@ -91,7 +91,7 @@ function Controller.Start()
 		local busy = player:GetAttribute("OfflineDoubleBusy") == true
 		local credit = player:GetAttribute("OfflineDoubleCredit") == true
 		local canDouble = product ~= nil and product.ProductId > 0 and not credit
-		amountLabel.Text = `+{formatMiles(shownAmount)} MILES`
+		amountLabel.Text = `+${formatMiles(shownAmount)}`
 		status.Text = if busy then "Waiting for Roblox purchase…" elseif credit then "Your purchased ×2 bonus is ready" else ""
 		collect.Price.Text = if credit then "COLLECT ×2" else "COLLECT"
 		collect.Root.Active, collect.Root.Selectable = not busy, not busy

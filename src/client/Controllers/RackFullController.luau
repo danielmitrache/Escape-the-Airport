@@ -83,7 +83,7 @@ local function render()
 			setText(card, "Rarity", string.upper(entry.Rarity or "?"), color)
 			setText(card, "Tag", if item.isNew then "★ NEW" else "ON RACK", if item.isNew then GOLD else SOFT)
 			local _, text = getButton(card)
-			text.Text = `SELL ✈ {Economy.FormatNumber(entry.Price or 0)}`
+			text.Text = `SELL {Economy.FormatCash(entry.Price or 0)}`
 			local stroke = (card:FindFirstChild("Face") :: Frame):FindFirstChild("Stroke") :: UIStroke?
 			if stroke then
 				stroke.Color = color:Lerp(CARD_STROKE, 0.35)

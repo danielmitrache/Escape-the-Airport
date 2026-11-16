@@ -27,6 +27,8 @@ local Util = Services.Parent:WaitForChild("Util")
 local Feedback = require(Util:WaitForChild("Feedback") :: ModuleScript) :: any
 local PerkEvents = require(Util:WaitForChild("PerkEvents") :: ModuleScript) :: any
 local OfflineMiles = require(Util.OfflineMiles)
+local CashPacks = require(Shared:WaitForChild("CashPacks") :: ModuleScript)
+local PassOwnership = require(Util.PassOwnership)
 
 local MonetizationService = {}
 
@@ -36,6 +38,8 @@ local productsById: { [string]: any } = {}
 local productsByProductId: { [number]: any } = {}
 local reviveCallbacks: { (player: Player) -> () } = {}
 local offlineCheckouts: { [Player]: { Id: string, Previous: any } } = {}
+local cashCheckouts: { [Player]: { Id: string, QuoteId: string } } = {}
+local lastCashRequest: { [Player]: number } = {}
 
 local function now(): number
 	return workspace:GetServerTimeNow()
@@ -43,6 +47,68 @@ end
 
 local function addMiles(player: Player, amount: number)
 	player:SetAttribute("Miles", ((player:GetAttribute("Miles") :: number?) or 0) + amount)
+end
+
+local function publishCashQuotes(player: Player, data: any)
+	for _, product in Config.Products do
+		if product.Grant.ProductionCash then
+			local quote = data.CashPackQuotes and data.CashPackQuotes[product.Id]
+			player:SetAttribute(`CashQuote_{product.Id}`, if quote then quote.Amount else nil)
+		end
+	end
+end
+
+local function cancelCashCheckout(player: Player, profile: any, checkout: any)
+	if cashCheckouts[player] ~= checkout then return end
+	local quotes = profile.Data.CashPackQuotes
+	local quote = quotes and quotes[checkout.Id]
+	if quote and quote.Id == checkout.QuoteId then quotes[checkout.Id] = nil end
+	cashCheckouts[player] = nil
+	player:SetAttribute("CashPackBusy", nil)
+	publishCashQuotes(player, profile.Data)
+end
+
+local function buyCashPack(player: Player, id: unknown, shownAmount: unknown)
+	if typeof(id) ~= "string" or typeof(shownAmount) ~= "number" or cashCheckouts[player] then return end
+	local time = os.clock()
+	if time - (lastCashRequest[player] or -math.huge) < 0.5 then return end
+	lastCashRequest[player] = time
+	local product = productsById[id]
+	local profile = DataService.GetProfile(player)
+	if not product or not product.Grant.ProductionCash or product.ProductId <= 0
+		or not profile or not profile:IsActive() or player:GetAttribute("DataLoaded") ~= true then return end
+	local data = profile.Data
+	data.CashPackQuotes = data.CashPackQuotes or {}
+	local quote = data.CashPackQuotes[id]
+	local amount = if quote then quote.Amount else CashPacks.Amount(product, CashPacks.Rate(player))
+	if amount <= 0 or shownAmount ~= amount then
+		Feedback.Send(player, "PurchaseFailed", { reason = "Your income changed. Check the cash amount and try again." })
+		return
+	end
+	if not quote then
+		quote = { Id = HttpService:GenerateGUID(false), Amount = amount }
+		data.CashPackQuotes[id] = quote
+	end
+	local checkout = { Id = id, QuoteId = quote.Id }
+	cashCheckouts[player] = checkout
+	player:SetAttribute("CashPackBusy", true)
+	publishCashQuotes(player, data)
+	-- Save the offered amount before Roblox can charge the player.
+	profile:Save()
+	local deadline = os.clock() + 15
+	while profile:IsActive() and player.Parent == Players and os.clock() < deadline do
+		if cashCheckouts[player] ~= checkout then return end
+		local saved = profile.LastSavedData.CashPackQuotes
+		local savedQuote = saved and saved[id]
+		if savedQuote and savedQuote.Id == quote.Id and savedQuote.Amount == amount then
+			local ok = pcall(MarketplaceService.PromptProductPurchase, MarketplaceService, player, product.ProductId)
+			if ok then return end
+			break
+		end
+		task.wait(0.1)
+	end
+	cancelCashCheckout(player, profile, checkout)
+	Feedback.Send(player, "PurchaseFailed", { reason = "Cash purchase could not start. Please try again." })
 end
 
 local function publishCredits(player: Player, data: any)
@@ -62,6 +128,8 @@ local function setPass(player: Player, pass: any, owned: boolean)
 	end
 end
 
+local ownership = PassOwnership.New(Config.Passes, setPass)
+
 -- Adds a boost's time to whatever is left of it.
 local function addBoost(player: Player, data: any, id: string)
 	local boost = Config.Boosts[id]
@@ -75,9 +143,23 @@ local function addBoost(player: Player, data: any, id: string)
 end
 
 -- What a product gives. data is the profile's data, so it is saved with the receipt.
-local function grant(player: Player, data: any, product: any, quiet: boolean?)
+local function grant(player: Player, data: any, product: any, quiet: boolean?): boolean?
 	if product.Once and data.Bought[product.Id] then return end
 	local what = product.Grant
+	if what.ProductionCash then
+		local quote = data.CashPackQuotes and data.CashPackQuotes[product.Id]
+		local amount = if quote then quote.Amount else CashPacks.Amount(product, CashPacks.Rate(player))
+		-- A receipt from outside the shop waits for production instead of awarding zero cash.
+		if not (amount > 0 and amount < math.huge) then return false end
+		addMiles(player, amount)
+		if quote then data.CashPackQuotes[product.Id] = nil end
+		local checkout = cashCheckouts[player]
+		if checkout and checkout.Id == product.Id then
+			cashCheckouts[player] = nil
+			player:SetAttribute("CashPackBusy", nil)
+		end
+		publishCashQuotes(player, data)
+	end
 	if what.Miles then
 		addMiles(player, what.Miles)
 	end
@@ -136,7 +218,9 @@ local function processReceipt(info: any): Enum.ProductPurchaseDecision
 	local data = profile.Data
 	local id = info.PurchaseId
 	if not table.find(data.Purchases, id) then
-		grant(player, data, product)
+		if grant(player, data, product) == false then
+			return Enum.ProductPurchaseDecision.NotProcessedYet
+		end
 		table.insert(data.Purchases, id)
 		while #data.Purchases > Config.ReceiptHistory do
 			table.remove(data.Purchases, 1)
@@ -204,25 +288,13 @@ local function claimOfflineMiles(player: Player, choice: unknown, shownAmount: u
 end
 
 local function checkPasses(player: Player)
-	-- In Studio the creator counts as owning every pass; there, only /grant gives one.
-	if RunServiceRoblox:IsStudio() then
-		return
-	end
-	for _, pass in Config.Passes do
-		if pass.GamePassId and pass.GamePassId > 0 then
-			task.spawn(function()
-				local ok, owned = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, pass.GamePassId)
-				if ok and owned and player.Parent then
-					setPass(player, pass, true)
-				end
-			end)
-		end
-	end
+	ownership.Refresh(player)
 end
 
 -- From the profile, as it loads (no yielding: DataService adds the offline Miles right after).
 local function onLoaded(player: Player, profile: any)
 	local data = profile.Data
+	publishCashQuotes(player, data)
 	-- An abandoned purchase dialog must not lock the hatcher on the next session.
 	-- A delayed receipt without a target becomes a saved finish credit.
 	data.PendingFinishHatch = {}
@@ -344,8 +416,7 @@ function MonetizationService.DebugBuy(player: Player, id: string): boolean
 	if not RunServiceRoblox:IsStudio() or not product or not profile then
 		return false
 	end
-	grant(player, profile.Data, product)
-	return true
+	return grant(player, profile.Data, product) ~= false
 end
 
 -- Exercise the same grant function using disposable attributes and profile data, without saves or remotes.
@@ -413,8 +484,16 @@ function MonetizationService.Init()
 	MarketplaceService.ProcessReceipt = processReceipt
 	local claimRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ClaimOfflineMiles") :: RemoteEvent
 	claimRemote.OnServerEvent:Connect(claimOfflineMiles)
+	local cashRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("BuyCashPack") :: RemoteEvent
+	cashRemote.OnServerEvent:Connect(buyCashPack)
+	local refreshPasses = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("RefreshPasses") :: RemoteEvent
+	refreshPasses.OnServerEvent:Connect(checkPasses)
+	local requestPass = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("RequestGamePass") :: RemoteEvent
+	requestPass.OnServerEvent:Connect(ownership.RequestPurchase)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		offlineCheckouts[player] = nil
+		cashCheckouts[player] = nil
+		lastCashRequest[player] = nil
 	end)
 	HatchService.OnFinishRequested(function(player: Player, machine: BasePart)
 		local profile = DataService.GetProfile(player)
@@ -437,6 +516,16 @@ function MonetizationService.Init()
 		if not ok then data.PendingFinishHatch = {} end
 	end)
 	MarketplaceService.PromptProductPurchaseFinished:Connect(function(userId: number, productId: number, purchased: boolean)
+		local cashProduct = productsByProductId[productId]
+		if cashProduct and cashProduct.Grant.ProductionCash then
+			local player = Players:GetPlayerByUserId(userId)
+			local checkout = player and cashCheckouts[player]
+			local profile = player and DataService.GetProfile(player)
+			if not purchased and player and checkout and checkout.Id == cashProduct.Id and profile then
+				cancelCashCheckout(player, profile, checkout)
+			end
+			return
+		end
 		local offlineProduct = productsById.DoubleOfflineMiles
 		if offlineProduct and productId == offlineProduct.ProductId then
 			local player = Players:GetPlayerByUserId(userId)
@@ -459,6 +548,7 @@ function MonetizationService.Init()
 			setPass(player, pass, true)
 			Feedback.Send(player, "RobuxPurchase", { name = pass.Name })
 		end
+		ownership.PromptFinished(player, gamePassId)
 	end)
 	Players.PlayerAdded:Connect(checkPasses)
 	for _, player in Players:GetPlayers() do

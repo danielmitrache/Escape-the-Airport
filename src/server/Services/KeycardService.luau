@@ -83,7 +83,9 @@ end
 
 local function getHiddenPoints(room: Model): { Attachment }
 	local points: { Attachment } = {}
-	for _, child in (room:FindFirstChild("Spawns") :: Folder):GetChildren() do
+	local spawns = room:FindFirstChild("Spawns")
+	if not spawns then return points end
+	for _, child in spawns:GetChildren() do
 		if child:IsA("Attachment") and string.match(child.Name, "^Item_") and child:GetAttribute("Hidden") == true then
 			table.insert(points, child)
 		end
@@ -171,6 +173,7 @@ end
 
 spawnCard = function(lock: Lock, cframe: CFrame, parent: Instance, actionText: string, holdSeconds: number)
 	local card = cardPrefab:Clone()
+	card:SetAttribute("KeycardDoorIndex", lock.index)
 	card:PivotTo(cframe)
 	setupPrompt(card, actionText, holdSeconds).Triggered:Connect(function(player: Player)
 		takeCard(lock, player)
@@ -304,20 +307,31 @@ local function lockRoom(room: Model, index: number, run)
 	if room:GetAttribute("PurgeVents") == true or room:GetAttribute("Purging") == true then
 		return
 	end
+	local state = run.data.Keycards
+	if state.locks[index] then return state.locks[index].locked end
 	local points = getHiddenPoints(room)
-	local door = room:FindFirstChild("Door") :: Model
-	local panel = door.PrimaryPart :: BasePart
-	local prompt = panel:FindFirstChildOfClass("ProximityPrompt") :: ProximityPrompt
-	prompt.ObjectText = "STAFF ONLY"
-	prompt.ActionText = "Locked"
+	local door = room:FindFirstChild("Door") :: Model?
+	local panel = door and door.PrimaryPart
+	local prompt = panel and panel:FindFirstChildOfClass("ProximityPrompt")
+	local exit = room:FindFirstChild("Exit") :: BasePart?
+	-- Never turn a door into STAFF ONLY unless this room can supply its own usable key.
+	if #points == 0 or not panel or not prompt or not exit then
+		warn(`[KeycardService] skipped lock in {room.Name}: missing key hiding point or door setup`)
+		return false
+	end
+	local point = points[state.pointRng:NextInteger(1, #points)]
 
 	-- The kit's pivot goes on the door's surface on the room's side, facing into the room.
-	local inward = -(room:FindFirstChild("Exit") :: BasePart).CFrame.LookVector
+	local inward = -exit.CFrame.LookVector
 	local surface = panel.Position + inward * (panel.Size.Z / 2)
 	local recording = room:GetAttribute("ClosedCircuit") == true
 	local kit = (if recording then circuitKitPrefab else kitPrefab):Clone()
 	kit:PivotTo(CFrame.lookAt(surface, surface + inward))
+	local lock: Lock = { index = index, room = room, point = point, kit = kit, card = nil, locked = true }
+	spawnHiddenCard(lock)
 	kit.Parent = room
+	prompt.ObjectText = "STAFF ONLY"
+	prompt.ActionText = "Locked"
 	-- Older sectors replace the gate number. CLOSED CIRCUIT's authored lower sign keeps both
 	-- the number and the UNRECORDED destination visible above the door.
 	local trim = room:FindFirstChild("GateTrim")
@@ -326,18 +340,15 @@ local function lockRoom(room: Model, index: number, run)
 		header:Destroy()
 	end
 
-	local state = run.data.Keycards
-	local point = points[state.pointRng:NextInteger(1, #points)]
 	room:SetAttribute("Locked", true)
 	room:SetAttribute("KeycardPoint", point.Name)
-	local lock: Lock = { index = index, room = room, point = point, kit = kit, card = nil, locked = true }
 	state.locks[index] = lock
-	spawnHiddenCard(lock)
+	return true
 end
 
 -- The tutorial locks its own room (TutorialService).
 KeycardService.LockRoom = function(room: Model, index: number, run)
-	lockRoom(room, index, run)
+	return lockRoom(room, index, run)
 end
 
 -- Where a locked room's keycard is now, if it is lying somewhere (not held, not used).
@@ -393,6 +404,10 @@ local function onRoomGenerated(room: Model, index: number, run)
 end
 
 local function canOpenDoor(index: number, player: Player, run): boolean
+	if run.tutorial and index >= 2 then
+		local step = player:GetAttribute("TutorialStep")
+		if step == "Door1" or step == "Flashlight" or step == "PizzaPickup" or step == "PizzaEat" then return false end
+	end
 	local lock = run.data.Keycards.locks[index]
 	return not lock or not lock.locked or heldLock[player] == lock or hasMasterKey(player)
 end
@@ -442,6 +457,7 @@ function KeycardService.Init()
 		circuitKitPrefab.PrimaryPart = circuitKitPrefab:FindFirstChild("Root") :: BasePart?
 	end
 	assert(cardPrefab.PrimaryPart, "Items/Keycard: missing PrimaryPart")
+	assert((cardPrefab.PrimaryPart :: BasePart):FindFirstChildOfClass("ProximityPrompt"), "Items/Keycard: missing ProximityPrompt")
 	assert(masterPrefab.PrimaryPart, "Items/MasterKey: missing PrimaryPart")
 	assert(
 		(masterPrefab.PrimaryPart :: BasePart):FindFirstChildOfClass("ProximityPrompt"),

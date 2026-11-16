@@ -23,7 +23,7 @@ local function refresh()
     local entries = View.Read()
     view.Update(entries, if #entries > 0 then `{#entries} GHOSTS / IN YOUR SPACE AND STORAGE / TAP SELL TWICE TO CONFIRM` else "NO GHOSTS TO SELL / HATCH A SUITCASE FIRST", function(entry)
         local sure = confirmKey == entry.key
-        return `{if sure then "CONFIRM SALE" else "SELL GHOST"}\n{Economy.FormatNumber(Economy.GhostPrice(entry.data))} MILES`, sure
+        return `{if sure then "CONFIRM SALE" else "SELL GHOST"}\n{Economy.FormatCash(Economy.GhostPrice(entry.data))}`, sure
     end)
 end
 

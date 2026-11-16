@@ -33,6 +33,7 @@ local countVersion = 0
 local baseColor = Color3.fromRGB(255, 205, 60)
 
 local desk: any
+local guidedStep: string? = nil
 local function refresh()
 	if desk then desk.Update(player) end
 end
@@ -50,7 +51,8 @@ local function countTo(target: number)
 	local start = shownMiles
 	if target > start then
 		pop(milesLabel, 1.08)
-		milesLabel.TextColor3 = Color3.fromRGB(255, 235, 140)
+		-- A brighter green while it counts up; the balance always reads as money.
+		milesLabel.TextColor3 = Color3.fromRGB(190, 255, 150)
 	elseif target < start then
 		pop(milesLabel, 0.85)
 	end
@@ -60,10 +62,10 @@ local function countTo(target: number)
 		while mine == countVersion do
 			local t = math.clamp((os.clock() - began) / seconds, 0, 1)
 			shownMiles = start + (target - start) * (1 - (1 - t) ^ 2)
-			milesLabel.Text = Economy.FormatNumber(shownMiles)
+			milesLabel.Text = Economy.FormatCash(shownMiles)
 			if t >= 1 then
 				shownMiles = target
-				milesLabel.Text = Economy.FormatNumber(target)
+				milesLabel.Text = Economy.FormatCash(target)
 				TweenService:Create(milesLabel, TweenInfo.new(0.4), { TextColor3 = baseColor }):Play()
 				break
 			end
@@ -156,6 +158,7 @@ function ShopController.Start()
 		countTo((player:GetAttribute("Miles") :: number?) or 0)
 	end)
 	player:GetAttributeChangedSignal("BestGate"):Connect(refresh)
+	player:GetAttributeChangedSignal("TutorialStep"):Connect(refresh)
 	;((ReplicatedStorage:WaitForChild("Remotes") :: Folder):WaitForChild("Feedback") :: RemoteEvent).OnClientEvent:Connect(onFeedback)
 	for _, product in products do
 		player:GetAttributeChangedSignal(`Upgrade_{product.Id}`):Connect(refresh)
@@ -164,6 +167,23 @@ function ShopController.Start()
 	task.spawn(function()
 		while true do
 			task.wait(CHECK_INTERVAL)
+			local step = player:GetAttribute("TutorialStep")
+			local upgrade = if step == "UpgradeBattery" then "Battery" elseif step == "UpgradeMalaise" then "Malaise" else nil
+			if upgrade then
+				local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+				local counter = getDesk()
+				if root and counter and (root.Position - counter.Position).Magnitude <= Config.MaxDistance
+					and player:GetAttribute("RunId") == nil and player:GetAttribute("ExitBlackout") ~= true
+					and (guidedStep ~= step or not gui.Enabled) then
+					setOpen(true)
+					guidedStep = step
+					local card = cards[upgrade]
+					if card then desk.List.CanvasPosition = Vector2.new(0, math.max(0, desk.List.CanvasPosition.Y + card.AbsolutePosition.Y - desk.List.AbsolutePosition.Y - 8)) end
+				end
+			elseif guidedStep then
+				guidedStep = nil
+				setOpen(false)
+			end
 			if gui.Enabled then
 				local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 				local desk = getDesk()
@@ -175,7 +195,7 @@ function ShopController.Start()
 		end
 	end)
 	shownMiles = (player:GetAttribute("Miles") :: number?) or 0
-	milesLabel.Text = Economy.FormatNumber(shownMiles)
+	milesLabel.Text = Economy.FormatCash(shownMiles)
 	refresh()
 end
 

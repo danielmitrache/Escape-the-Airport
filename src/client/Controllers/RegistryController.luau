@@ -529,7 +529,7 @@ local function simplifyDetail()
 	end
 	local rateCaption = fields:FindFirstChild("Rate") and (fields:FindFirstChild("Rate") :: Frame):FindFirstChild("Caption") :: TextLabel?
 	if rateCaption then
-		rateCaption.Text = "MILES/S"
+		rateCaption.Text = "$/S"
 	end
 	local fieldGrid = fields:FindFirstChildOfClass("UIGridLayout") :: UIGridLayout
 	fieldGrid.SortOrder = Enum.SortOrder.LayoutOrder
@@ -544,7 +544,7 @@ local function simplifyDetail()
 	file.Size = UDim2.new(1, 0, 0, 150)
 	local bestCaption = (detail:FindFirstChild("BestRate", true) :: Frame):FindFirstChild("Caption") :: TextLabel?
 	if bestCaption then
-		bestCaption.Text = "BEST MILES/S"
+		bestCaption.Text = "BEST $/S"
 	end
 	local caption = right:WaitForChild("ListCaption") :: TextLabel
 	caption.Text = "YOUR CAPTURES"

@@ -57,9 +57,10 @@ local QueueService = {}
 type RunState = {
 	bag: Revamp.Bag,
 	rng: Random,
-	earlyRng: Random,
-	earlyRemaining: number,
-	earlySkip: number,
+	quotaRng: Random,
+	quotaBand: number,
+	quotaRemaining: number,
+	quotaSkip: number,
 	lastQueueIndex: number,
 	queues: { [number]: Queue },
 }
@@ -385,21 +386,37 @@ local function onRoomGenerated(room: Model, index: number, run: any)
 		or room:GetAttribute("BlindSpot") then
 		return
 	end
+	-- PurgeService marks the room before this callback, even while its gas is still inactive.
+	if index >= 26 and index <= 80 and room:GetAttribute("PurgeVents") == true then
+		return
+	end
 	local points = getQueuePoints(room)
 	if #points == 0 then
 		return
 	end
-	if index <= 25 then
-		-- A run quota rather than independent rolls: 2-3 encounters, with at least
-		-- one clear room between them. Ineligible rooms never consume the quota.
-		if state.earlyRemaining == 0 then return end
-		if state.earlySkip > 0 then
-			state.earlySkip -= 1
+	local bandIndex, quota = nil, nil
+	for i, band in Config.RoomQuotas do
+		if index <= band.LastRoom then
+			bandIndex, quota = i, band
+			break
+		end
+	end
+	if quota then
+		if state.quotaBand ~= bandIndex then
+			state.quotaBand = bandIndex :: number
+			state.quotaRemaining = quota.Count
+			state.quotaSkip = state.quotaRng:NextInteger(0, 2)
+		end
+		-- Each band has its own fixed quota; leave at least one room between encounters.
+		-- Excluded rooms consume neither encounters nor random skips.
+		if state.quotaRemaining == 0 then return end
+		if state.quotaSkip > 0 then
+			state.quotaSkip -= 1
 			return
 		end
 		if state.lastQueueIndex == index - 1 then return end
-		state.earlyRemaining -= 1
-		state.earlySkip = state.earlyRng:NextInteger(0, 2)
+		state.quotaRemaining -= 1
+		state.quotaSkip = state.quotaRng:NextInteger(0, 2)
 	elseif not Revamp.DrawSpaced(state.bag, Revamp.Difficulty(index).Queue, state.lastQueueIndex == index - 1) then
 		return
 	end
@@ -467,13 +484,13 @@ function QueueService.Init()
 	lookRemote.OnServerEvent:Connect(onCameraLook)
 	-- Own streams: queues must not change which rooms a seed generates.
 	RunService.OnRunCreated(function(run)
-		local earlyRng = Random.new(run.seed + 18)
 		run.data.Queue = {
 			bag = Revamp.Bag(run.seed + 16),
 			rng = Random.new(run.seed + 17),
-			earlyRng = earlyRng,
-			earlyRemaining = earlyRng:NextInteger(2, 3),
-			earlySkip = earlyRng:NextInteger(0, 2),
+			quotaRng = Random.new(run.seed + 18),
+			quotaBand = 0,
+			quotaRemaining = 0,
+			quotaSkip = 0,
 			lastQueueIndex = -math.huge,
 			queues = {},
 		} :: RunState

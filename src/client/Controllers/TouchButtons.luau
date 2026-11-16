@@ -1,5 +1,5 @@
 --!strict
--- The run's touch buttons (Light, Eat, Sit), on phones and tablets only. ContextActionService's own
+-- The run's touch buttons (Use, Eat, Sit), on phones and tablets only. ContextActionService's own
 -- buttons place themselves around the jump button wherever there is room, which on a small screen
 -- is half off it. These sit in a fixed arc beside the jump button instead, sized from it, and show
 -- only inside a run. Each one calls the same function as its key.
@@ -148,6 +148,10 @@ local function find(title: string): TextButton?
 		end
 	end
 	return nil
+end
+
+function TouchButtons.GetButton(title: string): TextButton?
+	return find(title)
 end
 
 -- A button that calls for attention (the tutorial's flashlight): it glows and pulses until turned off.

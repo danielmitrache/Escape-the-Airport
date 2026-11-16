@@ -39,16 +39,36 @@ local function isExposed(player: Player, run: any): boolean
 	return humanoid.SeatPart == nil and (not index or not protectedGate(run, index))
 end
 
+-- Everyone in the run already out of the wave's reach: the announcement need not drag on.
+local function everyoneSafe(run): boolean
+	if #run.players == 0 then
+		return false
+	end
+	for _, player in run.players do
+		if isExposed(player, run) then
+			return false
+		end
+	end
+	return true
+end
+
 local function runWave(run)
+	local started = os.clock()
 	task.wait(Config.SeatGrace)
-	local deadline = os.clock() + Config.WaveSeconds - Config.SeatGrace
+	local deadline = started + Config.WaveSeconds
 	local fainted: { [Player]: boolean } = {}
 	while os.clock() < deadline and not run.ended do
+		local anyExposed = false
 		for _, player in table.clone(run.players) do
 			if not fainted[player] and isExposed(player, run) then
+				anyExposed = true
 				fainted[player] = true
 				task.spawn(ExitService.Faint, player, "fainted in The Announcement")
 			end
+		end
+		-- Nobody standing: the wave passes sooner (a player who stands up later still faints).
+		if not anyExposed and everyoneSafe(run) then
+			deadline = math.min(deadline, started + Config.SeatedWaveSeconds)
 		end
 		task.wait(Config.CheckInterval)
 	end
@@ -85,14 +105,24 @@ local function announce(run): boolean
 	delay.cancelWarning = false
 	setPhase(run, "Warning")
 	local deadline = os.clock() + Config.WarningSeconds
+	local hurried = false
 	while os.clock() < deadline and not run.ended do
 		task.wait(0.1)
 		if delay.cancelWarning then
 			delay.cancelWarning = false
+			run.state:SetAttribute("AnnouncementHurry", nil)
 			setPhase(run, "None")
 			return false
 		end
+		-- Everyone seated: the wave comes soon (clients start the build-up on AnnouncementHurry).
+		if not hurried and everyoneSafe(run) then
+			hurried = true
+			deadline = math.min(deadline, os.clock() + Config.SeatedWarningSeconds)
+			run.state:SetAttribute("AnnouncementHurry", true)
+			print(`[EntityService] run {run.id}: everyone seated, the wave comes sooner`)
+		end
 	end
+	run.state:SetAttribute("AnnouncementHurry", nil)
 	if not run.ended and not protectedGate(run, RoomService.GetCurrentDoor(run)) then
 		setPhase(run, "Wave")
 		runWave(run)
@@ -114,6 +144,11 @@ function EntityService.Delay(run: any, seconds: number): boolean
 	end
 	delay.extra += seconds
 	return true
+end
+
+-- Studio tests (RunTester "announce"): an announcement right now, outside the run's cycle.
+function EntityService.DebugAnnounce(run: any)
+	task.spawn(announce, run)
 end
 
 local function cycle(run, rng: Random)

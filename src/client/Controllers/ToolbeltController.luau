@@ -97,6 +97,10 @@ local function pick(id: string)
 	selected = id
 end
 
+function ToolbeltController.GetSelected(): string
+	return selected
+end
+
 -- Holding the sensor is having it picked: ask the server to match, a few times at most.
 local function syncSensor()
 	if not inRun or level("Sensor") <= 0 then
@@ -544,7 +548,7 @@ function ToolbeltController.Start()
 			useSelected()
 		end
 	end)
-	useButton = TouchButtons.Add("USE", 4, useSelected)
+	useButton = TouchButtons.Add("USE", 1, useSelected)
 
 	for _, id in { "Upgrade_Sensor", "Upgrade_Delay", "Upgrade_Adrenaline" } do
 		player:GetAttributeChangedSignal(id):Connect(rebuild)

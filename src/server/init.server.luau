@@ -47,6 +47,7 @@ local services = {
 	load("GhostBuyerService"),
 	load("RecordService"),
 	load("TutorialService"),
+	load("FunnelService"),
 	load("DataService"),
 	-- Robux and pass toggles, once profiles exist.
 	load("MonetizationService"),

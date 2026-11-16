@@ -33,7 +33,7 @@ function Collection.New(gui: ScreenGui, activate: (any) -> (), picture: (Viewpor
 	local activeHeader = V.Text(list, "ActiveHeader", "IN YOUR SPACE", UDim2.new(1, 0, 0, 38), UDim2.new(), 30, nil, true)
 	activeHeader.LayoutOrder = 0
 	local storedHeader = V.Text(list, "StoredHeader", "STORAGE", UDim2.new(1, 0, 0, 38), UDim2.new(), 30, nil, true)
-	local notice = V.Text(window, "Notice", "Only placed ghosts earn Miles", UDim2.new(1, -36, 0, 28), UDim2.new(0, 18, 1, -130), 20)
+	local notice = V.Text(window, "Notice", "Only placed ghosts earn cash", UDim2.new(1, -36, 0, 28), UDim2.new(0, 18, 1, -130), 20)
 	local best = M.Action(window, "EquipBest", "EQUIP BEST", M.Gold, UDim2.new(1, -40, 0, 82), UDim2.new(0, 20, 1, -98), 42)
 	local fitScale = Instance.new("UIScale")
 	fitScale.Name, fitScale.Parent = "FitScale", window
@@ -59,7 +59,7 @@ function Collection.New(gui: ScreenGui, activate: (any) -> (), picture: (Viewpor
 		activeHeader.Text, storedHeader.Text = `IN YOUR SPACE  {active}/{capacity}`, `STORAGE  {#entries - active}`
 		activeHeader.TextColor3, storedHeader.TextColor3 = M.Green, Color3.fromRGB(255, 210, 71)
 		storedHeader.LayoutOrder, storedHeader.Visible = active + 1, #entries - active > 0
-		notice.Text = if string.find(summary, "REPLACE") then "SPACE FULL / TAP A GHOST TO REPLACE" elseif #entries == 0 then "Hatch a suitcase to find your first ghost!" else "Only placed ghosts earn Miles"
+		notice.Text = if string.find(summary, "REPLACE") then "SPACE FULL / TAP A GHOST TO REPLACE" elseif #entries == 0 then "Hatch a suitcase to find your first ghost!" else "Only placed ghosts earn cash"
 		local keep = {}
 		for index, entry in entries do
 			keep[entry.key] = true

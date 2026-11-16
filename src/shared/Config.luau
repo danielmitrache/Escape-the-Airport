@@ -221,39 +221,42 @@ local Config = {
 	-- read through shared/Perks:
 	--   MilesMult, SpeedMult, HatchMult, MalaiseMult, GazeMult, SlowMult, FlashlightRange  (multiplied)
 	--   Luck, Revives, CarryBonus, PadBonus, MachineBonus, RackBonus, StartPizza  (added)
-	--   NightVision, CleanerRepel, KeycardXray  (on or off)
+	--   NightVision, CleanerRepel, KeycardXray, PizzaXray  (on or off)
 	Monetization = {
+		-- All cash packs scale from this reference, using their configured Robux prices.
+		CashPackReference = { Price = 19, Hours = 2 },
 		-- Toggle: the player can turn it off and on in the inventory. Short: the line on its shop card.
 		-- ProductId on a pass also keeps pending receipts from the former product valid after migration.
 		Passes = {
-			{ Id = "DoubleMiles", Name = "2× MILES", GamePassId = 2075529981, Price = 399, Short = "Twice the Miles, forever", Description = "Ghosts make twice the Miles, and every run pays double.", Effects = { MilesMult = 2 } },
+			{ Id = "DoubleMiles", Name = "2× CASH", GamePassId = 2075529981, Price = 399, Short = "Twice the cash, forever", Description = "Ghosts make twice the cash, and every run pays double.", Effects = { MilesMult = 2 } },
 			{ Id = "FastHatch", Name = "FAST HATCH", GamePassId = 2074576042, Price = 249, Short = "Hatch twice as fast", Description = "Suitcases hatch twice as fast.", Effects = { HatchMult = 0.5 } },
 			{ Id = "BiggerRack", Hidden = true, Name = "BIGGER SUITCASE STORAGE", GamePassId = 2075362013, Price = 149, Short = "10 rack spots instead of 6", Description = "4 more spots on your luggage rack: 10 instead of 6.", Effects = { RackBonus = 4 } },
 			{ Id = "BigBackpack", Name = "BIG BACKPACK", GamePassId = 2076148031, Price = 199, Toggle = true, Short = "Carry 5 suitcases", Description = "Carry 5 suitcases instead of 3, and they slow you down half as much.", Effects = { CarryBonus = 2, SlowMult = 0.5 } },
-			{ Id = "NightVision", Name = "NIGHT VISION GOGGLES", GamePassId = 2075751987, Price = 349, Toggle = true, Short = "See in the dark", Description = "See in the dark, always. No battery, and the Cleaner does not notice.", Effects = { NightVision = true } },
-			{ Id = "QueueMask", Name = "ENTITY MASK", GamePassId = 2075884067, Price = 249, Toggle = true, Short = "The Queue takes twice as long", Description = "Looking at The Queue builds up half as fast.", Effects = { GazeMult = 0.5 } },
+			{ Id = "NightVision", Name = "NIGHT VISION GOGGLES", GamePassId = 2075751987, Price = 399, Toggle = true, Short = "See in the dark", Description = "See in the dark, always. No battery, and the Cleaner does not notice.", Effects = { NightVision = true } },
+			{ Id = "QueueMask", Name = "THE EYE MASK", GamePassId = 2075884067, Price = 149, Toggle = true, Short = "The Eye takes twice as long", Description = "Looking at The Eye builds up half as fast.", Effects = { GazeMult = 0.5 } },
 			{ Id = "GuardianAngel", Name = "GUARDIAN ANGEL", GamePassId = 2074246017, Price = 399, Toggle = true, Short = "One free revive per run", Description = "Once per run, when you faint, you get back up where you fell, suitcases and all.", Effects = { Revives = 1 } },
 			{ Id = "KeycardXray", Name = "KEYCARD XRAY VISION", GamePassId = 2088290673, ProductId = 3729563453, Price = 399, Toggle = true, Short = "See where the keycard hides", Description = "In a STAFF ONLY room, the hidden keycard shows through walls.", Effects = { KeycardXray = true } },
+			{ Id = "PizzaXray", Name = "PIZZA XRAY", GamePassId = 2089733662, Price = 99, Toggle = true, Short = "Spot pizza through walls", Description = "Outlines pizza through walls in your current room.", Effects = { PizzaXray = true } },
 		},
 		-- Grants: Miles, timed Boosts, selected-hatcher finish, Revive tokens, and the fixed StarterGhost.
 		-- Once products remain marked owned. ContextOnly products never appear in the SHOP catalog.
 		Products = {
-			{ Id = "StarterPack", Name = "STARTER PACK", ProductId = 3729561248, Price = 99, Once = true, Short = "Legendary Jet Lag + 1,000,000 Miles + 3 revives", Description = "A guaranteed Legendary Jet Lag ghost, 1,000,000 Miles and 3 saved revives. One per player.", Grant = { Miles = 1000000, Revive = 3, StarterGhost = true } },
-			{ Id = "MilesS", Name = "SMALL MILES PACK", ProductId = 3729561361, Price = 9, Short = "500,000 Miles", Grant = { Miles = 500000 } },
-			{ Id = "MilesM", Name = "MEDIUM MILES PACK", ProductId = 3729561426, Price = 19, Short = "1,500,000 Miles", Grant = { Miles = 1500000 } },
-			{ Id = "MilesL", Name = "LARGE MILES PACK", ProductId = 3729561572, Price = 49, Short = "5,000,000 Miles", Grant = { Miles = 5000000 } },
-			{ Id = "MilesXL", Name = "EXTRA LARGE MILES PACK", ProductId = 3729561706, Price = 299, Short = "50,000,000 Miles", Grant = { Miles = 50000000 } },
+			{ Id = "StarterPack", Name = "STARTER PACK", ProductId = 3729561248, Price = 99, Once = true, Short = "Legendary Jet Lag + $1,000,000 + 3 revives", Description = "A guaranteed Legendary Jet Lag ghost, $1,000,000 and 3 saved revives. One per player.", Grant = { Miles = 1000000, Revive = 3, StarterGhost = true } },
+			{ Id = "MilesS", Name = "SMALL CASH PACK", ProductId = 3729561361, Price = 9, Short = "Scales with your income", Grant = { ProductionCash = true } },
+			{ Id = "MilesM", Name = "MEDIUM CASH PACK", ProductId = 3729561426, Price = 19, Short = "2 hours of your income", Grant = { ProductionCash = true } },
+			{ Id = "MilesL", Name = "LARGE CASH PACK", ProductId = 3729561572, Price = 49, Short = "Scales with your income", Grant = { ProductionCash = true } },
+			{ Id = "MilesXL", Name = "EXTRA LARGE CASH PACK", ProductId = 3729561706, Price = 299, Short = "Scales with your income", Grant = { ProductionCash = true } },
 			{ Id = "SkipHatch", Name = "FINISH HATCH", ProductId = 3729561781, Price = 29, ContextOnly = true, Short = "Finish this suitcase now", Description = "Finish the suitcase at the hatcher you selected.", Grant = { Skip = "Selected" } },
-			{ Id = "DoubleOfflineMiles", Name = "X2 OFFLINE MILES", ProductId = 3730266486, Price = 49, ContextOnly = true, Grant = { DoubleOffline = true } },
+			{ Id = "DoubleOfflineMiles", Name = "X2 OFFLINE CASH", ProductId = 3730266486, Price = 49, ContextOnly = true, Grant = { DoubleOffline = true } },
 			{ Id = "SecondWind", Name = "1 REVIVE", ProductId = 3730003409, LegacyProductIds = { 3729561878 }, Price = 35, Short = "A revive for your next faint", Description = "Get back up where you fainted, suitcases and all.", Grant = { Revive = 1 } },
 			{ Id = "Revives3", Name = "3 REVIVES", ProductId = 3730003504, Price = 89, Short = "3 saved revives", Description = "Keep 3 revives for future runs.", Grant = { Revive = 3 } },
 			{ Id = "Revives5", Name = "5 REVIVES", ProductId = 3730003567, Price = 135, Short = "5 saved revives", Description = "Keep 5 revives for future runs.", Grant = { Revive = 5 } },
 			{ Id = "Revives10", Name = "10 REVIVES", ProductId = 3730003633, Price = 249, Short = "10 saved revives", Description = "Keep 10 revives for future runs.", Grant = { Revive = 10 } },
-			{ Id = "DoubleMilesHour", Name = "2× MILES (1 HOUR)", ProductId = 3729561932, Price = 19, Short = "Twice the Miles for an hour", Grant = { Boosts = { "DoubleMilesHour" } } },
+			{ Id = "DoubleMilesHour", Name = "2× CASH (1 HOUR)", ProductId = 3729561932, Price = 19, Short = "Twice the cash for an hour", Grant = { Boosts = { "DoubleMilesHour" } } },
 		},
 		-- Timed: the clock is server time and keeps running while the player is away.
 		Boosts = {
-			DoubleMilesHour = { Name = "2× MILES", Seconds = 3600, Effects = { MilesMult = 2 } },
+			DoubleMilesHour = { Name = "2× CASH", Seconds = 3600, Effects = { MilesMult = 2 } },
 		},
 		-- Revives: back up with this much Malaise, safe from fainting for this long. Without a free
 		-- one, a fainting player is down for DownedSeconds with SECOND WIND on offer.
@@ -369,13 +372,23 @@ local Config = {
 		Rooms = { "Corridor_A", "WaitingRoom_A", "Security_A", "Corridor_B" },
 		Seed = 20261107,
 		DarkRoom = 2,
+		PizzaRoom = 2,
+		PizzaMalaise = 75,
 		LockedRoom = 3,
 		SuitcaseRoom = 3,
 		SuitcaseRarity = "Uncommon",
 		ExitRoom = 4,
 		-- The tutorial's hatch, whatever the rarity.
 		HatchSeconds = 10,
+		ExtractionCash = 6000,
+		UpgradeOrder = { "Battery", "Malaise" },
+		InfoReadSeconds = 2,
 		CheckInterval = 0.25,
+		-- A player who has not been through the terminal yet first spawns on the hangar's red
+		-- carpet (Hangar/Decor/Carpet), this far along it from its centre towards the gates
+		-- (-Z), facing them. Only within SpawnMoveRadius of the SpawnLocation (not walked off yet).
+		CarpetSpawnAhead = 8,
+		SpawnMoveRadius = 15,
 		-- Arrows (client): spacing along the path, how many at most, and their colour.
 		ArrowSpacing = 3.5,
 		-- How far ahead of the player the trail starts: further in a run, where the camera is at the
@@ -387,6 +400,10 @@ local Config = {
 		PathInterval = 0.6,
 		-- Studio only: "/tutorial" in chat starts it again.
 		DebugCommand = "/tutorial",
+	},
+	Analytics = {
+		Enabled = true,
+		RunFunnelName = "TerminalRunV1",
 	},
 	-- Selling: a suitcase off the rack (in the owner's cell, or in the RACK FULL window), a ghost
 	-- only at the GHOST BUYER counter in the hangar.
@@ -815,8 +832,13 @@ local Config = {
 	Queue = {
 		-- Neither QueueService nor QueueController is loaded while this is false.
 		Enabled = true,
-		-- Two or three encounters in eligible rooms 10-25; later districts use shuffled odds.
+		-- Fixed encounter quotas through room 80; ineligible rooms never consume them.
 		MinRoomIndex = 10,
+		RoomQuotas = {
+			{ LastRoom = 25, Count = 1 },
+			{ LastRoom = 50, Count = 2 },
+			{ LastRoom = 80, Count = 3 },
+		},
 		Tick = 0.1,
 		-- The figure appears when the door into its room opens. It stays until its eyes and a player's
 		-- eyes can see a substantial part of it, then this long.
@@ -987,6 +1009,10 @@ local Config = {
 		WarningSeconds = 12,
 		WaveSeconds = 6,
 		WaveFadeSeconds = 1,
+		-- Once every player in the run is safe (seated, or in a protected room), the warning ends
+		-- this soon and the wave lasts only this long, so nobody sits through the full timers.
+		SeatedWarningSeconds = 3,
+		SeatedWaveSeconds = 3,
 		-- A last moment to sit down when the wave hits; then standing at any check means fainting.
 		SeatGrace = 0.5,
 		CheckInterval = 0.25,

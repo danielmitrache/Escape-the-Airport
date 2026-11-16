@@ -16,6 +16,7 @@
 --   takeBattery, m    -> the first player takes battery model m, as its prompt would
 --   openDoor          -> the first player opens their current door, as its prompt would
 --   queueHere, _, n   -> The Queue appears in the first player's room, n studs ahead (default 14)
+--   announce          -> The Announcement starts now in the first player's run
 
 local Players = game:GetService("Players")
 local RunServiceRoblox = game:GetService("RunService")
@@ -73,6 +74,13 @@ function RunTester.Init()
 					pressure = member:GetAttribute("CoopPressure"), names = member:GetAttribute("CoopRearNames") })
 			end
 			return report
+		end
+		if command == "announce" then
+			local player = Players:GetPlayers()[1]
+			local run = player and RunService.GetRun(player)
+			if not run then return false end
+			require(Services.EntityService).DebugAnnounce(run)
+			return true
 		end
 		if command == "coopPreviewFaint" then
 			return require(script.Parent.CoopQA).PreviewFaint(assert(Players:GetPlayers()[1]))

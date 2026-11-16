@@ -453,7 +453,7 @@ end
 local function addSellPrompt(part: BasePart, objectText: string, price: number): ProximityPrompt
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = SELL_PROMPT
-	prompt.ActionText = `Sell for {price} Miles`
+	prompt.ActionText = `Sell for ${price}`
 	prompt.ObjectText = objectText
 	prompt.KeyboardKeyCode = SellConfig.KeyCode
 	prompt.GamepadKeyCode = Enum.KeyCode.ButtonY

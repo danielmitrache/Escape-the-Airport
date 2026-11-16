@@ -43,6 +43,7 @@ local TEMPLATE = {
 	CarouselMisses = 0,
 	-- The first-time tutorial's step (TutorialService); "" until decided, "Done" once over.
 	Tutorial = "",
+	TutorialRewards = { ExtractionCash = false },
 	LastSeen = 0,
 	OfflineMiles = 0,
 	OfflineDouble = {},
@@ -53,6 +54,8 @@ local TEMPLATE = {
 	Boosts = {},
 	Credits = { Revive = 0, FinishHatch = 0 },
 	PendingFinishHatch = {},
+	-- Cash offered before opening a Robux prompt, retained for delayed receipts and rejoins.
+	CashPackQuotes = {},
 	Bought = {},
 	StudioPasses = {},
 	-- Passes bought as a one-time developer product (before they existed as game passes), and the

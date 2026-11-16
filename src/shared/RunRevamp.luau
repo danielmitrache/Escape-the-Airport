@@ -8,7 +8,7 @@ local difficulty = {
 	{ Blackout = {2, 5}, Lock = {2, 6}, Queue = {1, 9}, Malaise = 1.00, Interval = {70, 110} },
 	{ Blackout = {3, 6}, Lock = {3, 7}, Queue = {3, 17}, Malaise = 1.10, Interval = {62, 100} },
 	{ Blackout = {4, 6}, Lock = {4, 7}, Queue = {2, 8}, Malaise = 1.20, Interval = {55, 90} },
-	{ Blackout = {5, 6}, Lock = {4, 6}, Queue = {2, 6}, Malaise = 1.30, Interval = {48, 80} },
+	{ Blackout = {5, 6}, Lock = {4, 6}, Queue = {3, 17}, Malaise = 1.30, Interval = {48, 80} },
 }
 
 local features: {[number]: string} = {
