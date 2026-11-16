@@ -1,5 +1,5 @@
 --!strict
--- KEYCARD XRAY VISION (Robux): with the perk on, every keycard lying in the player's own run shows
+-- KEYCARD XRAY VISION (Robux): with the perk on, keycards in the player's current room show
 -- through walls (a Highlight drawn on top) with a KEYCARD marker above it. Only display: the server
 -- still owns where cards are and who takes them.
 
@@ -60,15 +60,26 @@ end
 
 local marked: { [Model]: boolean } = {}
 
--- Every keycard in the player's own run gets marked while the perk is on; all marks go otherwise.
--- Only that run's rooms are searched (cards lie in rooms, a few levels down).
+-- Search only the physically occupied room, never the run's future lookahead rooms.
 local function sweep()
 	local runs = workspace:FindFirstChild("Runs")
 	local myRun = RunUtil.GetMyRunId()
 	local run = myRun and runs and runs:FindFirstChild(`Run_{myRun}`)
 	local found: { [Model]: boolean } = {}
 	if run and Perks.Has(player, "KeycardXray") then
-		for _, descendant in run:GetDescendants() do
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local area: Instance? = nil
+		local wing = player:GetAttribute("InWing") :: number?
+		if root then
+			if wing then
+				local wings = run:FindFirstChild("Wings")
+				area = wings and wings:FindFirstChild(`Wing_{wing}`)
+			else
+				area = RunUtil.FindRoomAt(run, root.Position)
+			end
+		end
+		for _, descendant in if area then area:GetDescendants() else {} do
 			if descendant.Name == CARD_NAME and descendant:IsA("Model") and descendant.PrimaryPart then
 				found[descendant] = true
 				mark(descendant)

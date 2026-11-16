@@ -44,6 +44,7 @@ local heartbeat: Sound
 local deadline = 0
 local paused = false
 local product: any = nil
+local duration = Config.DownedSeconds
 
 local function tween(object: Instance, seconds: number, goal: { [string]: any })
 	TweenService:Create(object, TweenInfo.new(seconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goal):Play()
@@ -123,6 +124,32 @@ local function inline(parent: Instance, value: string, font: Font, color: Color3
 	return label
 end
 
+-- Shared by solo and co-op; each screen owns placement, countdown and remote handlers.
+function SecondWindController.CreateButtons(parent: Instance): (Frame, TextButton, TextButton, TextLabel)
+	local row = Instance.new("Frame")
+	row.Name = "Buttons"
+	row.BackgroundTransparency = 1
+	row.Size = UDim2.new(1, 0, 0.17, 0)
+	row.LayoutOrder = 5
+	row.Parent = parent
+	local rowList = Instance.new("UIListLayout")
+	rowList.FillDirection = Enum.FillDirection.Horizontal
+	rowList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	rowList.SortOrder = Enum.SortOrder.LayoutOrder
+	rowList.Padding = UDim.new(0, 16)
+	rowList.Parent = row
+	local revive = button(row, "Revive", Color3.fromRGB(70, 14, 18), Color3.fromRGB(200, 60, 64), 1)
+	icon(revive, UIAssets.Revive, 34, 1)
+	inline(revive, "REVIVE", FONT, INK, 28, 2)
+	icon(revive, UIAssets.Robux, 22, 3)
+	local priceLabel = inline(revive, "", FONT, INK, 26, 4)
+	priceLabel.Name = "Price"
+	revive.Modal = true
+	local giveUp = button(row, "GiveUp", Color3.fromRGB(26, 24, 26), Color3.fromRGB(110, 104, 104), 2)
+	inline(giveUp, "GIVE UP", FONT, DIM, 28, 1)
+	return row, revive, giveUp, priceLabel
+end
+
 local function build()
 	gui = Instance.new("ScreenGui")
 	gui.Name = "FaintScreen"
@@ -195,29 +222,8 @@ local function build()
 	status = text(column, "Status", "", FONT_LIGHT, DIM, UDim2.fromScale(1, 0.07))
 	status.LayoutOrder = 4
 
-	local row = Instance.new("Frame")
-	row.Name = "Buttons"
-	row.BackgroundTransparency = 1
-	row.Size = UDim2.new(1, 0, 0.17, 0)
-	row.LayoutOrder = 5
-	row.Parent = column
-	local rowList = Instance.new("UIListLayout")
-	rowList.FillDirection = Enum.FillDirection.Horizontal
-	rowList.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	rowList.SortOrder = Enum.SortOrder.LayoutOrder
-	rowList.Padding = UDim.new(0, 16)
-	rowList.Parent = row
-
-	reviveButton = button(row, "Revive", Color3.fromRGB(70, 14, 18), Color3.fromRGB(200, 60, 64), 1)
-	icon(reviveButton, UIAssets.Revive, 34, 1)
-	inline(reviveButton, "REVIVE", FONT, INK, 28, 2)
-	icon(reviveButton, UIAssets.Robux, 22, 3)
-	price = inline(reviveButton, "", FONT, INK, 26, 4)
-	-- The mouse is free while it is open, even in first person.
-	reviveButton.Modal = true
-
-	local giveUp = button(row, "GiveUp", Color3.fromRGB(26, 24, 26), Color3.fromRGB(110, 104, 104), 2)
-	inline(giveUp, "GIVE UP", FONT, DIM, 28, 1)
+	local _, revive, giveUp, priceLabel = SecondWindController.CreateButtons(column)
+	reviveButton, price = revive, priceLabel
 
 	reviveButton.Activated:Connect(function()
 		if paused or not product or (product.ProductId or 0) <= 0 then
@@ -270,10 +276,11 @@ function SecondWindController.Close()
 	end)
 end
 
-local function open(endsAt: number, reason: string?)
+local function open(endsAt: number, reason: string?, seconds: number?, teammate: boolean?)
 	deadline = endsAt
 	paused = false
-	status.Text = ""
+	duration = seconds or (player:GetAttribute("DownedDuration") :: number?) or Config.DownedSeconds
+	status.Text = if teammate then `A teammate can hold REVIVE nearby for {AllConfig.Coop.ReviveHoldSeconds} seconds` else ""
 	local available = product ~= nil and (product.ProductId or 0) > 0
 	price.Text = if available then tostring(product.Price) else "—"
 	reviveButton.BackgroundTransparency = if available then 0 else 0.5
@@ -326,7 +333,8 @@ function SecondWindController.Start()
 	;((ReplicatedStorage:WaitForChild("Remotes") :: Folder):WaitForChild("Feedback") :: RemoteEvent).OnClientEvent:Connect(
 		function(kind: string, payload: any)
 			if kind == "Downed" and type(payload) == "table" and type(payload.deadline) == "number" then
-				open(payload.deadline, payload.reason)
+				if payload.duration == AllConfig.Coop.DownedSeconds then return end
+				open(payload.deadline, payload.reason, payload.duration, payload.teammate)
 			elseif kind == "DownedPaused" then
 				paused = true
 				status.Text = "TIME STOPPED  ·  finish the purchase"
@@ -341,7 +349,7 @@ function SecondWindController.Start()
 		if deadline == 0 or not gui.Enabled then
 			return
 		end
-		if player:GetAttribute("Downed") ~= true and (workspace:GetServerTimeNow() > deadline - Config.DownedSeconds + 1) then
+		if player:GetAttribute("Downed") ~= true and (workspace:GetServerTimeNow() > deadline - duration + 1) then
 			SecondWindController.Close()
 			return
 		end
@@ -354,7 +362,7 @@ function SecondWindController.Start()
 		end
 		countdown.Text = tostring(math.max(1, math.ceil(left)))
 		-- The heart slows as the seconds run out.
-		heartbeat.PlaybackSpeed = 0.7 + 0.25 * math.clamp(left / Config.DownedSeconds, 0, 1)
+		heartbeat.PlaybackSpeed = 0.7 + 0.25 * math.clamp(left / duration, 0, 1)
 	end)
 end
 

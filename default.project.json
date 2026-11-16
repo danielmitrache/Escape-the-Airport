@@ -24,6 +24,9 @@
         "CameraLook": {
           "$className": "UnreliableRemoteEvent"
         },
+        "QueueLook": {
+          "$className": "RemoteEvent"
+        },
         "QueueTaken": {
           "$className": "RemoteEvent"
         },
@@ -31,6 +34,12 @@
           "$className": "RemoteEvent"
         },
         "UseDelaySlip": {
+          "$className": "RemoteEvent"
+        },
+        "UseAdrenaline": {
+          "$className": "RemoteEvent"
+        },
+        "Party": {
           "$className": "RemoteEvent"
         },
         "BuyUpgrade": {
@@ -61,6 +70,9 @@
           "$className": "RemoteEvent"
         },
         "BuySecondWind": {
+          "$className": "RemoteEvent"
+        },
+        "SpectateTarget": {
           "$className": "RemoteEvent"
         }
       }

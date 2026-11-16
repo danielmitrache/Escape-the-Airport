@@ -5,6 +5,7 @@ local Shared = game.ReplicatedStorage.Shared
 local Config = (require(Shared.Config) :: any).Terminals
 local Progression = require(Shared.TerminalProgression)
 local RunService = require(script.Parent.RunService) :: any
+local PartyService = require(script.Parent.PartyService) :: any
 local Feedback = require(script.Parent.Parent.Util.Feedback) :: any
 local Gates = require(script.Parent.Parent.Util.TerminalGates)
 local TerminalService = {}
@@ -34,35 +35,61 @@ local function setBoardingDoors(gate: Model,value: boolean)
 	end
 end
 
+local function nearGate(player: Player, gate: Model, distance: number): boolean
+	local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local humanoid=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	return root~=nil and humanoid~=nil and humanoid.Health>0 and gate.PrimaryPart~=nil
+		and (root.Position-gate.PrimaryPart.Position).Magnitude<=distance
+end
+
+local function alive(player: Player): boolean
+	local humanoid=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	return humanoid~=nil and humanoid.Health>0
+end
+
+-- ENTER: alone, or the leader with every party member in the hangar. Open real glass doors, then fade
+-- into one run. Access is checked again at entry (RunService.EnterGroup).
 local function board(player: Player, gate: Model)
 	local clock=os.clock()
 	if pendingBoarding[player] or clock-(lastAttempt[player] or 0)<0.7 then return end
 	lastAttempt[player]=clock
-	local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local humanoid=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-	if not root or not humanoid or humanoid.Health<=0 or humanoid.SeatPart or player:GetAttribute("DataLoaded")~=true
-		or player:GetAttribute("RunId")~=nil or not gate.PrimaryPart or (root.Position-gate.PrimaryPart.Position).Magnitude>14 then return end
+	if not humanoid or humanoid.SeatPart or player:GetAttribute("DataLoaded")~=true
+		or player:GetAttribute("RunId")~=nil or not nearGate(player,gate,14) then return end
 	local departure=Progression.Find(gate:GetAttribute("TerminalStartGate"))
 	if not departure then return end
-	if not Progression.IsUnlocked((player:GetAttribute("BestExtractionGate") :: number?) or 0, departure.StartGate) then
-		Feedback.Send(player,"PurchaseFailed",{reason=`EXTRACT AT GATE {departure.UnlockGate}+ TO UNLOCK`})
+	if PartyService.GetLeader(player)~=player then
+		Feedback.Send(player,"PurchaseFailed",{reason="ONLY THE PARTY LEADER CAN DEPART"})
 		return
 	end
-	-- Open real glass doors, then fade into the selected run. Access is checked again at entry.
-	pendingBoarding[player]=true
-	player:SetAttribute("BoardingTerminal",departure.StartGate)
+	local going={}
+	for _,member in PartyService.GetMembers(player) do
+		if member.Parent and member:GetAttribute("DataLoaded")==true and member:GetAttribute("RunId")==nil
+			and not pendingBoarding[member] and alive(member) then
+			table.insert(going,member)
+		end
+	end
+	for _,member in going do
+		if not Progression.IsUnlocked((member:GetAttribute("BestExtractionGate") :: number?) or 0, departure.StartGate) then
+			Feedback.Send(player,"PurchaseFailed",{reason=if member==player then `EXTRACT AT GATE {departure.UnlockGate}+ TO UNLOCK` else `{string.upper(member.DisplayName)} HAS NOT UNLOCKED THIS TERMINAL`})
+			return
+		end
+	end
+	for _,member in going do
+		pendingBoarding[member]=true
+		member:SetAttribute("BoardingTerminal",departure.StartGate)
+	end
 	gate:SetAttribute("BoardingUntil",workspace:GetServerTimeNow()+2)
 	setBoardingDoors(gate,true)
 	task.delay(0.4,function()
-		pendingBoarding[player]=nil
-		if not player.Parent then return end
-		local currentRoot=player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		for _,member in going do pendingBoarding[member]=nil end
 		local ok,message=pcall(function()
-			if currentRoot and gate.PrimaryPart and (currentRoot.Position-gate.PrimaryPart.Position).Magnitude<=14 then
-				RunService.Enter(player,departure.StartGate)
-			end
+			-- The leader must still be at the doors; the others come from wherever they are in the hangar.
+			if nearGate(player,gate,14) then RunService.EnterGroup(going,departure.StartGate) end
 		end)
-		player:SetAttribute("BoardingTerminal",nil)
+		for _,member in going do
+			if member.Parent then member:SetAttribute("BoardingTerminal",nil) end
+		end
 		if not ok then warn(`[TerminalService] Boarding failed: {message}`) end
 	end)
 	task.delay(2.2,function()

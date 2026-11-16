@@ -9,6 +9,7 @@ local PALETTE = {
 	InventoryButton = Color3.fromRGB(231, 94, 102),
 	GhostsButton = Color3.fromRGB(157, 91, 223),
 	Plane = Color3.fromRGB(47, 160, 201),
+	InviteButton = Color3.fromRGB(72, 128, 232),
 }
 
 local function colorsFor(name: string): ColorSequence

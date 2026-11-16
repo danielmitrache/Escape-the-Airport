@@ -19,11 +19,13 @@ local AllConfig = require(Shared:WaitForChild("Config") :: ModuleScript) :: any
 local Config = AllConfig.BlindSpot
 local FlashConfig = AllConfig.Flashlight
 local Revamp = require(Shared.RunRevamp)
+local Progression = require(Shared.TerminalProgression)
 local Perks = require(Shared:WaitForChild("Perks") :: ModuleScript) :: any
 local Services = script.Parent
 local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript) :: any
 local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) :: any
 local FlashlightService = require(Services:WaitForChild("FlashlightService") :: ModuleScript) :: any
+local PowerService = require(Services.PowerService)
 
 local HEAD_HEIGHT = 1.5
 local LOOK_STALE = 0.5
@@ -69,6 +71,7 @@ type Spot = {
 
 type RunState = {
 	bag: Revamp.Bag,
+	spawnRng: Random,
 	rng: Random,
 	spots: { [number]: Spot },
 }
@@ -86,7 +89,7 @@ local function getAliveRoot(player: Player): BasePart?
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not humanoid or humanoid.Health <= 0 or not root then
+	if not humanoid or humanoid.Health <= 0 or not root or player:GetAttribute("CoopDowned") == true then
 		return nil
 	end
 	return root
@@ -123,11 +126,27 @@ local function buildGraph(spot: Spot)
 	local depth = (room:GetAttribute("CCDepth") :: number?) or 60
 	local top = ((room:GetAttribute("CeilingHeight") :: number?) or 20) - 7
 	local bottom = ((room:GetAttribute("CCBottom") :: number?) or 0) - 8
+	local minX, maxX, minZ, maxZ = -width / 2, width / 2, -depth, 0
+	if spot.index >= AllConfig.Terminals.Departures[5].StartGate and room:GetAttribute("ClosedCircuit") ~= true then
+		-- Mixed endless rooms can turn, widen, or descend: scan their actual bounds.
+		local cf, size = room:GetBoundingBox()
+		local low, high = Vector3.new(math.huge, math.huge, math.huge), Vector3.new(-math.huge, -math.huge, -math.huge)
+		for _, x in {-1, 1} do
+			for _, y in {-1, 1} do
+				for _, z in {-1, 1} do
+					local point = entrance.CFrame:PointToObjectSpace(cf:PointToWorldSpace(size * Vector3.new(x, y, z) / 2))
+					low, high = low:Min(point), high:Max(point)
+				end
+			end
+		end
+		minX, maxX, minZ, maxZ = low.X, high.X, low.Z, high.Z
+		top, bottom = high.Y - 3, low.Y - 2
+	end
 	local params = roomParams(room)
 	local points: { Vector3 } = {}
 	local step = Config.GridStep
-	for x = -width / 2 + step / 2, width / 2 - step / 2, step do
-		for z = -step, -depth + step / 2, -step do
+	for x = minX + step / 2, maxX - step / 2, step do
+		for z = maxZ - step, minZ + step / 2, -step do
 			local from = entrance.CFrame:PointToWorldSpace(Vector3.new(x, top, z))
 			local hit = workspace:Raycast(from, Vector3.new(0, bottom - top, 0), params)
 			if hit and hit.Normal.Y > 0.7 then
@@ -568,7 +587,7 @@ local function updatePlayers(byPlayer: { [Player]: { spot: Spot, distance: numbe
 		if player:GetAttribute("SensorOn") == true and level > 0 then
 			if now >= (sensorNext[player] or 0) then
 				local tier = Config.SensorLevels[level]
-				sensorNext[player] = now + tier.Interval
+				sensorNext[player] = now + Config.SensorInterval
 				local range = Config.SensorBaseRange + SENSOR_PER_LEVEL * level
 				local root = getAliveRoot(player)
 				if root and entry and entry.spot.phase == "Roam" and entry.distance <= range then
@@ -621,12 +640,19 @@ end
 
 local function onRoomGenerated(room: Model, index: number, run: any)
 	local state = run.data.BlindSpot :: RunState?
-	if not state or run.tutorial or Revamp.DistrictIndex(index) ~= 4 or Config.SkipGates[index]
+	local endless = Revamp.DistrictIndex(index) == 5
+	if not state or run.tutorial or (not endless and (Revamp.DistrictIndex(index) ~= 4 or Config.SkipGates[index]
 		or room:GetAttribute("Unrecorded") == true or room:GetAttribute("Queue") == true
-		or room:GetAttribute("ClosedCircuit") ~= true then
+		or room:GetAttribute("ClosedCircuit") ~= true))
+		or (endless and (Progression.IsArrival(run, index) or room:GetAttribute("RunChallenge") ~= nil)) then
 		return
 	end
-	if not Revamp.Draw(state.bag, Config.Odds) then
+	if endless then
+		local dark = room:GetAttribute("Dark") == true or room:GetAttribute("PurgeVents") == true
+			or PowerService.WillLoseLights(run, index)
+		local chance = if dark then AllConfig.Endless.BlindSpotDarkChance else AllConfig.Endless.BlindSpotLightChance
+		if state.spawnRng:NextNumber() >= chance then return end
+	elseif not Revamp.Draw(state.bag, Config.Odds) then
 		return
 	end
 	local spot: Spot = {
@@ -704,7 +730,8 @@ function BlindSpotService.Init()
 	;(remotes:WaitForChild("ToggleSensor") :: RemoteEvent).OnServerEvent:Connect(onToggleSensor)
 	-- Own streams: it must not change which rooms a seed generates.
 	RunService.OnRunCreated(function(run)
-		run.data.BlindSpot = { bag = Revamp.Bag(run.seed + 51), rng = Random.new(run.seed + 52), spots = {} } :: RunState
+		run.data.BlindSpot = { bag = Revamp.Bag(run.seed + 51), rng = Random.new(run.seed + 52),
+			spawnRng = Random.new(run.seed + 53), spots = {} } :: RunState
 	end)
 	RunService.OnPlayerLeftRun(function(_run, player: Player)
 		if player.Parent then
@@ -741,6 +768,13 @@ function BlindSpotService.Start()
 			tick(task.wait(Config.Tick))
 		end
 	end)
+end
+
+function BlindSpotService.DebugGraph(room: Model, index: number): number
+	assert(game:GetService("RunService"):IsStudio(), "Studio only")
+	local spot = { room = room, index = index } :: any
+	buildGraph(spot)
+	return #spot.points
 end
 
 return BlindSpotService

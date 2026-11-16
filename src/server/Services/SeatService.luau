@@ -52,7 +52,8 @@ local function onSitRequest(player: Player)
 	if not humanoid or humanoid.Health <= 0 or not root or humanoid.SeatPart then
 		return
 	end
-	if player:GetAttribute("Hidden") == true or player:GetAttribute("ExitBlackout") == true then
+	if player:GetAttribute("Hidden") == true or player:GetAttribute("ExitBlackout") == true
+		or player:GetAttribute("CoopDowned") == true then
 		return
 	end
 	local seat = findFreeSeat(root.Position)

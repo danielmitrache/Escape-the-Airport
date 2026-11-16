@@ -6,7 +6,7 @@ local Revamp = {}
 local difficulty = {
 	{ Blackout = {1, 4}, Lock = {1, 4}, Queue = {0, 1}, Malaise = 0.85, Interval = {75, 115} },
 	{ Blackout = {2, 5}, Lock = {2, 6}, Queue = {1, 9}, Malaise = 1.00, Interval = {70, 110} },
-	{ Blackout = {3, 6}, Lock = {3, 7}, Queue = {1, 7}, Malaise = 1.10, Interval = {62, 100} },
+	{ Blackout = {3, 6}, Lock = {3, 7}, Queue = {3, 17}, Malaise = 1.10, Interval = {62, 100} },
 	{ Blackout = {4, 6}, Lock = {4, 7}, Queue = {2, 8}, Malaise = 1.20, Interval = {55, 90} },
 	{ Blackout = {5, 6}, Lock = {4, 6}, Queue = {2, 6}, Malaise = 1.30, Interval = {48, 80} },
 }
@@ -17,7 +17,6 @@ local features: {[number]: string} = {
 	[26] = "InspectionIntake",
 	[40] = "InspectionSweep",
 	[51] = "SecurityOffice",
-	[81] = "LostProperty",
 }
 local challenges: {[number]: string} = {
 	[20] = "BaggageCompactor",
@@ -70,6 +69,25 @@ function Revamp.Draw(bag: Bag, odds: {number}): boolean
 	end
 	bag.Black -= 1
 	return false
+end
+
+-- Keep each full bag's quota while leaving a clear room after an encounter.
+function Revamp.DrawSpaced(bag: Bag, odds: {number}, blocked: boolean): boolean
+	if odds[1] == 0 then return false end
+	assert(odds[1] <= odds[2], "Spaced encounters need at least as many clear rooms")
+	local encounter = Revamp.Draw(bag, odds)
+	if blocked and encounter then
+		-- Defer this encounter by consuming a clear-room ticket instead.
+		bag.Red += 1
+		bag.Black -= 1
+		return false
+	elseif not encounter and bag.Red > bag.Black + 1 then
+		-- Leave enough clear tickets to separate every remaining encounter.
+		bag.Black += 1
+		bag.Red -= 1
+		return true
+	end
+	return encounter
 end
 
 return Revamp

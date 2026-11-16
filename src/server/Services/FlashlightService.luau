@@ -128,7 +128,8 @@ local function onToggleRequest(player: Player)
 	lastToggle[player] = now
 
 	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-	if not humanoid or humanoid.Health <= 0 or not RunService.GetRun(player) then
+	if not humanoid or humanoid.Health <= 0 or not RunService.GetRun(player)
+		or player:GetAttribute("CoopDowned") == true then
 		return
 	end
 	local on = player:GetAttribute("FlashlightOn") == true

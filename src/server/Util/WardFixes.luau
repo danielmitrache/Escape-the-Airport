@@ -8,7 +8,7 @@
 --      canvas now follows the face's proportions.
 --   3. Clearance rooms are simple: two or three controls in any order, no timer, no reset; their
 --      status board sits above the GATE number.
---   4. Pizza points.  5. Every lamp joins power cuts.  6. Fewer seats (The Announcement must bite).
+--   4. Pizza points.  5. Every lamp joins power cuts. Seating is fitted by RoomLayout.
 local ServerStorage = game:GetService("ServerStorage")
 local CollectionService = game:GetService("CollectionService")
 
@@ -241,89 +241,6 @@ local function joinPowerCut(room: Model)
 	end
 end
 
--- 6. Seats: every room had a bench, so The Announcement could never catch anyone. Seats stay only
---    where sitting makes sense (waiting, offices, the theatre, the break room) and in a few big
---    halls; the number is how many groups (a bench, or chairs side by side) stay. The furthest
---    groups from the entrance are kept, so a player has to run for them.
-local SEAT_GROUPS: { [string]: number } = {
-	InspectionIntake = 1,
-	DeadLetterOffice = 2,
-	ObservationTheatre = 1,
-	StaffBreakLoop = 1,
-	XRayGallery = 1,
-	ConfiscatedArchive = 1,
-	RecordsStairwell = 1,
-	DecontaminationBay = 1,
-	SpecimenSplit = 1,
-	VentilationAtrium = 1,
-}
-
-local function trimSeats(room: Model)
-	local folder = room:FindFirstChild("Seats")
-	local entrance = room:FindFirstChild("Entrance") :: BasePart?
-	if not folder or not entrance or room:GetAttribute("SeatsTrimmed") then
-		return
-	end
-	room:SetAttribute("SeatsTrimmed", true)
-	local seats: { Seat } = {}
-	for _, d in folder:GetDescendants() do
-		if d:IsA("Seat") then
-			table.insert(seats, d)
-		end
-	end
-	-- Groups: seats within 3.5 studs of each other.
-	local groups: { { Seat } } = {}
-	for _, seat in seats do
-		local home = nil
-		for _, group in groups do
-			for _, other in group do
-				if (other.Position - seat.Position).Magnitude < 3.5 then
-					home = group
-				end
-			end
-		end
-		if home then table.insert(home, seat) else table.insert(groups, { seat }) end
-	end
-	table.sort(groups, function(a, b)
-		return (a[1].Position - entrance.Position).Magnitude > (b[1].Position - entrance.Position).Magnitude
-	end)
-	local keep = SEAT_GROUPS[room.Name] or 0
-	local geometry = room:FindFirstChild("Geometry")
-	-- The theatre's empty subject chair under the spotlight is the room's centrepiece: it stays.
-	local dais = room:FindFirstChild("SubjectDais", true)
-	for i, group in groups do
-		if i <= keep then
-			continue
-		end
-		if dais and dais:IsA("BasePart") and (group[1].Position - dais.Position).Magnitude < 5 then
-			continue
-		end
-		-- The seats' own furniture: benches and the small chair pieces (backs, legs) right by them.
-		local low, high = Vector3.one * math.huge, -Vector3.one * math.huge
-		for _, seat in group do
-			low = low:Min(seat.Position - Vector3.new(1.5, 3, 1.5))
-			high = high:Max(seat.Position + Vector3.new(1.5, 3, 1.5))
-		end
-		if geometry then
-			for _, p in geometry:GetChildren() do
-				if p:IsA("BasePart") then
-					local pos = p.Position
-					local inside = pos.X >= low.X and pos.X <= high.X and pos.Y >= low.Y and pos.Y <= high.Y
-						and pos.Z >= low.Z and pos.Z <= high.Z
-					local furniture = string.match(p.Name, "^Bench") ~= nil
-						or (p.Name == "Part" and math.max(p.Size.X, p.Size.Y, p.Size.Z) <= 2.6)
-					if inside and furniture then
-						p:Destroy()
-					end
-				end
-			end
-		end
-		for _, seat in group do
-			seat:Destroy()
-		end
-	end
-end
-
 -- 4. Pizza: the ward models had no pizza points, so the district had no slices at all. Two floor
 --    spots per room (relative to the entrance, y on the floor), found in Studio by a clearance scan:
 --    a 5.4-stud square clear of furniture, near a wall, 7+ studs from doors and other spawn points.
@@ -541,27 +458,236 @@ function WardFixes.ClearDoorway(room: Model, at: CFrame)
 	end
 end
 
+-- 8. Visual sweep (2026-11-16). Coordinates are in the entrance's frame (floor at y = -6).
+local function near(a: number, b: number): boolean
+	return math.abs(a - b) < 0.05
+end
+
+local function entranceFrame(room: Model): CFrame?
+	local entrance = room:FindFirstChild("Entrance")
+	return if entrance and entrance:IsA("BasePart") then entrance.CFrame else nil
+end
+
+local function moveLocal(frame: CFrame, p: BasePart, offset: Vector3)
+	p.CFrame = p.CFrame + frame:VectorToWorldSpace(offset)
+end
+
+-- 8a. The bends: the side wall stopped 1 stud short of each wall of the turn, leaving a notch in the
+--     convex corners, and ClearanceBend's rail/wainscot/skirt overlapped at the corners (flicker).
+--     The side segments now reach the turn's walls, the header over the opening is shortened to fit
+--     between them, and ClearanceBend takes ObservationBend's corrected trim, mirrored.
+local BEND_SIDE: { [string]: number } = { ObservationBend = -1, ClearanceBend = 1 }
+local TRIM: { [string]: boolean } = { MintWainscot = true, RubberSkirt = true, WallRail = true }
+
+local function mirrorTrim(room: Model, frame: CFrame, geometry: Instance)
+	local source = room.Parent and room.Parent:FindFirstChild("ObservationBend")
+	local sourceGeometry = source and source:FindFirstChild("Geometry")
+	local sourceFrame = source and entranceFrame(source :: Model)
+	if not sourceGeometry or not sourceFrame then return end
+	local looks: { [string]: BasePart } = {}
+	local old: { BasePart } = {}
+	for _, p in geometry:GetChildren() do
+		if p:IsA("BasePart") and TRIM[p.Name] then
+			looks[p.Name] = looks[p.Name] or p
+			table.insert(old, p)
+		end
+	end
+	local fresh: { BasePart } = {}
+	for _, s in sourceGeometry:GetChildren() do
+		local look = if s:IsA("BasePart") then looks[s.Name] else nil
+		if s:IsA("BasePart") and look then
+			local lp = sourceFrame:PointToObjectSpace(s.Position)
+			-- Trim pieces are boxes turned by multiples of 90 degrees: the mirror image is the same box.
+			local turn = sourceFrame.Rotation:Inverse() * s.CFrame.Rotation
+			local copy = look:Clone()
+			copy.Size = s.Size
+			copy.CFrame = frame * CFrame.new(-lp.X, lp.Y, lp.Z) * turn
+			table.insert(fresh, copy)
+		end
+	end
+	if #fresh == 0 then return end
+	for _, p in old do p:Destroy() end
+	for _, p in fresh do p.Parent = geometry end
+end
+
+local function fixBendCorners(room: Model)
+	local side = BEND_SIDE[room.Name]
+	local geometry = room:FindFirstChild("Geometry")
+	local frame = entranceFrame(room)
+	if not side or not geometry or not frame or room:GetAttribute("BendCornersFixed") then return end
+	for _, p in geometry:GetChildren() do
+		if p:IsA("BasePart") and p.Name == "PorcelainWall" then
+			local lp = frame:PointToObjectSpace(p.Position)
+			if near(lp.X, side * 15.5) then
+				local length, z = p.Size.Z, lp.Z
+				if near(length, 16.5) and near(z, -8.75) then
+					length, z = 17.5, -9.25
+				elseif near(length, 8.5) and near(z, -35.25) then
+					length, z = 9.5, -34.75
+				elseif near(length, 14) and near(z, -24) and near(lp.Y, 9.5) then
+					length = 12
+				end
+				p.Size = Vector3.new(p.Size.X, p.Size.Y, length)
+				moveLocal(frame, p, Vector3.new(0, 0, z - lp.Z))
+			end
+		end
+	end
+	if room.Name == "ClearanceBend" then
+		mirrorTrim(room, frame, geometry)
+	end
+	room:SetAttribute("BendCornersFixed", true)
+end
+
+-- 8b. The Audit's timer board hung over the GATE number of the exit; both boards go up.
+local function liftAuditBoards(room: Model)
+	local challenge = room:FindFirstChild("Challenge")
+	local frame = entranceFrame(room)
+	if room.Name ~= "InspectionSweep" or not challenge or not frame then return end
+	for _, p in challenge:GetDescendants() do
+		if p:IsA("BasePart") then
+			local lp = frame:PointToObjectSpace(p.Position)
+			if lp.Z < -100 and p.Name == "ScanTimer" and near(lp.Y, 7) then
+				moveLocal(frame, p, Vector3.new(0, 4, 0))
+			elseif lp.Z < -100 and p.Name == "ScanStatus" and near(lp.Y, 12) then
+				moveLocal(frame, p, Vector3.new(0, 3.5, 0))
+			end
+		end
+	end
+end
+
+-- 8c. Stair rooms: one battery and a slice per player under the stairs.
+local function oneBatteryUnderStairs(room: Model)
+	local spawns = room:FindFirstChild("Spawns")
+	local extra = spawns and spawns:FindFirstChild("Battery_UnderStairs_2")
+	if extra then extra:Destroy() end
+end
+
+-- 8d. ObservationBend: the booth's CRT stood inside the flat camera monitor; the monitor goes up on a
+--     longer stand, clear of the CRT.
+local function liftBoothMonitor(room: Model)
+	local decor, geometry = room:FindFirstChild("Decor"), room:FindFirstChild("Geometry")
+	local frame = entranceFrame(room)
+	if room.Name ~= "ObservationBend" or not decor or not geometry or not frame then return end
+	local monitor = decor:FindFirstChild("Monitor")
+	local stand = geometry:FindFirstChild("MonitorSupport")
+	if not (monitor and monitor:IsA("BasePart") and stand and stand:IsA("BasePart")) then return end
+	local lp = frame:PointToObjectSpace(monitor.Position)
+	if not near(lp.Y, -0.2) then return end
+	moveLocal(frame, monitor, Vector3.new(0, 1.45, 0))
+	-- From the worktop (y -2.7) to the monitor's new bottom edge (y -0.25).
+	local standLp = frame:PointToObjectSpace(stand.Position)
+	stand.Size = Vector3.new(stand.Size.X, 2.45, stand.Size.Z)
+	moveLocal(frame, stand, Vector3.new(0, -1.475 - standLp.Y, 0))
+end
+
+-- 8e. DeadLetterOffice: each typewriter's loaded letter stood behind the desk monitor. The typewriter
+--     slides along the worktop until the letter is clear of the monitor.
+local TYPEWRITER: { [string]: boolean } = { TypewriterBase = true, TypewriterKey = true, PaperCarriage = true, LoadedLetter = true }
+
+local function clearTypewriters(room: Model)
+	local frame = entranceFrame(room)
+	if room.Name ~= "DeadLetterOffice" or not frame then return end
+	local monitors: { BasePart } = {}
+	for _, p in room:GetDescendants() do
+		if p:IsA("BasePart") and p.Name == "DeskMonitor" then table.insert(monitors, p) end
+	end
+	for _, base in room:GetDescendants() do
+		if not (base:IsA("BasePart") and base.Name == "TypewriterBase") then continue end
+		local baseLp = frame:PointToObjectSpace(base.Position)
+		local group: { BasePart } = {}
+		local letter: BasePart? = nil
+		for _, p in (base.Parent :: Instance):GetChildren() do
+			if p:IsA("BasePart") and TYPEWRITER[p.Name] then
+				local d = frame:PointToObjectSpace(p.Position) - baseLp
+				if math.abs(d.X) < 1.6 and math.abs(d.Z) < 1.2 and math.abs(d.Y) < 2 then
+					table.insert(group, p)
+					if p.Name == "LoadedLetter" then letter = p end
+				end
+			end
+		end
+		if not letter then continue end
+		local letterLp = frame:PointToObjectSpace(letter.Position)
+		for _, monitor in monitors do
+			local m = frame:PointToObjectSpace(monitor.Position)
+			local monitorRight = m.X + monitor.Size.X / 2
+			local letterLeft = letterLp.X - letter.Size.X / 2
+			if math.abs(m.Z - letterLp.Z) < 1.5 and letterLp.X > m.X and letterLeft < monitorRight then
+				local shift = monitorRight + 0.25 - letterLeft
+				for _, p in group do moveLocal(frame, p, Vector3.new(shift, 0, 0)) end
+				break
+			end
+		end
+	end
+end
+
+-- 8f. Loose forms lying on the same desk at the same height flickered into each other: each paper
+--     that overlaps an earlier one at the same height is raised slightly.
+local function separatePapers(room: Model)
+	local placed: { { top: number, low: Vector2, high: Vector2 } } = {}
+	local papers: { BasePart } = {}
+	for _, p in room:GetDescendants() do
+		if p:IsA("BasePart") and p.Size.Y <= 0.05 and math.abs(p.CFrame.UpVector.Y) > 0.99
+			and p:FindFirstChildWhichIsA("SurfaceGui") then
+			table.insert(papers, p)
+		end
+	end
+	table.sort(papers, function(a, b)
+		if a.Position.Y ~= b.Position.Y then return a.Position.Y < b.Position.Y end
+		if a.Position.X ~= b.Position.X then return a.Position.X < b.Position.X end
+		return a.Position.Z < b.Position.Z
+	end)
+	for _, p in papers do
+		local h = p.Size / 2
+		local low, high = Vector2.new(math.huge, math.huge), Vector2.new(-math.huge, -math.huge)
+		for _, sx in { -1, 1 } do
+			for _, sz in { -1, 1 } do
+				local c = p.CFrame:PointToWorldSpace(Vector3.new(sx * h.X, 0, sz * h.Z))
+				low, high = low:Min(Vector2.new(c.X, c.Z)), high:Max(Vector2.new(c.X, c.Z))
+			end
+		end
+		local top = p.Position.Y + h.Y
+		local raised = true
+		while raised do
+			raised = false
+			for _, q in placed do
+				if math.abs(q.top - top) < 0.012 and low.X < q.high.X and high.X > q.low.X and low.Y < q.high.Y and high.Y > q.low.Y then
+					p.CFrame += Vector3.new(0, 0.02, 0)
+					top += 0.02
+					raised = true
+				end
+			end
+		end
+		table.insert(placed, { top = top, low = low, high = high })
+	end
+end
+
+function WardFixes.ApplyRoom(room: Model)
+	if tostring(room:GetAttribute("Districts")) ~= WARD_DISTRICT then return end
+	fixBendCorners(room)
+	liftAuditBoards(room)
+	oneBatteryUnderStairs(room)
+	liftBoothMonitor(room)
+	clearTypewriters(room)
+	separatePapers(room)
+	if room.Name == "DeadLetterOffice" then
+		splitPigeonholes(room)
+	end
+	if room:GetAttribute("EscapeGimmick") ~= nil then
+		simplifyMechanism(room)
+	end
+	joinPowerCut(room)
+	-- RoomLayout places seating after dressing, with floor/headroom/door checks.
+	addPizzaPoints(room)
+	fixDoorSpots(room)
+	-- Last: the split above resizes panels.
+	WardFixes.FitSigns(room)
+end
+
 function WardFixes.Apply()
 	local rooms = ServerStorage:FindFirstChild("Rooms")
-	if not rooms then
-		return
-	end
+	if not rooms then return end
 	for _, room in rooms:GetChildren() do
-		if not room:IsA("Model") or tostring(room:GetAttribute("Districts")) ~= WARD_DISTRICT then
-			continue
-		end
-		if room.Name == "DeadLetterOffice" then
-			splitPigeonholes(room)
-		end
-		if room:GetAttribute("EscapeGimmick") ~= nil then
-			simplifyMechanism(room)
-		end
-		joinPowerCut(room)
-		trimSeats(room)
-		addPizzaPoints(room)
-		fixDoorSpots(room)
-		-- Last: the split above resizes panels.
-		WardFixes.FitSigns(room)
+		if room:IsA("Model") then WardFixes.ApplyRoom(room) end
 	end
 end
 

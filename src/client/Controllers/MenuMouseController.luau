@@ -18,12 +18,17 @@ end
 
 local function isMenuOpen(): boolean
 	if isEnabled("ShopHUD") or isEnabled("BaseUpgradeHUD") or isEnabled("GhostChoiceHUD") or isEnabled("GhostBuyerHUD") or isEnabled("RackFullHUD")
-		or isEnabled("ItemShopHUD") or isEnabled("InventoryHUD") or isEnabled("GhostsHUD") or isEnabled("SecondWindHUD") or isEnabled("FaintScreen") or isEnabled("OfflineMilesHUD") then
+		or isEnabled("ItemShopHUD") or isEnabled("InventoryHUD") or isEnabled("GhostsHUD") or isEnabled("SecondWindHUD") or isEnabled("FaintScreen") or isEnabled("OfflineMilesHUD") or isEnabled("SpectateHUD") then
 		return true
 	end
 	local registry = playerGui:FindFirstChild("RegistryHUD") :: ScreenGui?
 	local window = registry and registry:FindFirstChild("Window") :: Frame?
 	return registry ~= nil and registry.Enabled and window ~= nil and window.Visible
+end
+
+-- Also read by CameraFeelController, which hides the cursor behind a dot when no menu is open.
+function MenuMouseController.IsMenuOpen(): boolean
+	return playerGui ~= nil and isMenuOpen()
 end
 
 function MenuMouseController.Start()

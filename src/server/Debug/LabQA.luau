@@ -112,6 +112,7 @@ function QA.Live(): string
 		Advance.Advance(player, index)
 		Wings.DebugEnter(player, lab)
 		assert(player:GetAttribute("InWing") == index, "Did not arrive in the lab")
+		task.wait(require(game.ReplicatedStorage.Shared.Config).Lab.SealDelay + 0.6)
 		assert(lab:GetAttribute("Sealed") == true and lab:GetAttribute("Purging") == true, "Lab did not seal and purge")
 		assert(not Wings.DebugLeave(player, lab), "Left a sealed lab")
 		local code = lab:GetAttribute("MorseCode") :: string
@@ -121,10 +122,8 @@ function QA.Live(): string
 				table.insert(letters, ((d:FindFirstChild("Letter", true) :: TextLabel).Text))
 			end
 		end
-		local decoy = nil
-		for _, l in letters do
-			if not string.find(code, l, 1, true) then decoy = l end
-		end
+		-- The code uses all three valves; a wrong one is any valve out of order (the third, after the first).
+		local decoy = string.sub(code, 3, 3)
 		local function stand(letter: string)
 			for _, d in (lab:FindFirstChild("Lab") :: Folder):GetChildren() do
 				if d.Name == "ValvePlate" and (d:FindFirstChild("Letter", true) :: TextLabel).Text == letter then

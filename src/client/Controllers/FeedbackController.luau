@@ -802,6 +802,10 @@ end
 
 -- Robux: a pass, a product or a boost bought.
 handlers.RobuxPurchase = function(payload)
+	if payload.revive == true then
+		FeedbackController.Toast(tostring(payload.name or "REVIVE RECEIVED"), GREEN)
+		return
+	end
 	robuxCelebration(tostring(payload.name or ""))
 end
 
@@ -821,8 +825,9 @@ end
 
 -- Back up (GUARDIAN ANGEL or SECOND WIND).
 handlers.Revived = function(payload)
-	FeedbackController.PlaySound(Config.RecordSoundId, 0.8)
-	FeedbackController.Banner("BACK ON YOUR FEET!", if payload.how == "GuardianAngel" then "GUARDIAN ANGEL" else "SECOND WIND", GOLD, 1.1)
+	FeedbackController.PlaySound(Config.ReviveSoundId, Config.ReviveVolume)
+	local source = if payload.how == "GuardianAngel" then "GUARDIAN ANGEL" elseif payload.how == "Teammate" then "TEAMMATE REVIVE" else "SECOND WIND"
+	FeedbackController.Banner("BACK ON YOUR FEET!", source, GOLD, 1.1)
 	FeedbackController.ScreenFlash(0.35, Color3.new(1, 1, 1))
 end
 

@@ -1,0 +1,1619 @@
+{
+  "inputs": {
+    "source_sha256": "c3f8dc7f5b789a46fde50802b661e9f952620b3b08c24d53fdaa8285fd5c15b2",
+    "shop": {
+      "Battery": {
+        "prices": [
+          3000.0,
+          20000.0,
+          130000.0,
+          820000.0,
+          5400000.0,
+          35000000.0,
+          230000000.0,
+          1500000000.0,
+          10000000000.0,
+          90000000000.0
+        ],
+        "unlock": 0,
+        "per_level": 0.2
+      },
+      "Malaise": {
+        "prices": [
+          3000.0,
+          20000.0,
+          130000.0,
+          820000.0,
+          5400000.0,
+          35000000.0,
+          230000000.0,
+          1500000000.0,
+          10000000000.0,
+          90000000000.0
+        ],
+        "unlock": 0,
+        "per_level": 0.05
+      },
+      "Delay": {
+        "prices": [
+          15000.0,
+          200000.0,
+          3000000.0,
+          40000000.0,
+          500000000.0
+        ],
+        "unlock": 10.0,
+        "per_level": 40.0
+      },
+      "Respirator": {
+        "prices": [
+          2000000.0,
+          8000000.0,
+          35000000.0,
+          150000000.0,
+          650000000.0,
+          2800000000.0,
+          12000000000.0,
+          50000000000.0,
+          150000000000.0,
+          350000000000.0
+        ],
+        "unlock": 25.0,
+        "per_level": 0.08
+      },
+      "Sensor": {
+        "prices": [
+          25000000.0,
+          300000000.0,
+          3000000000.0,
+          30000000000.0,
+          300000000000.0
+        ],
+        "unlock": 50.0,
+        "per_level": 10.0
+      },
+      "GhostSpace": {
+        "prices": [
+          3000000.0,
+          800000000.0
+        ],
+        "unlock": 0,
+        "per_level": 2.0
+      },
+      "Incubators": {
+        "prices": [
+          20000000.0,
+          3000000000.0
+        ],
+        "unlock": 0,
+        "per_level": 1.0
+      },
+      "RackSpace": {
+        "prices": [
+          500000.0,
+          150000000.0
+        ],
+        "unlock": 0,
+        "per_level": 2.0
+      }
+    },
+    "capacity": {
+      "Pads": 8,
+      "Machines": 3,
+      "RackSpots": 6
+    },
+    "depth": [
+      [
+        1.0,
+        [
+          70.0,
+          25.0,
+          5.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      [
+        11.0,
+        [
+          45.0,
+          33.0,
+          17.0,
+          5.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      [
+        26.0,
+        [
+          25.0,
+          32.0,
+          27.0,
+          13.0,
+          3.0,
+          0.0,
+          0.0
+        ]
+      ],
+      [
+        51.0,
+        [
+          12.0,
+          25.0,
+          32.0,
+          21.0,
+          8.0,
+          1.9,
+          0.1
+        ]
+      ],
+      [
+        81.0,
+        [
+          5.0,
+          18.0,
+          32.0,
+          27.0,
+          13.0,
+          4.5,
+          0.5
+        ]
+      ],
+      [
+        120.0,
+        [
+          2.0,
+          10.0,
+          28.0,
+          32.0,
+          19.0,
+          7.5,
+          1.5
+        ]
+      ],
+      [
+        160.0,
+        [
+          0.0,
+          5.0,
+          20.0,
+          35.0,
+          25.0,
+          11.0,
+          4.0
+        ]
+      ]
+    ],
+    "carry": 3,
+    "bag_spacing": 2,
+    "types": {
+      "Common": [
+        [
+          1.0,
+          30.0
+        ],
+        [
+          3.0,
+          20.0
+        ],
+        [
+          8.0,
+          10.0
+        ],
+        [
+          2.0,
+          25.0
+        ],
+        [
+          5.0,
+          15.0
+        ]
+      ],
+      "Uncommon": [
+        [
+          12.0,
+          30.0
+        ],
+        [
+          18.0,
+          25.0
+        ],
+        [
+          40.0,
+          15.0
+        ],
+        [
+          60.0,
+          10.0
+        ],
+        [
+          25.0,
+          20.0
+        ]
+      ],
+      "Rare": [
+        [
+          100.0,
+          30.0
+        ],
+        [
+          500.0,
+          10.0
+        ],
+        [
+          330.0,
+          15.0
+        ],
+        [
+          150.0,
+          25.0
+        ],
+        [
+          220.0,
+          20.0
+        ]
+      ],
+      "Epic": [
+        [
+          5000.0,
+          15.0
+        ],
+        [
+          1000.0,
+          35.0
+        ],
+        [
+          3000.0,
+          22.0
+        ],
+        [
+          1800.0,
+          28.0
+        ]
+      ],
+      "Legendary": [
+        [
+          50000.0,
+          15.0
+        ],
+        [
+          10000.0,
+          35.0
+        ],
+        [
+          30000.0,
+          22.0
+        ],
+        [
+          18000.0,
+          28.0
+        ]
+      ],
+      "Mythic": [
+        [
+          500000.0,
+          20.0
+        ],
+        [
+          280000.0,
+          35.0
+        ],
+        [
+          150000.0,
+          45.0
+        ]
+      ],
+      "Secret": [
+        [
+          5000000.0,
+          20.0
+        ],
+        [
+          2800000.0,
+          35.0
+        ],
+        [
+          1500000.0,
+          45.0
+        ]
+      ]
+    },
+    "mutations": [
+      [
+        "None",
+        85.0
+      ],
+      [
+        "Soaked",
+        9.0
+      ],
+      [
+        "Delayed",
+        5.0
+      ],
+      [
+        "Cancelled",
+        0.9
+      ],
+      [
+        "Red-Eye",
+        0.1
+      ]
+    ],
+    "mutation_multiplier": {
+      "None": 1.0,
+      "Soaked": 2.0,
+      "Delayed": 5.0,
+      "Cancelled": 15.0,
+      "Red-Eye": 50.0
+    },
+    "depth_factor": 25.0,
+    "destination_chance": 0.03,
+    "destination_mult": 3.0,
+    "pity": {
+      "DestinationGrowth": 0.12,
+      "MutationGrowth": 0.1,
+      "MaxMultiplier": 5.0
+    },
+    "hatch": {
+      "Common": 60.0,
+      "Uncommon": 180.0,
+      "Rare": 420.0,
+      "Epic": 900.0,
+      "Legendary": 2700.0,
+      "Mythic": 7200.0,
+      "Secret": 14400.0
+    },
+    "lucky": [
+      {
+        "rarity": "Secret",
+        "chance": 0.0001,
+        "soft": 0,
+        "hard": 0,
+        "half": false
+      },
+      {
+        "rarity": "Mythic",
+        "chance": 0.0005,
+        "soft": 0,
+        "hard": 0,
+        "half": false
+      },
+      {
+        "rarity": "Legendary",
+        "chance": 0.003,
+        "soft": 40.0,
+        "hard": 90.0,
+        "half": false
+      },
+      {
+        "rarity": "Epic",
+        "chance": 0.015,
+        "soft": 12.0,
+        "hard": 30.0,
+        "half": true
+      }
+    ],
+    "new_player_bags": 12.0,
+    "first_epic_after": 1.0,
+    "terminals": [
+      [
+        1,
+        0
+      ],
+      [
+        11,
+        20
+      ],
+      [
+        26,
+        35
+      ],
+      [
+        51,
+        60
+      ],
+      [
+        81,
+        90
+      ]
+    ],
+    "min_exit_doors": 6,
+    "gate_pay": 40.0,
+    "faint_share": 0.5,
+    "sell_ghost": 3600.0,
+    "sell_bag": 1200.0,
+    "tutorial_rarity": "Uncommon"
+  },
+  "assumptions": {
+    "players": 240,
+    "hours": 48,
+    "gate_seconds": 30,
+    "extraction": 0.85,
+    "reach_scale": 1,
+    "offline": false,
+    "robux": false,
+    "strategy": "cheapest affordable unlocked; keep best ghosts; release hatches at run return",
+    "reach": "(10 + 2.5*Battery + (2.5*0.05/0.06)*Malaise + 2*Delay + 1.5*Respirator + 2.5*Sensor + min(15,0.25*runs))*reach_scale",
+    "unmodeled": "multiplayer, wings, carousel, trading, manual interaction delay, actual entity combat"
+  },
+  "metrics": {
+    "all_expansions": {
+      "median": 465.5,
+      "p10": 366.05,
+      "p90": 550.225,
+      "reached": 240,
+      "total": 240
+    },
+    "everything_bought": {
+      "median": 1468.125,
+      "p10": 1180.125,
+      "p90": 1725.6,
+      "reached": 240,
+      "total": 240
+    },
+    "first_Battery": {
+      "median": 6.25,
+      "p10": 6.25,
+      "p90": 6.25,
+      "reached": 240,
+      "total": 240
+    },
+    "first_Delay": {
+      "median": 14.5,
+      "p10": 6.25,
+      "p90": 23.25,
+      "reached": 240,
+      "total": 240
+    },
+    "first_GhostSpace": {
+      "median": 74.125,
+      "p10": 59.0,
+      "p90": 93.75,
+      "reached": 240,
+      "total": 240
+    },
+    "first_Incubators": {
+      "median": 111.0,
+      "p10": 85.5,
+      "p90": 139.775,
+      "reached": 240,
+      "total": 240
+    },
+    "first_Malaise": {
+      "median": 6.25,
+      "p10": 6.25,
+      "p90": 13.5,
+      "reached": 240,
+      "total": 240
+    },
+    "first_RackSpace": {
+      "median": 46.25,
+      "p10": 39.400000000000006,
+      "p90": 56.525,
+      "reached": 240,
+      "total": 240
+    },
+    "first_Respirator": {
+      "median": 59.5,
+      "p10": 47.75,
+      "p90": 75.875,
+      "reached": 240,
+      "total": 240
+    },
+    "first_Sensor": {
+      "median": 161.25,
+      "p10": 130.95,
+      "p90": 184.42499999999998,
+      "reached": 240,
+      "total": 240
+    },
+    "first_epic_active": {
+      "median": 35.5,
+      "p10": 31.5,
+      "p90": 46.3,
+      "reached": 240,
+      "total": 240
+    },
+    "first_epic_home": {
+      "median": 14.0,
+      "p10": 13.0,
+      "p90": 23.75,
+      "reached": 240,
+      "total": 240
+    },
+    "first_expansion": {
+      "median": 46.25,
+      "p10": 39.400000000000006,
+      "p90": 56.525,
+      "reached": 240,
+      "total": 240
+    },
+    "first_legendary_active": {
+      "median": 147.25,
+      "p10": 99.725,
+      "p90": 211.775,
+      "reached": 240,
+      "total": 240
+    },
+    "first_upgrade": {
+      "median": 6.25,
+      "p10": 6.25,
+      "p90": 6.25,
+      "reached": 240,
+      "total": 240
+    },
+    "gate_10": {
+      "median": 5.75,
+      "p10": 5.75,
+      "p90": 5.75,
+      "reached": 240,
+      "total": 240
+    },
+    "gate_25": {
+      "median": 47.75,
+      "p10": 39.0,
+      "p90": 60.5,
+      "reached": 240,
+      "total": 240
+    },
+    "gate_50": {
+      "median": 160.75,
+      "p10": 130.45,
+      "p90": 183.92499999999998,
+      "reached": 240,
+      "total": 240
+    },
+    "max_Battery": {
+      "median": 961.75,
+      "p10": 766.8,
+      "p90": 1127.175,
+      "reached": 240,
+      "total": 240
+    },
+    "max_Delay": {
+      "median": 281.125,
+      "p10": 220.95,
+      "p90": 343.0,
+      "reached": 240,
+      "total": 240
+    },
+    "max_GhostSpace": {
+      "median": 331.375,
+      "p10": 258.475,
+      "p90": 400.75,
+      "reached": 240,
+      "total": 240
+    },
+    "max_Incubators": {
+      "median": 465.5,
+      "p10": 366.05,
+      "p90": 550.225,
+      "reached": 240,
+      "total": 240
+    },
+    "max_Malaise": {
+      "median": 1047.5,
+      "p10": 843.4,
+      "p90": 1228.275,
+      "reached": 240,
+      "total": 240
+    },
+    "max_RackSpace": {
+      "median": 191.125,
+      "p10": 150.15,
+      "p90": 224.55,
+      "reached": 240,
+      "total": 240
+    },
+    "max_Respirator": {
+      "median": 1468.125,
+      "p10": 1180.125,
+      "p90": 1725.6,
+      "reached": 240,
+      "total": 240
+    },
+    "max_Sensor": {
+      "median": 1324.625,
+      "p10": 1059.45,
+      "p90": 1563.425,
+      "reached": 240,
+      "total": 240
+    },
+    "upgrades_30min": {
+      "median": 5.0,
+      "p10": 3.0,
+      "p90": 7.0
+    }
+  },
+  "purchases": {
+    "Battery": {
+      "1": {
+        "time_minutes": {
+          "median": 6.25,
+          "p10": 6.25,
+          "p90": 6.25
+        },
+        "production_minutes": {
+          "median": 2.0,
+          "p10": 0.8333333333333334,
+          "p90": 4.166666666666667
+        },
+        "players": 240
+      },
+      "2": {
+        "time_minutes": {
+          "median": 23.25,
+          "p10": 14.5,
+          "p90": 32.0
+        },
+        "production_minutes": {
+          "median": 1.2057387057387057,
+          "p10": 0.1772485578694825,
+          "p90": 4.260431317393341
+        },
+        "players": 240
+      },
+      "3": {
+        "time_minutes": {
+          "median": 35.0,
+          "p10": 24.25,
+          "p90": 45.25
+        },
+        "production_minutes": {
+          "median": 0.8491854609065166,
+          "p10": 0.2708495566243301,
+          "p90": 5.300486170690851
+        },
+        "players": 240
+      },
+      "4": {
+        "time_minutes": {
+          "median": 48.25,
+          "p10": 43.25,
+          "p90": 59.099999999999994
+        },
+        "production_minutes": {
+          "median": 2.547375315176389,
+          "p10": 0.8561319251627952,
+          "p90": 5.356555335133251
+        },
+        "players": 240
+      },
+      "5": {
+        "time_minutes": {
+          "median": 81.75,
+          "p10": 64.45,
+          "p90": 104.025
+        },
+        "production_minutes": {
+          "median": 6.183554561462762,
+          "p10": 1.9590849065284592,
+          "p90": 10.865698713602706
+        },
+        "players": 240
+      },
+      "6": {
+        "time_minutes": {
+          "median": 127.625,
+          "p10": 100.125,
+          "p90": 157.6
+        },
+        "production_minutes": {
+          "median": 12.339396027278207,
+          "p10": 4.254683796696889,
+          "p90": 22.308055413732887
+        },
+        "players": 240
+      },
+      "7": {
+        "time_minutes": {
+          "median": 227.125,
+          "p10": 176.65,
+          "p90": 272.84999999999997
+        },
+        "production_minutes": {
+          "median": 16.67457670276921,
+          "p10": 6.242720965228674,
+          "p90": 28.835116492136684
+        },
+        "players": 240
+      },
+      "8": {
+        "time_minutes": {
+          "median": 367.0,
+          "p10": 289.225,
+          "p90": 437.15
+        },
+        "production_minutes": {
+          "median": 27.769286207213895,
+          "p10": 12.811817144516176,
+          "p90": 46.42561825547379
+        },
+        "players": 240
+      },
+      "9": {
+        "time_minutes": {
+          "median": 551.75,
+          "p10": 450.275,
+          "p90": 653.025
+        },
+        "production_minutes": {
+          "median": 52.04288938611719,
+          "p10": 20.030608767939565,
+          "p90": 81.25869026009671
+        },
+        "players": 240
+      },
+      "10": {
+        "time_minutes": {
+          "median": 961.75,
+          "p10": 766.8,
+          "p90": 1127.175
+        },
+        "production_minutes": {
+          "median": 101.69533594163676,
+          "p10": 44.911654514778505,
+          "p90": 146.58520003687315
+        },
+        "players": 240
+      }
+    },
+    "Malaise": {
+      "1": {
+        "time_minutes": {
+          "median": 6.25,
+          "p10": 6.25,
+          "p90": 13.5
+        },
+        "production_minutes": {
+          "median": 1.25,
+          "p10": 0.3066795118818241,
+          "p90": 2.7777777777777777
+        },
+        "players": 240
+      },
+      "2": {
+        "time_minutes": {
+          "median": 24.25,
+          "p10": 15.5,
+          "p90": 34.0
+        },
+        "production_minutes": {
+          "median": 0.7871015704860144,
+          "p10": 0.06543260972700864,
+          "p90": 2.853957636566332
+        },
+        "players": 240
+      },
+      "3": {
+        "time_minutes": {
+          "median": 36.75,
+          "p10": 27.25,
+          "p90": 47.25
+        },
+        "production_minutes": {
+          "median": 0.5969603787388355,
+          "p10": 0.22601109142757056,
+          "p90": 2.427710843373493
+        },
+        "players": 240
+      },
+      "4": {
+        "time_minutes": {
+          "median": 51.625,
+          "p10": 44.25,
+          "p90": 64.75
+        },
+        "production_minutes": {
+          "median": 2.403987770000361,
+          "p10": 0.7859374934301088,
+          "p90": 4.8182549717779555
+        },
+        "players": 240
+      },
+      "5": {
+        "time_minutes": {
+          "median": 89.5,
+          "p10": 69.725,
+          "p90": 110.25
+        },
+        "production_minutes": {
+          "median": 4.709587744721121,
+          "p10": 1.595602665934641,
+          "p90": 8.954698520206453
+        },
+        "players": 240
+      },
+      "6": {
+        "time_minutes": {
+          "median": 142.375,
+          "p10": 107.7,
+          "p90": 170.35
+        },
+        "production_minutes": {
+          "median": 8.739198743126472,
+          "p10": 3.115109606029827,
+          "p90": 15.68355939704898
+        },
+        "players": 240
+      },
+      "7": {
+        "time_minutes": {
+          "median": 244.0,
+          "p10": 195.4,
+          "p90": 293.55
+        },
+        "production_minutes": {
+          "median": 13.916621744931533,
+          "p10": 5.122730002302338,
+          "p90": 26.67230775714781
+        },
+        "players": 240
+      },
+      "8": {
+        "time_minutes": {
+          "median": 393.875,
+          "p10": 314.45,
+          "p90": 468.05
+        },
+        "production_minutes": {
+          "median": 22.036143548625194,
+          "p10": 9.169824245089647,
+          "p90": 36.57662196728935
+        },
+        "players": 240
+      },
+      "9": {
+        "time_minutes": {
+          "median": 598.25,
+          "p10": 495.5,
+          "p90": 713.15
+        },
+        "production_minutes": {
+          "median": 41.41822166665813,
+          "p10": 17.69528458537001,
+          "p90": 65.86503806151627
+        },
+        "players": 240
+      },
+      "10": {
+        "time_minutes": {
+          "median": 1047.5,
+          "p10": 843.4,
+          "p90": 1228.275
+        },
+        "production_minutes": {
+          "median": 75.56676980801092,
+          "p10": 38.63906437719134,
+          "p90": 110.22118252150236
+        },
+        "players": 240
+      }
+    },
+    "Delay": {
+      "1": {
+        "time_minutes": {
+          "median": 14.5,
+          "p10": 6.25,
+          "p90": 23.25
+        },
+        "production_minutes": {
+          "median": 2.1276981022743735,
+          "p10": 0.48879551820728295,
+          "p90": 6.11280487804878
+        },
+        "players": 240
+      },
+      "2": {
+        "time_minutes": {
+          "median": 44.0,
+          "p10": 35.0,
+          "p90": 51.5
+        },
+        "production_minutes": {
+          "median": 0.7465431009120329,
+          "p10": 0.2924644028938508,
+          "p90": 2.2506132034336934
+        },
+        "players": 240
+      },
+      "3": {
+        "time_minutes": {
+          "median": 69.75,
+          "p10": 51.7,
+          "p90": 85.6
+        },
+        "production_minutes": {
+          "median": 5.749444922215064,
+          "p10": 1.9904525714969425,
+          "p90": 10.007984762411729
+        },
+        "players": 240
+      },
+      "4": {
+        "time_minutes": {
+          "median": 164.75,
+          "p10": 121.475,
+          "p90": 197.3
+        },
+        "production_minutes": {
+          "median": 6.887081741407156,
+          "p10": 2.471213496821322,
+          "p90": 12.300123001230013
+        },
+        "players": 240
+      },
+      "5": {
+        "time_minutes": {
+          "median": 281.125,
+          "p10": 220.95,
+          "p90": 343.0
+        },
+        "production_minutes": {
+          "median": 21.40618099214707,
+          "p10": 8.702341928252338,
+          "p90": 34.480933040984524
+        },
+        "players": 240
+      }
+    },
+    "Respirator": {
+      "1": {
+        "time_minutes": {
+          "median": 59.5,
+          "p10": 47.75,
+          "p90": 75.875
+        },
+        "production_minutes": {
+          "median": 4.692201489789825,
+          "p10": 1.763295320533334,
+          "p90": 8.892376660091099
+        },
+        "players": 240
+      },
+      "2": {
+        "time_minutes": {
+          "median": 98.375,
+          "p10": 75.60000000000001,
+          "p90": 121.025
+        },
+        "production_minutes": {
+          "median": 5.506229156228082,
+          "p10": 2.118151646999062,
+          "p90": 10.523256337832194
+        },
+        "players": 240
+      },
+      "3": {
+        "time_minutes": {
+          "median": 150.375,
+          "p10": 116.25,
+          "p90": 184.92499999999998
+        },
+        "production_minutes": {
+          "median": 7.2622830130192195,
+          "p10": 2.654814773641138,
+          "p90": 12.468395306015884
+        },
+        "players": 240
+      },
+      "4": {
+        "time_minutes": {
+          "median": 206.5,
+          "p10": 162.25,
+          "p90": 248.275
+        },
+        "production_minutes": {
+          "median": 14.63273003833544,
+          "p10": 4.867191362124559,
+          "p90": 25.773195876288657
+        },
+        "players": 240
+      },
+      "5": {
+        "time_minutes": {
+          "median": 305.875,
+          "p10": 243.475,
+          "p90": 375.8
+        },
+        "production_minutes": {
+          "median": 21.75376910763176,
+          "p10": 9.705936549461729,
+          "p90": 34.60502569803268
+        },
+        "players": 240
+      },
+      "6": {
+        "time_minutes": {
+          "median": 433.5,
+          "p10": 347.225,
+          "p90": 514.3
+        },
+        "production_minutes": {
+          "median": 31.672812337097508,
+          "p10": 13.492138812438709,
+          "p90": 48.379368785034295
+        },
+        "players": 240
+      },
+      "7": {
+        "time_minutes": {
+          "median": 647.25,
+          "p10": 532.8,
+          "p90": 758.35
+        },
+        "production_minutes": {
+          "median": 42.149677992449476,
+          "p10": 18.842180265202295,
+          "p90": 62.615492073596634
+        },
+        "players": 240
+      },
+      "8": {
+        "time_minutes": {
+          "median": 833.375,
+          "p10": 675.475,
+          "p90": 994.425
+        },
+        "production_minutes": {
+          "median": 84.73142335695991,
+          "p10": 34.28457944009314,
+          "p90": 129.0189678482572
+        },
+        "players": 240
+      },
+      "9": {
+        "time_minutes": {
+          "median": 1157.25,
+          "p10": 932.475,
+          "p90": 1347.8
+        },
+        "production_minutes": {
+          "median": 92.97137767746503,
+          "p10": 45.699840706369095,
+          "p90": 143.85177941943206
+        },
+        "players": 240
+      },
+      "10": {
+        "time_minutes": {
+          "median": 1468.125,
+          "p10": 1180.125,
+          "p90": 1725.6
+        },
+        "production_minutes": {
+          "median": 138.214971895252,
+          "p10": 76.30498039809531,
+          "p90": 198.39933434987802
+        },
+        "players": 240
+      }
+    },
+    "Sensor": {
+      "1": {
+        "time_minutes": {
+          "median": 161.25,
+          "p10": 130.95,
+          "p90": 184.42499999999998
+        },
+        "production_minutes": {
+          "median": 4.919384815537589,
+          "p10": 1.712752453105276,
+          "p90": 9.212375889684118
+        },
+        "players": 240
+      },
+      "2": {
+        "time_minutes": {
+          "median": 260.125,
+          "p10": 203.425,
+          "p90": 312.325
+        },
+        "production_minutes": {
+          "median": 15.797827736293577,
+          "p10": 6.025921036209144,
+          "p90": 27.808676307007786
+        },
+        "players": 240
+      },
+      "3": {
+        "time_minutes": {
+          "median": 490.0,
+          "p10": 392.675,
+          "p90": 580.75
+        },
+        "production_minutes": {
+          "median": 23.619850939438567,
+          "p10": 9.633555658488435,
+          "p90": 37.75636128577304
+        },
+        "players": 240
+      },
+      "4": {
+        "time_minutes": {
+          "median": 731.375,
+          "p10": 599.875,
+          "p90": 866.525
+        },
+        "production_minutes": {
+          "median": 75.07575211023735,
+          "p10": 31.893194387205536,
+          "p90": 111.37098916705772
+        },
+        "players": 240
+      },
+      "5": {
+        "time_minutes": {
+          "median": 1324.625,
+          "p10": 1059.45,
+          "p90": 1563.425
+        },
+        "production_minutes": {
+          "median": 140.29270159104675,
+          "p10": 74.22167928420832,
+          "p90": 213.37119977652586
+        },
+        "players": 240
+      }
+    },
+    "GhostSpace": {
+      "1": {
+        "time_minutes": {
+          "median": 74.125,
+          "p10": 59.0,
+          "p90": 93.75
+        },
+        "production_minutes": {
+          "median": 4.545685597001695,
+          "p10": 1.5523858634577221,
+          "p90": 8.333333333333334
+        },
+        "players": 240
+      },
+      "2": {
+        "time_minutes": {
+          "median": 331.375,
+          "p10": 258.475,
+          "p90": 400.75
+        },
+        "production_minutes": {
+          "median": 22.039109401410506,
+          "p10": 9.5443951138853,
+          "p90": 34.96916812100057
+        },
+        "players": 240
+      }
+    },
+    "Incubators": {
+      "1": {
+        "time_minutes": {
+          "median": 111.0,
+          "p10": 85.5,
+          "p90": 139.775
+        },
+        "production_minutes": {
+          "median": 10.63354705584143,
+          "p10": 3.510573419672747,
+          "p90": 18.778791053079768
+        },
+        "players": 240
+      },
+      "2": {
+        "time_minutes": {
+          "median": 465.5,
+          "p10": 366.05,
+          "p90": 550.225
+        },
+        "production_minutes": {
+          "median": 28.28062441315305,
+          "p10": 11.240075899195377,
+          "p90": 43.030423185062354
+        },
+        "players": 240
+      }
+    },
+    "RackSpace": {
+      "1": {
+        "time_minutes": {
+          "median": 46.25,
+          "p10": 39.400000000000006,
+          "p90": 56.525
+        },
+        "production_minutes": {
+          "median": 1.6097184533086315,
+          "p10": 0.5675300622352352,
+          "p90": 4.01171600033406
+        },
+        "players": 240
+      },
+      "2": {
+        "time_minutes": {
+          "median": 191.125,
+          "p10": 150.15,
+          "p90": 224.55
+        },
+        "production_minutes": {
+          "median": 17.519279801682245,
+          "p10": 7.134888931955335,
+          "p90": 31.525851197982345
+        },
+        "players": 240
+      }
+    }
+  },
+  "example": [
+    {
+      "minutes": 6.25,
+      "item": "Battery",
+      "level": 1,
+      "price": 3000.0,
+      "income": 60.0,
+      "production_minutes": 0.8333333333333334
+    },
+    {
+      "minutes": 6.25,
+      "item": "Malaise",
+      "level": 1,
+      "price": 3000.0,
+      "income": 60.0,
+      "production_minutes": 0.8333333333333334
+    },
+    {
+      "minutes": 6.25,
+      "item": "Delay",
+      "level": 1,
+      "price": 15000.0,
+      "income": 60.0,
+      "production_minutes": 4.166666666666667
+    },
+    {
+      "minutes": 15.5,
+      "item": "Battery",
+      "level": 2,
+      "price": 20000.0,
+      "income": 129.0,
+      "production_minutes": 2.5839793281653747
+    },
+    {
+      "minutes": 26.25,
+      "item": "Malaise",
+      "level": 2,
+      "price": 20000.0,
+      "income": 129.0,
+      "production_minutes": 2.5839793281653747
+    },
+    {
+      "minutes": 38.0,
+      "item": "Battery",
+      "level": 3,
+      "price": 130000.0,
+      "income": 129.0,
+      "production_minutes": 16.795865633074936
+    },
+    {
+      "minutes": 54.5,
+      "item": "Malaise",
+      "level": 3,
+      "price": 130000.0,
+      "income": 6423.0,
+      "production_minutes": 0.3373293891743215
+    },
+    {
+      "minutes": 54.5,
+      "item": "Delay",
+      "level": 2,
+      "price": 200000.0,
+      "income": 6423.0,
+      "production_minutes": 0.5189682910374176
+    },
+    {
+      "minutes": 65.25,
+      "item": "RackSpace",
+      "level": 1,
+      "price": 500000.0,
+      "income": 6423.0,
+      "production_minutes": 1.297420727593544
+    },
+    {
+      "minutes": 65.25,
+      "item": "Battery",
+      "level": 4,
+      "price": 820000.0,
+      "income": 6423.0,
+      "production_minutes": 2.127769993253412
+    },
+    {
+      "minutes": 65.25,
+      "item": "Malaise",
+      "level": 4,
+      "price": 820000.0,
+      "income": 6423.0,
+      "production_minutes": 2.127769993253412
+    },
+    {
+      "minutes": 65.25,
+      "item": "Respirator",
+      "level": 1,
+      "price": 2000000.0,
+      "income": 6423.0,
+      "production_minutes": 5.189682910374176
+    },
+    {
+      "minutes": 79.0,
+      "item": "Delay",
+      "level": 3,
+      "price": 3000000.0,
+      "income": 6920.0,
+      "production_minutes": 7.22543352601156
+    },
+    {
+      "minutes": 86.25,
+      "item": "GhostSpace",
+      "level": 1,
+      "price": 3000000.0,
+      "income": 7900.0,
+      "production_minutes": 6.329113924050633
+    },
+    {
+      "minutes": 94.0,
+      "item": "Battery",
+      "level": 5,
+      "price": 5400000.0,
+      "income": 10450.0,
+      "production_minutes": 8.61244019138756
+    },
+    {
+      "minutes": 102.75,
+      "item": "Malaise",
+      "level": 5,
+      "price": 5400000.0,
+      "income": 10450.0,
+      "production_minutes": 8.61244019138756
+    },
+    {
+      "minutes": 113.0,
+      "item": "Respirator",
+      "level": 2,
+      "price": 8000000.0,
+      "income": 14270.0,
+      "production_minutes": 9.34361130576968
+    },
+    {
+      "minutes": 135.0,
+      "item": "Incubators",
+      "level": 1,
+      "price": 20000000.0,
+      "income": 15090.0,
+      "production_minutes": 22.08968411751712
+    },
+    {
+      "minutes": 157.5,
+      "item": "Battery",
+      "level": 6,
+      "price": 35000000.0,
+      "income": 124150.0,
+      "production_minutes": 4.698617264062291
+    },
+    {
+      "minutes": 157.5,
+      "item": "Malaise",
+      "level": 6,
+      "price": 35000000.0,
+      "income": 124150.0,
+      "production_minutes": 4.698617264062291
+    },
+    {
+      "minutes": 171.25,
+      "item": "Sensor",
+      "level": 1,
+      "price": 25000000.0,
+      "income": 140050.0,
+      "production_minutes": 2.9751279305010114
+    },
+    {
+      "minutes": 171.25,
+      "item": "Respirator",
+      "level": 3,
+      "price": 35000000.0,
+      "income": 140050.0,
+      "production_minutes": 4.1651791027014164
+    },
+    {
+      "minutes": 171.25,
+      "item": "Delay",
+      "level": 4,
+      "price": 40000000.0,
+      "income": 140050.0,
+      "production_minutes": 4.760204688801618
+    },
+    {
+      "minutes": 188.0,
+      "item": "RackSpace",
+      "level": 2,
+      "price": 150000000.0,
+      "income": 163850.0,
+      "production_minutes": 15.257857796765334
+    },
+    {
+      "minutes": 205.25,
+      "item": "Respirator",
+      "level": 4,
+      "price": 150000000.0,
+      "income": 167600.0,
+      "production_minutes": 14.916467780429594
+    },
+    {
+      "minutes": 223.0,
+      "item": "Battery",
+      "level": 7,
+      "price": 230000000.0,
+      "income": 167600.0,
+      "production_minutes": 22.87191726332538
+    },
+    {
+      "minutes": 242.25,
+      "item": "Malaise",
+      "level": 7,
+      "price": 230000000.0,
+      "income": 168200.0,
+      "production_minutes": 22.790328973444314
+    },
+    {
+      "minutes": 266.5,
+      "item": "Sensor",
+      "level": 2,
+      "price": 300000000.0,
+      "income": 319000.0,
+      "production_minutes": 15.67398119122257
+    },
+    {
+      "minutes": 286.0,
+      "item": "Delay",
+      "level": 5,
+      "price": 500000000.0,
+      "income": 319000.0,
+      "production_minutes": 26.12330198537095
+    },
+    {
+      "minutes": 318.75,
+      "item": "Respirator",
+      "level": 5,
+      "price": 650000000.0,
+      "income": 453000.0,
+      "production_minutes": 23.914643119941136
+    },
+    {
+      "minutes": 342.75,
+      "item": "GhostSpace",
+      "level": 2,
+      "price": 800000000.0,
+      "income": 573000.0,
+      "production_minutes": 23.26934264107039
+    },
+    {
+      "minutes": 379.5,
+      "item": "Battery",
+      "level": 8,
+      "price": 1500000000.0,
+      "income": 728000.0,
+      "production_minutes": 34.34065934065934
+    },
+    {
+      "minutes": 421.25,
+      "item": "Malaise",
+      "level": 8,
+      "price": 1500000000.0,
+      "income": 741000.0,
+      "production_minutes": 33.738191632928476
+    },
+    {
+      "minutes": 467.0,
+      "item": "Respirator",
+      "level": 6,
+      "price": 2800000000.0,
+      "income": 2900000.0,
+      "production_minutes": 16.091954022988507
+    },
+    {
+      "minutes": 483.25,
+      "item": "Incubators",
+      "level": 2,
+      "price": 3000000000.0,
+      "income": 2900000.0,
+      "production_minutes": 17.24137931034483
+    },
+    {
+      "minutes": 499.5,
+      "item": "Sensor",
+      "level": 3,
+      "price": 3000000000.0,
+      "income": 5250000.0,
+      "production_minutes": 9.523809523809524
+    },
+    {
+      "minutes": 535.0,
+      "item": "Battery",
+      "level": 9,
+      "price": 10000000000.0,
+      "income": 5250000.0,
+      "production_minutes": 31.746031746031747
+    },
+    {
+      "minutes": 554.25,
+      "item": "Malaise",
+      "level": 9,
+      "price": 10000000000.0,
+      "income": 5380000.0,
+      "production_minutes": 30.97893432465923
+    },
+    {
+      "minutes": 595.75,
+      "item": "Respirator",
+      "level": 7,
+      "price": 12000000000.0,
+      "income": 5380000.0,
+      "production_minutes": 37.174721189591075
+    },
+    {
+      "minutes": 674.5,
+      "item": "Sensor",
+      "level": 4,
+      "price": 30000000000.0,
+      "income": 7130000.0,
+      "production_minutes": 70.12622720897616
+    },
+    {
+      "minutes": 794.25,
+      "item": "Respirator",
+      "level": 8,
+      "price": 50000000000.0,
+      "income": 9290000.0,
+      "production_minutes": 89.7021887334051
+    },
+    {
+      "minutes": 937.75,
+      "item": "Battery",
+      "level": 10,
+      "price": 90000000000.0,
+      "income": 11670000.0,
+      "production_minutes": 128.53470437017995
+    },
+    {
+      "minutes": 1027.75,
+      "item": "Malaise",
+      "level": 10,
+      "price": 90000000000.0,
+      "income": 19620000.0,
+      "production_minutes": 76.4525993883792
+    },
+    {
+      "minutes": 1138.0,
+      "item": "Respirator",
+      "level": 9,
+      "price": 150000000000.0,
+      "income": 23260000.0,
+      "production_minutes": 107.48065348237317
+    },
+    {
+      "minutes": 1350.0,
+      "item": "Sensor",
+      "level": 5,
+      "price": 300000000000.0,
+      "income": 32260000.0,
+      "production_minutes": 154.99070055796653
+    },
+    {
+      "minutes": 1506.75,
+      "item": "Respirator",
+      "level": 10,
+      "price": 350000000000.0,
+      "income": 258460000.0,
+      "production_minutes": 22.56957878717532
+    }
+  ]
+}

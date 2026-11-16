@@ -3,7 +3,8 @@
 -- hydraulic compactor. When you come in, the alarm goes and the ram starts to close in, shoving the
 -- heaps before it. Three release valves stop it, one in each third of the hall, each hidden among
 -- three identical valve boxes: only the real one has a green lamp blinking. Find all three before
--- the ram reaches you, or be crushed. The far third goes under the ram first: start there.
+-- the ram reaches you. Contact trips a safety stop and resets the attempt without ending the run.
+-- The far third goes under the ram first: start there.
 -- Once released, the ram draws back and shows the exit, and the bag left behind it.
 -- RunChallengeService runs it (setupCompactor); this only builds the room.
 local Kit = require(script.Parent.RoomKit)
@@ -122,16 +123,17 @@ function Room.Build(): Model
 	r:Spawn("ExitDoor", Vector3.new(W, 0, -66), math.rad(90))
 
 	-- By the entrance: benches, a locker (a card spot every room needs), and the instructions.
-	r:Seat(CFrame.new(-W + 2, 0, -8) * CFrame.Angles(0, math.rad(-90), 0), P.Seat, M.Fabric)
-	r:Seat(CFrame.new(-W + 2, 0, -10.5) * CFrame.Angles(0, math.rad(-90), 0), P.Seat, M.Fabric)
+	-- Both chairs stay in the entrance alcove, clear of Valve1_1 and its wheel.
+	r:Seat(CFrame.new(-W + 2, 0, -4) * CFrame.Angles(0, math.rad(-90), 0), P.Seat, M.Fabric)
+	r:Seat(CFrame.new(-W + 2, 0, -6.5) * CFrame.Angles(0, math.rad(-90), 0), P.Seat, M.Fabric)
 	r:Box(Vector3.new(W - 2.4, 0, -7), Vector3.new(W - 0.6, 7, -9), P.Locker, M.Metal, { Variant = "PH_BluePlate" })
 	r:Hidden("Item_1", Vector3.new(W - 1.5, 0.4, -8))
 	r:Sign(Vector3.new(-W + 0.15, 8, -4.5), Vector3.new(1, 0, 0), Vector2.new(6, 2.6),
-		"IN EMERGENCY\nOPEN THE 3 RELEASE VALVES\nONLY A GREEN LAMP WORKS", P.Hazard, P.Dark)
+		"OPEN THE 3 GREEN RELEASE VALVES\nKEEP CLEAR OF THE MOVING WALL\nCONTACT RESTARTS THIS ATTEMPT", P.Hazard, P.Dark)
 	r:Spawn("Entity_1", Vector3.new(0, 0, -64))
 
 	-- Pizza boxes (a slice in some of them).
-	r:Spawn("Prop_Pizza_7", Vector3.new(-12, 0, -6))
+	r:Spawn("Prop_Pizza_7", Vector3.new(10, 0, -4.5))
 
 	r:Exit(Vector3.new(0, 0, -L), Vector3.new(0, 0, -1))
 	return r:Finish()

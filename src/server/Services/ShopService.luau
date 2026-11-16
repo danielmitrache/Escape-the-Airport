@@ -79,6 +79,11 @@ local function onBuy(player: Player, id: unknown)
 	if not isAtShop(player, cellProducts[id] == true) then
 		return
 	end
+	local bestGate = (player:GetAttribute("BestGate") :: number?) or 0
+	if product.UnlockGate and bestGate < product.UnlockGate then
+		Feedback.Send(player, "PurchaseFailed", { id = id, reason = `UNLOCKS AT GATE {product.UnlockGate}` })
+		return
+	end
 	local level = getLevel(player, id)
 	local price = product.Prices[level + 1]
 	local miles = (player:GetAttribute("Miles") :: number?) or 0
@@ -114,6 +119,52 @@ local function setupDebugCommand()
 		end
 	end)
 	command.Parent = TextChatService
+
+	local reset = Instance.new("TextChatCommand")
+	reset.Name = "ResetUpgradesCommand"
+	reset.PrimaryAlias = "/resetupgrades"
+	reset.Triggered:Connect(function(source: TextSource)
+		local player = Players:GetPlayerByUserId(source.UserId)
+		if not player or player:GetAttribute("DataLoaded") ~= true then return end
+		if player:GetAttribute("RunId") ~= nil then
+			warn("[ShopService] /resetupgrades: return to the hangar first")
+			return
+		end
+		for id in products do
+			player:SetAttribute(`Upgrade_{id}`, 0)
+		end
+		-- Clear any retired upgrade attributes left on the current player too.
+		for attribute in player:GetAttributes() do
+			if string.sub(attribute, 1, 8) == "Upgrade_" then
+				player:SetAttribute(attribute, 0)
+			end
+		end
+		applyEffects(player)
+		PerkEvents.Fire(player)
+		print(`[ShopService] {player.Name}: all upgrades reset to level 0 (Miles unchanged)`)
+	end)
+	reset.Parent = TextChatService
+
+	local gateCommand = Instance.new("TextChatCommand")
+	gateCommand.Name = "SetGateCommand"
+	gateCommand.PrimaryAlias = "/setgate"
+	gateCommand.Triggered:Connect(function(source: TextSource, message: string)
+		local player = Players:GetPlayerByUserId(source.UserId)
+		if not player or player:GetAttribute("DataLoaded") ~= true then return end
+		if player:GetAttribute("RunId") ~= nil then
+			warn("[ShopService] /setgate: return to the hangar first")
+			return
+		end
+		local value = string.match(message, "^%S+%s+(%d+)%s*$")
+		local gate = if value then tonumber(value) else nil
+		if not gate or gate > 1000000 then
+			warn("[ShopService] Usage: /setgate <gate>, e.g. /setgate 0, 25 or 50")
+			return
+		end
+		player:SetAttribute("BestGate", gate)
+		print(`[ShopService] {player.Name}: testing BestGate = {gate}`)
+	end)
+	gateCommand.Parent = TextChatService
 end
 
 -- Saving (DataService): Miles and upgrade levels as a plain table, and back.
@@ -162,12 +213,12 @@ function ShopService.Init()
 	Players.PlayerRemoving:Connect(function(player: Player)
 		lastBuy[player] = nil
 	end)
-	-- Other perks can still supply starting pizza; retired Miles upgrades cannot.
+	-- Starting pizza: PACKED LUNCH (one slice per level) plus any perk that supplies some.
 	RunService.OnPlayerEnteredRun(function(run, player: Player)
 		if run.tutorial then
 			return
 		end
-		local slices = math.min(Perks.Get(player, "StartPizza"), PIZZA_MAX)
+		local slices = math.min(Perks.Get(player, "StartPizza") + ShopService.GetBonus(player, "PackedLunch"), PIZZA_MAX)
 		if slices > 0 then
 			player:SetAttribute("PizzaCount", slices)
 		end

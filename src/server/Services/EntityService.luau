@@ -29,7 +29,8 @@ end
 local function isExposed(player: Player, run: any): boolean
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if not humanoid or humanoid.Health <= 0 or player:GetAttribute("ExitBlackout") == true then
+	if not humanoid or humanoid.Health <= 0 or player:GetAttribute("ExitBlackout") == true
+		or player:GetAttribute("CoopDowned") == true then
 		return false
 	end
 	local root = character and character:FindFirstChild("HumanoidRootPart")

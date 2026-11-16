@@ -263,7 +263,7 @@ end
 function QueueController.Start()
 	player = Players.LocalPlayer
 	local remotes = ReplicatedStorage:WaitForChild("Remotes") :: Folder
-	local lookRemote = remotes:WaitForChild("CameraLook") :: UnreliableRemoteEvent
+	local lookRemote = remotes:WaitForChild("QueueLook") :: RemoteEvent
 	local takenRemote = remotes:WaitForChild("QueueTaken") :: RemoteEvent
 	local gui = (player:WaitForChild("PlayerGui") :: PlayerGui):WaitForChild("QueueHUD")
 	tint = gui:WaitForChild("Tint") :: Frame
@@ -287,9 +287,10 @@ function QueueController.Start()
 		while true do
 			task.wait(Config.LookSendInterval)
 			local camera = workspace.CurrentCamera
-			if camera and anyShown() then
+			-- Keep reporting through the lunge so turning away can still stop it.
+			if camera and (anyShown() or os.clock() < lungeUntil) then
 				local cframe = camera.CFrame
-				lookRemote:FireServer(cframe.Position, cframe.LookVector)
+				lookRemote:FireServer(cframe.Position, cframe.LookVector, workspace:GetServerTimeNow())
 			end
 		end
 	end)

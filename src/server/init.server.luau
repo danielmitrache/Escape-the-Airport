@@ -22,6 +22,7 @@ local services = {
 	load("PurgeService"),
 	load("FlashlightService"),
 	load("MalaiseService"),
+	load("TogetherService"),
 	-- KeycardService, then SuitcaseService, then ItemService: keycards, then suitcases claim their
 	-- points before batteries are placed.
 	load("KeycardService"),
@@ -38,9 +39,11 @@ local services = {
 	load("DelaySlipService"),
 	load("SeatService"),
 	load("HangarService"),
+	load("PartyService"),
 	load("TerminalService"),
 	load("HatchService"),
 	load("ShopService"),
+	load("AdrenalineService"),
 	load("GhostBuyerService"),
 	load("RecordService"),
 	load("TutorialService"),
@@ -49,6 +52,7 @@ local services = {
 	load("MonetizationService"),
 	load("PassToggleService"),
 	load("ReviveService"),
+	load("SpectateViewService"),
 	load("LeaderboardService"),
 	load("NpcService"),
 }

@@ -25,6 +25,14 @@ return {
 	Shoe = "rbxassetid://76761102163832",
 	Clover = "rbxassetid://73709878970123",
 	Energy = "rbxassetid://92727458323305",
+	Respirator = "rbxassetid://111263379040179",
+	HeartbeatSensor = "rbxassetid://78336434206491",
+	PAJammer = "rbxassetid://125014170740516",
+	RespiratorLocked = "rbxassetid://75903704071852",
+	HeartbeatSensorLocked = "rbxassetid://71725571629686",
+	PAJammerLocked = "rbxassetid://138740459958073",
+	Adrenaline = "rbxassetid://115635407586220",
+	AdrenalineLocked = "rbxassetid://102592987349379",
 	-- White dots on transparent, equirectangular, longitude -180..180 and latitude 80..-60, made from
 	-- Natural Earth (public domain) for the release cut scene.
 	WorldMap = "rbxassetid://84939705212894",

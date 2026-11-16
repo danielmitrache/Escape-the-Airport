@@ -16,6 +16,7 @@ local GodMode = require(Shared.GodMode)
 local WardFixes = require(Services.Parent:WaitForChild("Util"):WaitForChild("WardFixes") :: ModuleScript) :: any
 
 local ExitService = {}
+local DoorPlacement = require(script.Parent.Parent.Util.DoorPlacement)
 
 local prefab: Model
 
@@ -110,15 +111,23 @@ local function placeExitDoor(room: Model, index: number, run, forced: boolean?)
 	elseif room:GetAttribute("HasExitDoor") ~= true then
 		return
 	end
+	-- A later forced extraction may run after a wing has already been built.
+	local point = DoorPlacement.Points(room, "ExitDoor")[1]
+	if not point then
+		point = DoorPlacement.Points(room, "WingDoor")[1]
+	end
+	if not point then return end
 	state.lastExit = index
 	state.credit = math.max(state.credit - 1, -Config.Share)
 	state.threshold = 1 + (state.placementRng:NextNumber() * 2 - 1) * Config.Jitter
-	local point = (room:FindFirstChild("Spawns") :: Folder):FindFirstChild("ExitDoor") :: Attachment
 	WardFixes.ClearDoorway(room, point.WorldCFrame)
 	local door = prefab:Clone()
 	door:PivotTo(point.WorldCFrame)
 	local panel = door.PrimaryPart :: BasePart
 	local prompt = panel:FindFirstChildOfClass("ProximityPrompt") :: ProximityPrompt
+	prompt.HoldDuration = Config.HoldSeconds
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.ClickablePrompt = true
 	if room:GetAttribute("RunChallenge") or room:GetAttribute("EscapeGimmick") then
 		local cleared = if room:GetAttribute("RunChallenge") then "ChallengeCleared" else "GimmickCleared"
 		prompt.Enabled = room:GetAttribute(cleared) == true

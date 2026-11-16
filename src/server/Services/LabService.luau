@@ -34,6 +34,7 @@ type Lab = {
 	sealed: boolean,
 	started: boolean,
 	vented: boolean,
+	sealing: boolean,
 	lamps: { [number]: BasePart },
 	letters: { [number]: string },
 	prize: Model?,
@@ -172,7 +173,7 @@ function LabService.SetupWing(wing: Model, index: number, run: any)
 	local labels = shuffled()
 	local lab: Lab = {
 		wing = wing, index = index, run = run, code = code, stage = 0,
-		sealed = false, started = false, vented = false, lamps = {}, letters = {}, prize = nil,
+		sealed = false, started = false, vented = false, sealing = false, lamps = {}, letters = {}, prize = nil,
 	}
 	labs[wing] = lab
 	wing:SetAttribute("MorseCode", table.concat(code))
@@ -237,19 +238,62 @@ function LabService.SetupWing(wing: Model, index: number, run: any)
 	end)
 end
 
--- WingService, after a player arrives: the first arrival seals the door and starts the purge.
+-- Someone of the run is inside, on their feet.
+local function anyoneInside(lab: Lab): boolean
+	for _, p in lab.run.players do
+		local humanoid = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+		if p:GetAttribute("InWing") == lab.index and p:GetAttribute("Downed") ~= true and humanoid and humanoid.Health > 0 then
+			return true
+		end
+	end
+	return false
+end
+
+-- The door seals Config.SealDelay after someone is inside, so a group can come in together. A sealed
+-- lab with nobody left inside on their feet (they fainted or left the run) opens its door again, with
+-- its gas and its progress as they are, for the rest of the group; it seals again once someone is in.
+local function sealSoon(lab: Lab)
+	if lab.sealing or lab.sealed then
+		return
+	end
+	lab.sealing = true
+	setStatus(lab, "DOOR SEALING", "PRESS START · TURN A, B, C IN THE LIGHT'S ORDER", AMBER)
+	task.delay(Config.SealDelay, function()
+		lab.sealing = false
+		if lab.vented or lab.run.ended or not lab.wing.Parent or not anyoneInside(lab) then
+			return
+		end
+		setSealed(lab, true)
+		setStatus(lab, "DOOR SEALED · GAS PURGE", "PRESS START · TURN A, B, C IN THE LIGHT'S ORDER", AMBER)
+	end)
+end
+
+local function watchDoor(lab: Lab)
+	while not lab.vented and not lab.run.ended and lab.wing.Parent do
+		local inside = anyoneInside(lab)
+		if lab.sealed and not inside then
+			setSealed(lab, false)
+			setStatus(lab, "DOOR RELEASED", "NOBODY INSIDE · THE PURGE GOES ON", RED)
+		elseif not lab.sealed and inside then
+			sealSoon(lab)
+		end
+		task.wait(0.5)
+	end
+end
+
+-- WingService, after a player arrives: the first arrival starts the purge and the door's watch.
 function LabService.EnterWing(_player: Player, wing: Model)
 	local lab = labs[wing]
-	if not lab or lab.started or lab.vented then
+	if not lab or lab.vented or lab.started then
 		return
 	end
 	lab.started = true
-	setSealed(lab, true)
 	wing:SetAttribute("Dark", true)
 	setGas(lab)
 	local gas = wing:FindFirstChild("PurgeVents")
 	if gas then GasKit.Start(gas) end
-	setStatus(lab, "DOOR SEALED · GAS PURGE", "PRESS START · TURN A, B, C IN THE LIGHT'S ORDER", AMBER)
+	sealSoon(lab)
+	task.spawn(watchDoor, lab)
 end
 
 function LabService.IsSealed(wing: Model): boolean

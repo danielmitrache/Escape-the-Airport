@@ -1,8 +1,8 @@
 --!strict
 -- The Queue: in some rooms, a figure is standing at the queue in front of the door the moment the
 -- door into the room opens. It stands still. Players may move as they like but must not look at
--- it: each player's gaze adds up, and whoever reaches the limit is taken. It stays until its eyes
--- have met a player's (a clear line between them), then for a while; after that, or after taking
+-- it: continuous gaze builds up, looking away resets it, and a lunge can be dodged by turning away.
+-- It stays until it has been substantially visible to a player, then for a while; after that, or after taking
 -- someone, it is gone. Being taken ends the run like fainting. Clients report where their
 -- camera looks; the server decides. State is per run (run.data.Queue).
 
@@ -19,10 +19,9 @@ local Services = script.Parent
 local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript) :: any
 local ExitService = require(Services:WaitForChild("ExitService") :: ModuleScript) :: any
 local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) :: any
-local PowerService = require(Services.PowerService)
 local Perks = require(Shared:WaitForChild("Perks") :: ModuleScript) :: any
 
--- Seeing any of it counts as looking at it: the eye (centre RootHeight + EyeHeight above the floor
+-- Sample the figure across its silhouette: the eye (centre RootHeight + EyeHeight above the floor
 -- point, 4.7), its lower edge, the rings around it and the wing tips. Sideways offsets are turned to
 -- face the looking player (the figure has no fixed front: it turns to whoever looks).
 local WATCH_UP = { 4.7, 3.5, 7.4, 2.2 }
@@ -42,6 +41,7 @@ type Queue = {
 	-- Floor-level points looked at: head and chest are above this.
 	position: Vector3,
 	gaze: { [Player]: number },
+	gazeAt: { [Player]: number },
 	state: RunState,
 }
 
@@ -49,6 +49,7 @@ type Look = {
 	origin: Vector3,
 	direction: Vector3,
 	at: number,
+	sentAt: number,
 }
 
 local QueueService = {}
@@ -56,6 +57,10 @@ local QueueService = {}
 type RunState = {
 	bag: Revamp.Bag,
 	rng: Random,
+	earlyRng: Random,
+	earlyRemaining: number,
+	earlySkip: number,
+	lastQueueIndex: number,
 	queues: { [number]: Queue },
 }
 
@@ -78,18 +83,7 @@ end
 -- Out of a black screen, out of a wing: someone who can actually see the rooms right now.
 local function isPresent(player: Player): boolean
 	return player:GetAttribute("ExitBlackout") ~= true and player:GetAttribute("InWing") == nil
-end
-
-local function onCameraLook(player: Player, origin: unknown, direction: unknown)
-	if typeof(origin) ~= "Vector3" or typeof(direction) ~= "Vector3" then
-		return
-	end
-	local length = direction.Magnitude
-	-- NaN fails every comparison, so it is rejected here too.
-	if not (length > 0.5 and length < 1.5) or not (origin.Magnitude < math.huge) then
-		return
-	end
-	looks[player] = { origin = origin, direction = direction / length, at = os.clock() }
+		and player:GetAttribute("Downed") ~= true and player:GetAttribute("Spectating") ~= true
 end
 
 local function refreshSightFilter()
@@ -151,28 +145,32 @@ local function isLookingAt(player: Player, point: Vector3): boolean
 	return clearLine(origin, offset, sightParams)
 end
 
-local function isLookingAtFigure(player: Player, queue: Queue): boolean
+local function hasVisibleFigure(queue: Queue, origin: Vector3, canSee: (Vector3) -> boolean): boolean
 	local base = queue.position
+	local visible = 0
 	for _, up in WATCH_UP do
-		if isLookingAt(player, base + Vector3.new(0, up, 0)) then
-			return true
+		if canSee(base + Vector3.new(0, up, 0)) then
+			visible += 1
+			if visible >= Config.MinVisiblePoints then return true end
 		end
 	end
-	local root = getAliveRoot(player)
-	if not root then
-		return false
-	end
-	local toward = (root.Position - base) * Vector3.new(1, 0, 1)
-	if toward.Magnitude < 0.01 then
-		return false
-	end
-	local side = Vector3.new(-toward.Z, 0, toward.X).Unit
+	local toward = (origin - base) * Vector3.new(1, 0, 1)
+	local side = if toward.Magnitude >= 0.01 then Vector3.new(-toward.Z, 0, toward.X).Unit else Vector3.xAxis
 	for _, spec in WATCH_SIDE do
-		if isLookingAt(player, base + Vector3.new(0, spec[1], 0) + side * spec[2]) then
-			return true
+		if canSee(base + Vector3.new(0, spec[1], 0) + side * spec[2]) then
+			visible += 1
+			if visible >= Config.MinVisiblePoints then return true end
 		end
 	end
 	return false
+end
+
+local function isLookingAtFigure(player: Player, queue: Queue): boolean
+	local root = getAliveRoot(player)
+	if not root then return false end
+	return hasVisibleFigure(queue, root.Position, function(point: Vector3): boolean
+		return isLookingAt(player, point)
+	end)
 end
 
 local function setGaze(player: Player, share: number)
@@ -180,6 +178,20 @@ local function setGaze(player: Player, share: number)
 	if player:GetAttribute("QueueGaze") ~= value then
 		player:SetAttribute("QueueGaze", value)
 	end
+end
+
+local function refreshGaze(player: Player)
+	local run = RunService.GetRun(player)
+	local state = run and run.data.Queue :: RunState?
+	local highest = 0
+	if state then
+		for _, queue in state.queues do
+			if queue.phase == "Shown" then
+				highest = math.max(highest, (queue.gaze[player] or 0) / Config.GazeLimit)
+			end
+		end
+	end
+	setGaze(player, highest)
 end
 
 local function vanish(queue: Queue)
@@ -191,10 +203,11 @@ local function vanish(queue: Queue)
 	queue.room:SetAttribute("QueueShown", false)
 	for player in queue.gaze do
 		if player.Parent then
-			setGaze(player, 0)
+			refreshGaze(player)
 		end
 	end
 	table.clear(queue.gaze)
+	table.clear(queue.gazeAt)
 end
 
 local function appear(queue: Queue)
@@ -206,7 +219,7 @@ local function appear(queue: Queue)
 	queue.figure = figure
 	queue.position = point.WorldCFrame.Position
 	queue.phase = "Shown"
-	-- Its time only starts running once its eyes and a player's eyes have met (eyeContact).
+	-- Its timer starts once a player has a substantial view of the figure.
 	queue.vanishAt = math.huge
 	queue.room:SetAttribute("QueueShown", true)
 	print(`[QueueService] the figure appeared in {queue.room.Name}`)
@@ -216,17 +229,62 @@ end
 local function take(queue: Queue, player: Player)
 	if GodMode.IsActive(player) then
 		queue.gaze[player] = 0
-		setGaze(player, 0)
+		queue.gazeAt[player] = nil
+		refreshGaze(player)
 		return
 	end
+	local run = RunService.GetRun(player)
+	local character = player.Character
 	local figure = queue.figure :: Model
 	queue.figure = nil
 	takenRemote:FireClient(player, figure)
 	vanish(queue)
 	task.delay(Config.LungeSeconds, function()
 		figure:Destroy()
-		ExitService.Faint(player, "was taken by The Queue")
+		-- Do not kill after a dodge, missing camera reports, respawn or leaving this run.
+		if run and RunService.GetRun(player) == run and player.Character == character
+			and not RunService.IsInTransition(player) and not GodMode.IsActive(player)
+			and isLookingAtFigure(player, queue) then
+			ExitService.Faint(player, "was taken by The Eye")
+		end
 	end)
+end
+
+local function onCameraLook(player: Player, origin: unknown, direction: unknown, sentAt: unknown)
+	if typeof(origin) ~= "Vector3" or typeof(direction) ~= "Vector3" or typeof(sentAt) ~= "number" then return end
+	local length = direction.Magnitude
+	local age = workspace:GetServerTimeNow() - sentAt
+	-- Reject NaN, infinities and packets queued before the player turned away.
+	if not (length > 0.5 and length < 1.5) or not (origin.Magnitude < math.huge)
+		or not (age >= -0.1 and age <= Config.LookStaleSeconds) then return end
+	local previous = looks[player]
+	if previous and sentAt <= previous.sentAt then return end
+	local now = os.clock()
+	looks[player] = { origin = origin, direction = direction / length, at = now - math.max(0, age), sentAt = sentAt }
+	local run = RunService.GetRun(player)
+	local state = run and run.data.Queue :: RunState?
+	if not state then return end
+	refreshSightFilter()
+	for _, queue in state.queues do
+		if queue.phase ~= "Shown" or now >= queue.vanishAt then continue end
+		if not RunService.IsInTransition(player) and isLookingAtFigure(player, queue) then
+			local last = queue.gazeAt[player]
+			local elapsed = if last then now - last else 0
+			-- Only fresh camera samples can add time; never charge a server stall as a stare.
+			if elapsed > Config.LookStaleSeconds then queue.gaze[player] = 0; elapsed = 0 end
+			queue.gazeAt[player] = now
+			local gaze = (queue.gaze[player] or 0) + math.min(elapsed, Config.LookSendInterval * 2) * Perks.Get(player, "GazeMult")
+			queue.gaze[player] = gaze
+			if gaze >= Config.GazeLimit then
+				take(queue, player)
+				break
+			end
+		else
+			queue.gaze[player] = nil
+			queue.gazeAt[player] = nil
+		end
+	end
+	refreshGaze(player)
 end
 
 -- It is already standing there when the door into its room opens.
@@ -238,14 +296,13 @@ local function onDoorOpened(index: number, _player: Player, run: any)
 	end
 end
 
--- A clear straight line from the figure's eyes to a player's eyes: nothing solid in between, the
--- figure itself and characters aside. Where the player looks does not matter.
+-- A substantial part of the figure must be unobstructed from a player's head.
+-- The figure itself and characters are ignored. Where the player looks does not matter.
 local function hasEyeContact(queue: Queue, players: { Player }): boolean
 	local figure = queue.figure
 	if not figure then
 		return false
 	end
-	local eyes = queue.position + Vector3.new(0, Config.RootHeight + Config.EyeHeight, 0)
 	local filter = table.clone(sightParams.FilterDescendantsInstances)
 	table.insert(filter, figure)
 	local params = RaycastParams.new()
@@ -256,8 +313,10 @@ local function hasEyeContact(queue: Queue, players: { Player }): boolean
 		local root = getAliveRoot(player)
 		if root and isPresent(player) and not RunService.IsInTransition(player) then
 			local target = root.Position + Vector3.new(0, HEAD_HEIGHT, 0)
-			local offset = target - eyes
-			if offset.Magnitude <= Config.WatchRange and clearLine(eyes, offset, params) then
+			if hasVisibleFigure(queue, target, function(point: Vector3): boolean
+				local offset = point - target
+				return offset.Magnitude <= Config.WatchRange and clearLine(target, offset, params)
+			end) then
 				return true
 			end
 		end
@@ -265,7 +324,7 @@ local function hasEyeContact(queue: Queue, players: { Player }): boolean
 	return false
 end
 
-local function stepQueue(queue: Queue, players: { Player }, seconds: number)
+local function stepQueue(queue: Queue, players: { Player })
 	local now = os.clock()
 	if queue.phase == "Shown" then
 		if queue.vanishAt == math.huge and hasEyeContact(queue, players) then
@@ -278,21 +337,15 @@ local function stepQueue(queue: Queue, players: { Player }, seconds: number)
 			return
 		end
 		for _, player in players do
-			if not RunService.IsInTransition(player) and isLookingAtFigure(player, queue) then
-				-- QUEUE MASK (Robux) and gear make it build up slower.
-				local gaze = (queue.gaze[player] or 0) + seconds * Perks.Get(player, "GazeMult")
-				queue.gaze[player] = gaze
-				if gaze >= Config.GazeLimit then
-					take(queue, player)
-					return
-				end
-				setGaze(player, gaze / Config.GazeLimit)
+			if RunService.IsInTransition(player) or not isLookingAtFigure(player, queue) then
+				queue.gaze[player] = nil
+				queue.gazeAt[player] = nil
 			end
 		end
 	end
 end
 
-local function step(seconds: number)
+local function step()
 	local refreshed = false
 	for _, run in RunService.GetRuns() do
 		local state = run.data.Queue :: RunState?
@@ -302,8 +355,9 @@ local function step(seconds: number)
 				refreshed = true
 			end
 			for _, queue in table.clone(state.queues) do
-				stepQueue(queue, run.players, seconds)
+				stepQueue(queue, run.players)
 			end
+			for _, player in run.players do refreshGaze(player) end
 		end
 	end
 end
@@ -327,18 +381,29 @@ end
 local function onRoomGenerated(room: Model, index: number, run: any)
 	local state = run.data.Queue :: RunState?
 	if not state or run.tutorial or index < Config.MinRoomIndex or Progression.IsArrival(run, index)
-		or Revamp.ChallengeAt(index) or room:GetAttribute("EscapeGimmick") or room:GetAttribute("PurgeVents")
+		or Revamp.ChallengeAt(index) or room:GetAttribute("EscapeGimmick")
 		or room:GetAttribute("BlindSpot") then
 		return
 	end
-	if PowerService.WillLoseLights(run, index) and (index < 26 or room:GetAttribute("Locked") == true) then return end
 	local points = getQueuePoints(room)
 	if #points == 0 then
 		return
 	end
-	if not Revamp.Draw(state.bag, Revamp.Difficulty(index).Queue) then
+	if index <= 25 then
+		-- A run quota rather than independent rolls: 2-3 encounters, with at least
+		-- one clear room between them. Ineligible rooms never consume the quota.
+		if state.earlyRemaining == 0 then return end
+		if state.earlySkip > 0 then
+			state.earlySkip -= 1
+			return
+		end
+		if state.lastQueueIndex == index - 1 then return end
+		state.earlyRemaining -= 1
+		state.earlySkip = state.earlyRng:NextInteger(0, 2)
+	elseif not Revamp.DrawSpaced(state.bag, Revamp.Difficulty(index).Queue, state.lastQueueIndex == index - 1) then
 		return
 	end
+	state.lastQueueIndex = index
 	local queue: Queue = {
 		room = room,
 		points = points,
@@ -347,6 +412,7 @@ local function onRoomGenerated(room: Model, index: number, run: any)
 		figure = nil,
 		position = points[1].WorldCFrame.Position,
 		gaze = {},
+		gazeAt = {},
 		state = state,
 	}
 	state.queues[index] = queue
@@ -356,7 +422,7 @@ local function onRoomGenerated(room: Model, index: number, run: any)
 			state.queues[index] = nil
 			for player in queue.gaze do
 				if player.Parent then
-					setGaze(player, 0)
+					refreshGaze(player)
 				end
 			end
 		end
@@ -379,7 +445,7 @@ function QueueService.DebugAppear(run: any, room: Model, player: Player, ahead: 
 	point.WorldCFrame = CFrame.lookAt(root.Position + forward.Unit * ahead - Vector3.new(0, 3, 0), root.Position - Vector3.new(0, 3, 0))
 	local queue: Queue = {
 		room = room, points = { point }, phase = "Idle", vanishAt = 0, figure = nil,
-		position = point.WorldCFrame.Position, gaze = {}, state = state,
+		position = point.WorldCFrame.Position, gaze = {}, gazeAt = {}, state = state,
 	}
 	state.queues[-1] = queue
 	appear(queue)
@@ -397,13 +463,18 @@ function QueueService.Init()
 
 	local remotes = ReplicatedStorage:WaitForChild("Remotes") :: Folder
 	takenRemote = remotes:WaitForChild("QueueTaken") :: RemoteEvent
-	local lookRemote = remotes:WaitForChild("CameraLook") :: UnreliableRemoteEvent
+	local lookRemote = remotes:WaitForChild("QueueLook") :: RemoteEvent
 	lookRemote.OnServerEvent:Connect(onCameraLook)
 	-- Own streams: queues must not change which rooms a seed generates.
 	RunService.OnRunCreated(function(run)
+		local earlyRng = Random.new(run.seed + 18)
 		run.data.Queue = {
 			bag = Revamp.Bag(run.seed + 16),
 			rng = Random.new(run.seed + 17),
+			earlyRng = earlyRng,
+			earlyRemaining = earlyRng:NextInteger(2, 3),
+			earlySkip = earlyRng:NextInteger(0, 2),
+			lastQueueIndex = -math.huge,
 			queues = {},
 		} :: RunState
 	end)
@@ -412,11 +483,13 @@ function QueueService.Init()
 		if state then
 			for _, queue in state.queues do
 				queue.gaze[player] = nil
+				queue.gazeAt[player] = nil
 			end
 		end
 		if player.Parent then
 			setGaze(player, 0)
 		end
+		looks[player] = nil
 	end)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		looks[player] = nil
@@ -428,7 +501,8 @@ end
 function QueueService.Start()
 	task.spawn(function()
 		while true do
-			step(task.wait(Config.Tick))
+			task.wait(Config.Tick)
+			step()
 		end
 	end)
 end

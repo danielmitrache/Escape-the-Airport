@@ -39,7 +39,11 @@ end
 
 local function faint(player: Player)
 	setMalaise(player, Config.Max)
-	task.spawn(ExitService.Faint, player, "fainted from Malaise")
+	local attacked = ((player:GetAttribute("MalaisePress") :: number?) or 0) > 0
+		or ((player:GetAttribute("MalaiseSurge") :: number?) or 0) > 0
+	local separated = ((player:GetAttribute("CoopPressure") :: number?) or 0) > 0
+	local reason = if separated then "did not stay together with the group" elseif attacked then "was taken by The Blind Spot" else "fainted from Malaise"
+	task.spawn(ExitService.Faint, player, reason)
 end
 
 local function stepPlayer(player: Player, seconds: number)
@@ -51,7 +55,7 @@ local function stepPlayer(player: Player, seconds: number)
 	if not run or run.tutorial or not humanoid or humanoid.Health <= 0 or not root then
 		return
 	end
-	if player:GetAttribute("ExitBlackout") == true then
+	if player:GetAttribute("ExitBlackout") == true or player:GetAttribute("CoopDowned") == true then
 		return
 	end
 	if GodMode.IsActive(player) then
@@ -84,6 +88,8 @@ local function stepPlayer(player: Player, seconds: number)
 	change *= Perks.Get(player, "MalaiseMult")
 	-- A surge nothing softens (THE BLIND SPOT right beside the player: BlindSpotService).
 	change += (player:GetAttribute("MalaiseSurge") :: number?) or 0
+	-- Separation pressure is added after resistance so an AFK player cannot retain rooms forever.
+	change += (player:GetAttribute("CoopPressure") :: number?) or 0
 
 	local value = getMalaise(player) + change * seconds
 	if value >= Config.Max then
@@ -106,6 +112,11 @@ function MalaiseService.Relieve(player: Player, amount: number): boolean
 	end
 	setMalaise(player, value - amount)
 	return true
+end
+
+function MalaiseService.DebugStep(player: Player, seconds: number)
+	assert(game:GetService("RunService"):IsStudio() and seconds > 0 and seconds <= 1, "Studio step only")
+	stepPlayer(player, seconds)
 end
 
 function MalaiseService.Init()

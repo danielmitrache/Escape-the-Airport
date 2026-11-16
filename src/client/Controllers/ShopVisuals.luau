@@ -141,10 +141,13 @@ function V.Button(parent: Instance, name: string, size: UDim2, pos: UDim2, fontS
 	root.Name, root.Size, root.Position = name, size, pos
 	root.BackgroundTransparency, root.Text, root.AutoButtonColor = 1, "", false
 	root.ZIndex = 20
-	local shadow = V.Frame(root, "Depth", UDim2.fromScale(1, 1), UDim2.fromOffset(0, 6), Color3.fromRGB(38, 101, 4), 20)
+	-- Keep the hit target fixed; scale the artwork around its center in all directions.
+	local visual = V.Frame(root, "Visual", UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), nil, 20)
+	visual.AnchorPoint = Vector2.new(0.5, 0.5)
+	local shadow = V.Frame(visual, "Depth", UDim2.fromScale(1, 1), UDim2.fromOffset(0, 6), Color3.fromRGB(38, 101, 4), 20)
 	V.Corner(shadow, 14)
 	V.Stroke(shadow, INK, 4)
-	local face = V.Frame(root, "ButtonFace", UDim2.fromScale(1, 1), UDim2.new(), Color3.fromRGB(100, 255, 0), 21)
+	local face = V.Frame(visual, "ButtonFace", UDim2.fromScale(1, 1), UDim2.new(), Color3.fromRGB(100, 255, 0), 21)
 	V.Corner(face, 14)
 	V.Stroke(face, INK, 3)
 	local gradient = V.Gradient(face, Color3.fromRGB(107, 255, 0), Color3.fromRGB(37, 202, 0))
@@ -173,23 +176,26 @@ function V.Button(parent: Instance, name: string, size: UDim2, pos: UDim2, fontS
 	local price = V.Text(row, "Price", "", UDim2.fromOffset(0, 54), UDim2.new(), fontSize or 40)
 	price.AutomaticSize, price.TextWrapped, price.LayoutOrder, price.ZIndex = Enum.AutomaticSize.X, false, 2, 25
 	local scale = Instance.new("UIScale")
-	scale.Parent = root
+	scale.Parent = visual
 	local hovering = false
+	local animation: Tween? = nil
 	local function animate(target: number)
-		TweenService:Create(scale, TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = target }):Play()
+		if animation then animation:Cancel() end
+		animation = TweenService:Create(scale, TweenInfo.new(0.14, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), { Scale = target })
+		animation:Play()
 	end
-	root.MouseEnter:Connect(function() hovering = true if root.Active then animate(1.035) end end)
+	root.MouseEnter:Connect(function() hovering = true if root.Active then animate(1.01) end end)
 	root.MouseLeave:Connect(function() hovering = false animate(1) end)
-	root.SelectionGained:Connect(function() if root.Active then animate(1.035) end end)
+	root.SelectionGained:Connect(function() if root.Active then animate(1.01) end end)
 	root.SelectionLost:Connect(function() animate(1) end)
 	root.InputBegan:Connect(function(input)
 		if root.Active and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then animate(0.96) end
 	end)
 	root.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then animate(if hovering then 1.035 else 1) end
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then animate(if hovering then 1.01 else 1) end
 	end)
 	root.Parent = parent
-	return { Root = root, Face = face, Gradient = gradient, Price = price, Robux = robux, FontSize = fontSize or 40 }
+	return { Root = root, Face = face, Depth = shadow, Gradient = gradient, Price = price, Robux = robux, FontSize = fontSize or 40 }
 end
 
 function V.SetButton(button: any, text: string, available: boolean, owned: boolean?)

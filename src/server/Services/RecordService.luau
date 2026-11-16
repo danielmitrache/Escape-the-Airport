@@ -55,12 +55,16 @@ function RecordService.Init()
 	RunService.OnPlayerEnteredRun(function(run, player: Player)
 		stop(player)
 		local watch: Watch = { start = getBest(player), announced = false, milestone = run.startGate, connection = nil :: any }
-		watch.connection = run.state:GetAttributeChangedSignal("Gate"):Connect(function()
-			onGate(player, watch, RunService.GetGate(run))
+		-- The player's own depth (RoomService's ReachedGate), not the group's front.
+		local function reached(): number
+			return (player:GetAttribute("ReachedGate") :: number?) or run.startGate
+		end
+		watch.connection = player:GetAttributeChangedSignal("ReachedGate"):Connect(function()
+			if RunService.GetRun(player) == run then onGate(player, watch, reached()) end
 		end)
 		watches[player] = watch
 		player:SetAttribute("LastRunRecord", false)
-		onGate(player, watch, RunService.GetGate(run))
+		onGate(player, watch, reached())
 	end)
 	RunService.OnPlayerLeftRun(function(_run, player: Player)
 		local watch = watches[player]

@@ -12,10 +12,15 @@ local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).R
 local TutorialConfig = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Tutorial
 local Progression = require(Shared.TerminalProgression)
 local Revamp = require(Shared.RunRevamp)
+local EndlessRules = require(Shared.EndlessRules)
 local WardConfig = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Ward
 local RoomArt = require(script.Parent.Parent.Util.RunRoomArt)
 local RoomTemplates = require(script.Parent.Parent.Util.RunRoomTemplates)
 local SpawnCheck = require(script.Parent.Parent.Util.SpawnCheck)
+local SeatAvailability = require(script.Parent.Parent.Util.SeatAvailability)
+local RoomLayout = require(script.Parent.Parent.Util.RoomLayout)
+local PropPlacement = require(script.Parent.Parent.Util.PropPlacement)
+local SeatConfig = (require(Shared.Config) :: any).Seat
 
 -- RunService's Run; kept loose here, as RunService requires this module.
 type Run = any
@@ -128,11 +133,12 @@ local function isRareDrawn(run: Run, state: RoomState, template: Model): boolean
 	end
 	local drawn = state.rareDrawn[template.Name]
 	if drawn == nil then
-		-- The most unlucky player in the run sets the odds.
+		-- Each member contributes equally to the common draw.
 		local misses = 0
 		for _, p in run.players do
-			misses = math.max(misses, (p:GetAttribute("CarouselMisses") :: number?) or 0)
+			misses += (p:GetAttribute("CarouselMisses") :: number?) or 0
 		end
+		misses /= math.max(1, #run.players)
 		local chance = math.min(1, base + misses * ((template:GetAttribute("RarePity") :: number?) or 0))
 		drawn = Random.new(run.seed + 4242):NextNumber() < chance
 		state.rareDrawn[template.Name] = drawn
@@ -150,6 +156,7 @@ end
 local function getCandidates(run: Run, state: RoomState, index: number, variety: boolean, needsExit: boolean, ordinaryFallback: boolean): { Model }
 	local candidates = {}
 	local approach = Revamp.IsApproach(index)
+	local endless = Revamp.DistrictIndex(index) == 5
 	local closedCircuit = Revamp.DistrictIndex(index) == 4
 	local recordingGap = closedCircuit and index >= state.nextUnrecorded and index - state.lastUnrecorded > 1
 	for _, template in templates do
@@ -157,21 +164,22 @@ local function getCandidates(run: Run, state: RoomState, index: number, variety:
 		-- Each rebuilt sector uses its own pool; old terminal models remain in sectors 1 and 5.
 		local districts = (template:GetAttribute("Districts") :: string?) or "1,5"
 		local inDistrict = table.find(string.split(districts, ","), tostring(Revamp.DistrictIndex(index))) ~= nil
-		local allowedHere = index >= (template:GetAttribute("MinIndex") :: number)
+		local allowedHere = (endless and EndlessRules.SourceDistrict(template) ~= nil or not endless
+			and index >= (template:GetAttribute("MinIndex") :: number)
 			and (not maxIndex or index <= maxIndex)
-			and inDistrict
+			and inDistrict)
 			and (not closedCircuit or template:GetAttribute("ClosedCircuit") == true)
 			and (not closedCircuit
 				or (template:GetAttribute("Unrecorded") == true) == recordingGap
 				or (ordinaryFallback and template:GetAttribute("Unrecorded") ~= true))
 			and not (template:GetAttribute("Unrecorded") == true and index - state.lastUnrecorded <= 1)
-			and not (template:GetAttribute("Unique") == true and state.usedUnique[template.Name])
+			and not (not endless and template:GetAttribute("Unique") == true and state.usedUnique[template.Name])
 			and (template:GetAttribute("EscapeGimmick") == nil
 				or (index - state.lastGimmick > WardConfig.MinGap
-					and (state.gimmicks[Revamp.DistrictIndex(index)] or 0) < WardConfig.MaxPerDistrict))
+					and (endless or (state.gimmicks[Revamp.DistrictIndex(index)] or 0) < WardConfig.MaxPerDistrict)))
 			and isRareDrawn(run, state, template)
 			and not (variety and state.lastWasUnique and template:GetAttribute("Unique") == true)
-			and template:GetAttribute("RunChallenge") == nil
+			and (template:GetAttribute("RunChallenge") == nil or (endless and not Progression.IsArrival(run, index)))
 			-- Before a set piece: a straight plain room (a corridor, or a hand-built straight one that is
 			-- not a big room itself), so the set piece gets a clear run.
 			and (not approach or template:GetAttribute("RoomType") == "Corridor"
@@ -184,7 +192,10 @@ local function getCandidates(run: Run, state: RoomState, index: number, variety:
 				template:GetAttribute("RoomType") == state.lastRoomType
 				or table.find(state.recentModels, template.Name) ~= nil
 			)
-		if allowedHere and not repeatsTurn and not repeatsLook and (not needsExit or template:GetAttribute("HasExitDoor") == true) then
+		-- Immediate repeats stay forbidden even when the wider variety rules are relaxed.
+		local repeatsPrevious = template.Name == state.recentModels[1]
+		if allowedHere and not repeatsTurn and not repeatsLook and (not needsExit or template:GetAttribute("HasExitDoor") == true)
+			and not repeatsPrevious and (template:GetAttribute("Weight") :: number) > 0 then
 			table.insert(candidates, template)
 		end
 	end
@@ -208,7 +219,11 @@ local function spawnProps(state: RoomState, room: Model)
 			table.sort(variants, byName)
 			local prop = variants[state.rng:NextInteger(1, #variants)]:Clone() :: Model
 			prop:PivotTo(spawnPoint.WorldCFrame * CFrame.Angles(0, state.rng:NextNumber() * 2 * math.pi, 0))
-			prop.Parent = folder
+			if PropPlacement.Fits(room, prop) then
+				prop.Parent = folder
+			else
+				prop:Destroy()
+			end
 		end
 	end
 	folder.Parent = room
@@ -316,12 +331,19 @@ local function weightOf(state: RoomState, template: Model): number
 end
 
 local function takeWeighted(state: RoomState, candidates: { Model }): Model
+	-- Balance appearances by name among currently eligible rooms. Authored weights only
+	-- break ties; a frequently used model cannot crowd out a less-used eligible model.
+	local leastUsed = math.huge
+	for _, template in candidates do
+		leastUsed = math.min(leastUsed, state.usedCount[template.Name] or 0)
+	end
 	local total = 0
 	for _, template in candidates do
-		total += weightOf(state, template)
+		if (state.usedCount[template.Name] or 0) == leastUsed then total += weightOf(state, template) end
 	end
 	local roll = state.rng:NextNumber() * total
 	for i, template in candidates do
+		if (state.usedCount[template.Name] or 0) ~= leastUsed then continue end
 		roll -= weightOf(state, template)
 		if roll <= 0 then
 			return table.remove(candidates, i) :: Model
@@ -330,10 +352,36 @@ local function takeWeighted(state: RoomState, candidates: { Model }): Model
 	return table.remove(candidates) :: Model
 end
 
+local function intersectsBox(box: CFrame, size: Vector3, cf: CFrame, partSize: Vector3): boolean
+	local relative = box:ToObjectSpace(cf)
+	local p, right, up, back = relative.Position, relative.RightVector, relative.UpVector, relative.LookVector
+	local x = (math.abs(right.X) * partSize.X + math.abs(up.X) * partSize.Y + math.abs(back.X) * partSize.Z + size.X) / 2
+	local y = (math.abs(right.Y) * partSize.X + math.abs(up.Y) * partSize.Y + math.abs(back.Y) * partSize.Z + size.Y) / 2
+	local z = (math.abs(right.Z) * partSize.X + math.abs(up.Z) * partSize.Y + math.abs(back.Z) * partSize.Z + size.Z) / 2
+	return math.abs(p.X) < x and math.abs(p.Y) < y and math.abs(p.Z) < z
+end
+
 local function overlapsExistingRooms(state: RoomState, room: Model): boolean
 	local center, size = room:GetBoundingBox()
 	local shrunk = size - Vector3.one * (Config.OverlapMargin * 2)
-	return #workspace:GetPartBoundsInBox(center, shrunk, state.overlapParams) > 0
+	if #workspace:GetPartBoundsInBox(center, shrunk, state.overlapParams) > 0 then return true end
+	-- A room can fit while its exit points into an older room, especially after stairs.
+	-- Keep the outgoing doorway clear before committing this selection.
+	local exit = getExit(room)
+	-- Reserve the footprint of the narrow service corridor, including its side recess.
+	-- A clear door plane alone is insufficient after a descending or folded room.
+	local clearance = Vector3.new(20, 14, 45)
+	local doorway = exit.CFrame * CFrame.new(-2.5, 0.5, -23)
+	-- Newly parented geometry may not have reached the spatial index during a generation batch.
+	-- Read transforms directly so the next exit is checked against those rooms immediately.
+	for _, other in state.rooms do
+		for _, part in other:GetDescendants() do
+			if part:IsA("BasePart") and part.CanCollide and part.CanQuery
+				and (part.Position - doorway.Position).Magnitude < (part.Size.Magnitude + clearance.Magnitude) / 2
+				and intersectsBox(doorway, clearance, part.CFrame, part.Size) then return true end
+		end
+	end
+	return false
 end
 
 -- The server only lets players through and says the door is open (the Door model's Open
@@ -378,7 +426,9 @@ local function generateNext(run: Run): boolean
 	-- If none of the due recording gaps fit, use an ordinary room and keep the gap due.
 	for pass = 1, 3 do
 		local candidates = if fixed then { fixed } else getCandidates(run, state, index, pass == 1, Progression.RequiresExit(run, index), pass == 3)
-		for _ = 1, Config.MaxPlacementAttempts do
+		-- Balanced selection may try several less-used large rooms before a smaller one fits.
+		-- Exhaust the eligible alternatives once before relaxing variety or failing generation.
+		for _ = 1, math.max(Config.MaxPlacementAttempts, #candidates) do
 			if #candidates == 0 then
 				break
 			end
@@ -392,6 +442,7 @@ local function generateNext(run: Run): boolean
 				room.Name = `Room_{index}`
 				room:SetAttribute("RoomIndex", index)
 				room:SetAttribute("Template", template.Name)
+				room:SetAttribute("SourceDistrict", EndlessRules.SourceDistrict(template))
 				if template:GetAttribute("Unique") == true then
 					state.usedUnique[template.Name] = true
 				end
@@ -447,12 +498,15 @@ local function generateNext(run: Run): boolean
 				for _, callback in roomGeneratedCallbacks do
 					callback(room, index, run)
 				end
+				room:SetAttribute("UsableSeatCount", SeatAvailability.Count(room))
 				room.Parent = run.rooms
 				spawnRugs(run, room, index)
 				ensureTarmac(run, target.Position)
 
 				state.rooms[index] = room
 				local center, size = room:GetBoundingBox()
+				room:SetAttribute("RoomBoundsCFrame", center)
+				room:SetAttribute("RoomBoundsSize", size)
 				state.roomBounds[index] = { center = center, half = size / 2 }
 				state.lastGenerated = index
 				local turn = getTurn(template)
@@ -524,6 +578,11 @@ local function getLowestOccupiedRoom(run: Run): number
 		end
 	end
 	for _, player in run.players do
+		-- The rescue body pins its room for at most one minute. Afterwards spectating pins nothing.
+		if player:GetAttribute("Spectating") == true and player:GetAttribute("CoopReviveOpen") ~= true then
+			state.lastKnownRoom[player] = nil
+			continue
+		end
 		local character = player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 		local index = if root then findRoomAt(state, root.Position) else nil
@@ -535,6 +594,14 @@ local function getLowestOccupiedRoom(run: Run): number
 		local known = state.lastKnownRoom[player]
 		if known and state.rooms[known] and known < lowest then
 			lowest = known
+		end
+		-- How deep this player has got (ReachedGate, for their Miles and records): the room they
+		-- are in counts as passed once its door is open, as the run's Gate does for whoever opens it.
+		if known and table.find(run.players, player) and player:GetAttribute("Downed") ~= true then
+			local reach = math.min(state.currentDoor, known + 1)
+			if reach > ((player:GetAttribute("ReachedGate") :: number?) or 0) then
+				player:SetAttribute("ReachedGate", reach)
+			end
 		end
 	end
 	return lowest
@@ -583,6 +650,7 @@ onDoorTriggered = function(run: Run, index: number, player: Player)
 		run.ended
 		or state.doorsLocked
 		or not table.find(run.players, player)
+		or player:GetAttribute("CoopDowned") == true
 		or index ~= state.currentDoor
 		or not room
 		or not isPlayerNearDoor(player, room)
@@ -677,6 +745,14 @@ function RoomService.DebugAdvanceDetached(run: Run, index: number): boolean
 	return true
 end
 
+-- The deepest gate this player has reached in their run, brought up to date now.
+function RoomService.GetReachedGate(run: Run, player: Player): number
+	if run.data.Rooms then
+		getLowestOccupiedRoom(run)
+	end
+	return (player:GetAttribute("ReachedGate") :: number?) or run.startGate
+end
+
 function RoomService.GetCurrentDoor(run: Run): number
 	return getState(run).currentDoor
 end
@@ -690,6 +766,15 @@ function RoomService.GetRoomAt(run: Run, position: Vector3): Model?
 	local state = getState(run)
 	local index = findRoomAt(state, position)
 	return if index then state.rooms[index] else nil
+end
+
+-- Current physical depth, including a wing's entrance; never use BEST/ReachedGate for ordering.
+function RoomService.GetPlayerRoomIndex(run: Run, player: Player): number?
+	local state = getState(run)
+	local wing = player:GetAttribute("InWing") :: number?
+	if wing then return wing end
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	return (if root then findRoomAt(state, root.Position) else nil) or state.lastKnownRoom[player]
 end
 
 -- Asked before a door opens; returning false keeps it shut.
@@ -722,6 +807,7 @@ end
 
 function RoomService.Init()
 	propsRoot = ServerStorage:WaitForChild("Props") :: Folder
+	RoomLayout.FixProps(propsRoot)
 	local folder = ServerStorage:WaitForChild("Rooms") :: Folder
 	RoomTemplates.Build(folder)
 	-- Hand-built rooms (Server/Rooms): every module there except the kit and palette is one room.
@@ -737,7 +823,8 @@ function RoomService.Init()
 		end
 	end
 	for _, child in folder:GetChildren() do
-		if child:IsA("Model") then
+		-- Duplicate instances with the same name must not multiply a room's selection chance.
+		if child:IsA("Model") and not templatesByName[child.Name] then
 			-- Live model sync may recreate marker parts after reference properties are applied.
 			-- Bind the authored ward's markers explicitly; its geometry stays in the model asset.
 			if child:GetAttribute("Districts") == "3" or child:GetAttribute("Districts") == "4" then
@@ -751,6 +838,10 @@ function RoomService.Init()
 				end
 			end
 			validateTemplate(child)
+			RoomLayout.Apply(child)
+			-- Supply seats independently of room selection, preserving room variety.
+			SeatAvailability.EnsureMinimum(child, math.ceil(SeatConfig.MinimumPerThreeRooms / 3))
+			child:SetAttribute("UsableSeatCount", SeatAvailability.Count(child))
 			table.insert(templates, child)
 			templatesByName[child.Name] = child
 		end

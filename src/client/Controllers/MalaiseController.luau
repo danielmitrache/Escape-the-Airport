@@ -63,7 +63,8 @@ function MalaiseController.Start()
 
 	local shown = 0
 	RunService:BindToRenderStep(RENDER_STEP, Enum.RenderPriority.Camera.Value + 1, function(deltaTime: number)
-		local value = (player:GetAttribute("Malaise") :: number?) or 0
+		local value = if player:GetAttribute("Spectating") == true then 0 else (player:GetAttribute("Malaise") :: number?) or 0
+		if player:GetAttribute("Spectating") == true then shown = 0 end
 		-- The server updates in steps; this keeps the effects from stepping with it.
 		shown += (value - shown) * math.min(deltaTime * Config.EffectSmoothing, 1)
 

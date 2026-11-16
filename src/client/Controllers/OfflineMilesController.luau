@@ -49,7 +49,7 @@ function Controller.Start()
 	local status = Visuals.Text(face, "Status", "", UDim2.fromOffset(516, 24), UDim2.fromOffset(22, 258), 18)
 	local buttonSize = UDim2.fromOffset(250, 66)
 	local collect = Menu.Action(face, "Collect", "COLLECT", Color3.fromRGB(116, 122, 132), buttonSize, UDim2.fromOffset(22, 288), 32)
-	collect.Root.Depth.BackgroundColor3 = Color3.fromRGB(57, 62, 71)
+	collect.Depth.BackgroundColor3 = Color3.fromRGB(57, 62, 71)
 	local double = Visuals.Button(face, "Double", buttonSize, UDim2.fromOffset(288, 288), 32)
 	double.Gradient.Color = ColorSequence.new(Menu.Green:Lerp(Color3.new(1, 1, 1), 0.15), Menu.Green)
 	double.Price.Text = if product then tostring(product.Price) else ""

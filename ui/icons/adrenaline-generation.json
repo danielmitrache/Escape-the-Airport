@@ -1,0 +1,15 @@
+{
+  "generator": "built-in image_gen",
+  "subject_reference": "https://steamah.com/wp-content/uploads/2024/04/1712432527.png",
+  "style_reference": "ui/icons/energy.png",
+  "prompt": "Transparent Roblox shop icon of the Buckshot Roulette adrenaline capsule: short thick dark gunmetal/olive closed military auto-injector, ribbed grip with three pronounced rings, rounded enclosed end cap, no exposed needle or syringe. Match energy.png style: thick near-black navy outline, angular flat cel shading, lower-right shadow, sharp white upper-left shine, diagonal 3/4 composition, 85% canvas coverage. No text, glow, backdrop, floor or extra objects.",
+  "locked_prompt": "Make supplied adrenaline icon strictly grayscale; preserve silhouette, placement, outlines, facets, rings, cap, shadows, shine and transparent background. No additions or redesign.",
+  "files": [
+    "ui/icons/adrenaline.png",
+    "ui/icons/adrenaline-locked.png"
+  ],
+  "assets": {
+    "Adrenaline": "115635407586220",
+    "AdrenalineLocked": "102592987349379"
+  }
+}

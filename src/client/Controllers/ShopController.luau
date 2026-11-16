@@ -155,6 +155,7 @@ function ShopController.Start()
 		refresh()
 		countTo((player:GetAttribute("Miles") :: number?) or 0)
 	end)
+	player:GetAttributeChangedSignal("BestGate"):Connect(refresh)
 	;((ReplicatedStorage:WaitForChild("Remotes") :: Folder):WaitForChild("Feedback") :: RemoteEvent).OnClientEvent:Connect(onFeedback)
 	for _, product in products do
 		player:GetAttributeChangedSignal(`Upgrade_{product.Id}`):Connect(refresh)

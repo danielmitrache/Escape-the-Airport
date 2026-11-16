@@ -12,6 +12,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Progression = require(Shared.TerminalProgression)
 local Revamp = require(Shared.RunRevamp)
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Wing
+local EndlessConfig = (require(Shared.Config) :: any).Endless
 local Services = script.Parent
 local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript) :: any
 local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) :: any
@@ -27,6 +28,7 @@ local LabConfig = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any
 local Departures = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Terminals.Departures
 local Teleport = require(Services.Parent:WaitForChild("Util"):WaitForChild("Teleport") :: ModuleScript) :: any
 local WardFixes = require(Services.Parent:WaitForChild("Util"):WaitForChild("WardFixes") :: ModuleScript) :: any
+local DoorPlacement = require(Services.Parent.Util.DoorPlacement)
 
 type Bounds = { center: CFrame, half: Vector3 }
 
@@ -91,7 +93,7 @@ local function isInReach(player: Player, part: BasePart): boolean
 end
 
 local function isBusy(player: Player): boolean
-	return inTransition[player] == true or RunService.IsInTransition(player)
+	return inTransition[player] == true or RunService.IsInTransition(player) or player:GetAttribute("CoopDowned") == true
 end
 
 local function travel(player: Player, run, destination: CFrame, wingIndex: number?)
@@ -172,8 +174,12 @@ local function buildWing(room: Model, index: number, point: Attachment, run, war
 			table.insert(pool, v)
 		end
 	end
-	if Revamp.DistrictIndex(index) == 2 and #mimics > 0 and state.variantRng:NextNumber() < 0.5 then
+	local source = if Revamp.DistrictIndex(index) == 5 then room:GetAttribute("SourceDistrict") else Revamp.DistrictIndex(index)
+	if source == 2 and #mimics > 0 and state.variantRng:NextNumber() < 0.5 then
 		pool = mimics
+	end
+	if Revamp.DistrictIndex(index) == 5 and source == 3 and #labsPool > 0 and state.variantRng:NextNumber() < 0.5 then
+		pool = labsPool
 	end
 	if wardLab ~= nil then
 		if wardLab and #labsPool > 0 then
@@ -320,12 +326,7 @@ end
 
 -- A room may have several wing-door spots (WingDoor, WingDoor2...): one is picked.
 local function pickPoint(room: Model, state: WingState): Attachment?
-	local points: { Attachment } = {}
-	for _, a in (room:FindFirstChild("Spawns") :: Folder):GetChildren() do
-		if a:IsA("Attachment") and string.match(a.Name, "^WingDoor%d*$") then
-			table.insert(points, a)
-		end
-	end
+	local points = DoorPlacement.Points(room, "WingDoor", true)
 	if #points <= 1 then
 		return points[1]
 	end
@@ -339,6 +340,13 @@ local function onRoomGenerated(room: Model, index: number, run)
 		return
 	end
 	local state: WingState = run.data.Wings
+	if Revamp.DistrictIndex(index) == 5 then
+		local point = pickPoint(room, state)
+		if point and not room:GetAttribute("RunChallenge") and state.bagRng:NextNumber() < EndlessConfig.WingChance then
+			buildWing(room, index, point, run)
+		end
+		return
+	end
 	if Revamp.DistrictIndex(index) == 3 then
 		-- The ward has only its planned wings: exactly WardCleaners Cleaner wings and WardLabs labs.
 		-- One that is due waits for the next room with a spot.

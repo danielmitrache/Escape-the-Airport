@@ -9,6 +9,39 @@ local Inspection = require(Services.InspectionService)
 local Advance = require(script.Parent.RunRevampQA)
 local QA = {}
 
+-- Leave a real solo run at the Audit for native failure/retry checks. Uses the same door and
+-- mechanism guards as Integration; no deadlines, clearances or failure state are bypassed.
+function QA.VisitAudit(): string
+	assert(game:GetService("RunService"):IsStudio(), "Studio only")
+	local player = assert(game.Players:GetPlayers()[1])
+	assert(not Runs.GetRun(player), "Leave the current run first")
+	local wasGod = player:GetAttribute("DebugGodMode")
+	player:SetAttribute("DebugGodMode", true)
+	local ok, failure = pcall(function()
+		assert(Runs.Enter(player, 26), "Could not enter the ward")
+		task.wait(1.7)
+		local run = assert(Runs.GetRun(player))
+		for gate = 26, 40 do
+			assert(Advance.Advance(player, gate) == gate, "Traversal stopped before the Audit")
+			local room = assert(Rooms.GetRoom(run, gate))
+			local model = room:FindFirstChild("Gimmick")
+			if model then
+				for i = 1, 3 do
+					local button = model:FindFirstChild(`Button{i}`)
+					if button and button:IsA("BasePart") then
+						assert(player.Character):PivotTo(button.CFrame + Vector3.new(0, 2.2, 4))
+						task.wait(0.06)
+						assert(Ward.DebugActivate(player, room, i), "Ward control refused")
+					end
+				end
+			end
+		end
+	end)
+	player:SetAttribute("DebugGodMode", wasGod)
+	assert(ok, tostring(failure))
+	return "at gate 40; Audit guards and native scan remain active"
+end
+
 function QA.Integration(): any
 	local player = assert(game.Players:GetPlayers()[1])
 	assert(player:GetAttribute("DataLoaded") == true and not Runs.GetRun(player), "Loaded player outside a run required")
@@ -78,7 +111,8 @@ function QA.Integration(): any
 			end
 		end
 		assert(Advance.Advance(player, 51) == 51, "Transition to night terminal failed")
-		assert(Rooms.GetRoom(run, 51):GetAttribute("Template") == "JetBridge")
+		local expected = require(RS.Shared.RunRevamp).FeatureAt(51)
+		assert(Rooms.GetRoom(run, 51):GetAttribute("Template") == expected, "Wrong authored arrival for the night terminal")
 	end, debug.traceback)
 	config.MoveSeconds, config.WarningSeconds, config.ScanSeconds = table.unpack(original)
 	if Runs.GetRun(player) then Runs.End(player, "Left", "ward QA cleanup") end

@@ -111,7 +111,10 @@ local function grant(player: Player, data: any, product: any, quiet: boolean?)
 	publishCredits(player, data)
 	if quiet then return end
 	-- The STARTER PACK has a celebration of its own, with its ghost (StarterPackCelebration).
-	if not what.StarterGhost then Feedback.Send(player, "RobuxPurchase", { name = product.Name }) end
+	if not what.StarterGhost then
+		-- A rescue should have the short Revived confirmation, without a purchase fanfare over it.
+		Feedback.Send(player, "RobuxPurchase", { name = product.Name, revive = what.Revive ~= nil and player:GetAttribute("Downed") == true })
+	end
 	print(`[MonetizationService] {player.Name} got {product.Id}`)
 	if what.Revive then
 		for _, callback in reviveCallbacks do
@@ -348,6 +351,8 @@ end
 -- Exercise the same grant function using disposable attributes and profile data, without saves or remotes.
 function MonetizationService.DebugTestGrants(): string
 	assert(RunServiceRoblox:IsStudio(), "Studio only")
+	local testProducts: {[string]: any} = {}
+	for _, product in Config.Products do testProducts[product.Id] = product end
 	local attrs: { [string]: any } = {}
 	local fake = {
 		GetAttribute = function(_self: any, name: string): any return attrs[name] end,
@@ -355,21 +360,22 @@ function MonetizationService.DebugTestGrants(): string
 	} :: any
 	local data = { Credits = { Revive = 0, FinishHatch = 0 }, Bought = {}, Boosts = {}, Unlocks = {}, PendingFinishHatch = {} }
 	for _, id in { "SecondWind", "Revives3", "Revives5", "Revives10" } do
-		local product = productsById[id]
+		local product = testProducts[id]
 		assert(product, `Missing {id}`)
 		local before = data.Credits.Revive
 		grant(fake, data, product, true)
 		assert(data.Credits.Revive == before + product.Grant.Revive)
 	end
 	assert(data.Credits.Revive == 19 and attrs.ReviveTokens == 19)
-	grant(fake, data, productsById.SkipHatch, true)
+	grant(fake, data, testProducts.SkipHatch, true)
 	assert(data.Credits.FinishHatch == 1 and attrs.FinishHatchTokens == 1, "Late receipt lost its finish credit")
-	local starter = table.clone(productsById.StarterPack)
+	local starter = table.clone(testProducts.StarterPack)
 	starter.Grant = table.clone(starter.Grant)
 	starter.Grant.StarterGhost = nil -- Ghost grant is covered by HatchService's isolated storage test.
+	local beforeMiles = (attrs.Miles :: number?) or 0
 	grant(fake, data, starter, true)
 	grant(fake, data, starter, true)
-	assert(attrs.Miles == 10000 and data.Credits.Revive == 22, "Once-only pack granted twice")
+	assert(attrs.Miles == beforeMiles + starter.Grant.Miles and data.Credits.Revive == 22, "Once-only pack granted twice")
 	return "PASS: 1/3/5/10 revive grants, published balances, late-receipt finish credit, Starter Pack once-only"
 end
 
@@ -398,6 +404,10 @@ function MonetizationService.Init()
 		productsById[product.Id] = product
 		if product.ProductId and product.ProductId > 0 then
 			productsByProductId[product.ProductId] = product
+		end
+		-- Pending receipts from replaced products still grant the same purchase.
+		for _, legacyId in product.LegacyProductIds or {} do
+			productsByProductId[legacyId] = product
 		end
 	end
 	MarketplaceService.ProcessReceipt = processReceipt

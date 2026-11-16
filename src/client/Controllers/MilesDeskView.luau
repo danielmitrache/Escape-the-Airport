@@ -1,10 +1,11 @@
 --!strict
 local RS = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 local V = require(script.Parent.ShopVisuals)
 local M = require(script.Parent.MenuVisuals)
 local Art = require(RS.Shared.UIAssets)
-local Config = require(RS.Shared.Config) :: any
 local Economy = require(RS.Shared.Economy) :: any
+local Preview = require(RS.Shared.UpgradePreview)
 local View = {}
 local ART: {[string]: any} = {
 	GhostSpace = {Art.Ghosts, Color3.fromRGB(166, 67, 245), "+2 GHOSTS"},
@@ -12,14 +13,23 @@ local ART: {[string]: any} = {
 	RackSpace = {Art.Inventory, Color3.fromRGB(226, 96, 70), "+2 SPOTS"},
 	Battery = {Art.Energy, Color3.fromRGB(27, 177, 190), "LAST LONGER"},
 	Malaise = {Art.Shield, Color3.fromRGB(157, 61, 228), "STAY STRONG"},
-	Speed = {Art.Shoe, Color3.fromRGB(40, 152, 239), "MOVE FASTER"},
-	Luck = {Art.Clover, Color3.fromRGB(23, 192, 108), "FIND RARER"},
-	-- Placeholder art (the goggles) until there is a respirator icon.
-	Respirator = {Art.NightVision, Color3.fromRGB(120, 150, 70), "BREATHE EASY"},
-	-- Placeholder art until there is a sensor icon.
-	Sensor = {Art.NightVision, Color3.fromRGB(70, 170, 110), "SENSE IT"},
-	-- Placeholder art until there is a slip icon.
-	Delay = {Art.Shield, Color3.fromRGB(230, 140, 40), "NOT YET"},
+	Respirator = {Art.Respirator, Color3.fromRGB(120, 150, 70), "BREATHE EASY", (Art :: any).RespiratorLocked},
+	Sensor = {Art.HeartbeatSensor, Color3.fromRGB(190, 65, 85), "SENSE IT", (Art :: any).HeartbeatSensorLocked},
+	Delay = {Art.PAJammer, Color3.fromRGB(230, 140, 40), "NOT YET", (Art :: any).PAJammerLocked},
+	Adrenaline = {Art.Adrenaline, Color3.fromRGB(150, 160, 110), "MOVE NOW", (Art :: any).AdrenalineLocked},
+	PackedLunch = {Art.Pizza, Color3.fromRGB(230, 120, 60), "EAT LATER"},
+}
+local DESCRIPTIONS: {[string]: string} = {
+	Battery = "Keep your flashlight on longer.",
+	Malaise = "Base Malaise gain per second. Lower is better.",
+	Respirator = "Filers Purge Gas and reduces its slowdown.",
+	Sensor = "Detects nearby entities.",
+	Delay = "Delays The Announcement. Has to recharge after each use.",
+	Adrenaline = "Move 2x faster for a short burst. Recharges after the boost ends.",
+	PackedLunch = "Start every run with pizza slices in your pocket.",
+	GhostSpace = "Place more ghosts to earn more Miles.",
+	Incubators = "Hatch more suitcases at the same time.",
+	RackSpace = "Keep more suitcases on your rack.",
 }
 -- A product without its own art still gets a card rather than breaking the whole desk.
 local FALLBACK_ART = {Art.Energy, Color3.fromRGB(120, 130, 150), "UPGRADE"}
@@ -47,24 +57,44 @@ function View.New(gui: ScreenGui, products: {any}, buy: (string) -> (), title: s
 		local card, face = V.Panel(list, "Card_" .. product.Id, art[2])
 		card.Size, card.LayoutOrder = UDim2.new(1, 0, 0, 254), index
 		cards[product.Id] = card
-		if (product.Section or "Run") == "Space" then
-			local airport = V.Texture(face, Art.ShopAirport, 0.30)
-			airport.ScaleType = Enum.ScaleType.Crop
-		end
-		V.Burst(face, UDim2.fromOffset(245, 245), UDim2.new(0, 100, 0.5, 0))
-		local image = V.Image(face, "UpgradeArt", art[1], UDim2.fromOffset(180, 180), UDim2.fromOffset(9, 20), 5)
-		V.Float(image, 6, index)
-		local badge = V.Badge(face, art[3], art[2]:Lerp(M.Ink, 0.4), UDim2.fromOffset(180, 35), UDim2.fromOffset(9, 207))
-		badge.BadgeText.TextSize = 18
-		V.Text(face, "Name", product.Name, UDim2.new(1, -218, 0, 60), UDim2.fromOffset(204, 10), 31, nil, true)
-		local effect = V.Text(face, "Effect", "", UDim2.new(1, -228, 0, 48), UDim2.fromOffset(207, 71), 21, nil, true)
-		local level = V.Text(card, "Level", "", UDim2.new(1, -228, 0, 26), UDim2.fromOffset(207, 128), 19, Color3.fromRGB(255, 237, 135), true)
+		local illustration = V.Frame(face, "Illustration", UDim2.fromOffset(180, 180), UDim2.fromOffset(9, 0), nil, 3)
+		V.Burst(illustration, UDim2.fromOffset(220, 220), UDim2.fromScale(0.5, 0.5))
+		local image = V.Image(illustration, "UpgradeArt", art[1], UDim2.fromOffset(170, 170), UDim2.fromScale(0.5, 0.5), 5)
+		image.AnchorPoint = Vector2.new(0.5, 0.5)
+		-- Move the whole illustration so the icon always stays centered on its rays.
+		V.Float(illustration, 4, index)
+		local badge = V.Badge(face, art[3], art[2]:Lerp(M.Ink, 0.4), UDim2.fromOffset(180, 30), UDim2.fromOffset(9, 180))
+		badge.BadgeText.TextSize = 21
+		V.Text(face, "Name", product.Name, UDim2.new(1, -210, 0, 36), UDim2.fromOffset(198, 7), 31, nil, true)
+		local isJammer = product.Id == "Delay"
+		V.Text(face, "Effect", DESCRIPTIONS[product.Id] or product.Hint or "Upgrade your equipment.", UDim2.new(1, -212, 0, if isJammer then 72 else 48), UDim2.fromOffset(198, 49), 24, nil, true)
+		local comparison = V.Text(face, "Comparison", "", UDim2.new(1, -212, 0, if isJammer then 55 else 81), UDim2.fromOffset(198, if isJammer then 129 else 103), 24, Color3.fromRGB(192, 255, 208), true)
+		comparison.TextYAlignment = Enum.TextYAlignment.Center
+		local statScale = Instance.new("UIScale")
+		statScale.Parent = comparison
+		local level = V.Text(card, "Level", "", UDim2.fromOffset(180, 26), UDim2.fromOffset(9, 214), 23, Color3.fromRGB(255, 237, 135))
 		level.ZIndex = 12
-		local progress = M.Progress(face, "LevelProgress", Color3.fromRGB(253, 223, 71), UDim2.new(1, -232, 0, 10), UDim2.fromOffset(207, 161))
+		local progress = M.Progress(face, "LevelProgress", Color3.fromRGB(253, 223, 71), UDim2.fromOffset(168, 6), UDim2.fromOffset(15, 244))
 		progress.Text.Visible = false
-		local button = M.Action(card, "Buy", "", M.Green, UDim2.new(1, -226, 0, 56), UDim2.fromOffset(204, 184), 26)
-		button.Root.Activated:Connect(function() buy(product.Id) end)
-		states[product.Id] = {Card = card, Effect = effect, Level = level, Progress = progress, Buy = button}
+		local button = M.Action(card, "Buy", "", M.Green, UDim2.new(1, -212, 0, 46), UDim2.fromOffset(198, 196), 30)
+		local lockedFace: Frame? = nil
+		if product.UnlockGate then
+			lockedFace = V.Frame(card, "LockedFace", UDim2.fromScale(1, 1), UDim2.new(), Color3.fromRGB(88, 93, 101), 30)
+			lockedFace.ClipsDescendants = true
+			V.Corner(lockedFace, 18)
+			V.Stroke(lockedFace, Color3.fromRGB(171, 177, 184), 4)
+			V.Gradient(lockedFace, Color3.fromRGB(88, 93, 101))
+			V.Texture(lockedFace, Art.ShopDiagonal, 0.82, 340)
+			local lockedImage = V.Image(lockedFace, "LockedArt", art[4] or art[1], UDim2.fromOffset(170, 170), UDim2.fromOffset(99, 127), 32)
+			lockedImage.AnchorPoint = Vector2.new(0.5, 0.5)
+			local lockedName = V.Text(lockedFace, "Name", product.Name, UDim2.new(1, -210, 0, 76), UDim2.fromOffset(198, 44), 31, Color3.fromRGB(228, 231, 235), true)
+			lockedName.ZIndex = 32
+			local gate = V.Text(lockedFace, "UnlockGate", `UNLOCKS AT GATE {product.UnlockGate}`, UDim2.new(1, -218, 0, 72), UDim2.fromOffset(198, 132), 30, Color3.fromRGB(198, 205, 215), true)
+			gate.ZIndex = 32
+		end
+		local state = {Card = card, Face = face, LockedFace = lockedFace, Comparison = comparison, StatScale = statScale, Level = level, Progress = progress, Buy = button, Badge = badge, CanBuy = false, LastLevel = nil, Pulse = nil, Pop = nil}
+		button.Root.Activated:Connect(function() if state.CanBuy then buy(product.Id) end end)
+		states[product.Id] = state
 	end
 	local fit = Instance.new("UIScale")
 	fit.Name, fit.Parent = "FitScale", window
@@ -88,15 +118,32 @@ function View.New(gui: ScreenGui, products: {any}, buy: (string) -> (), title: s
 			local state = states[product.Id]
 			local level = (player:GetAttribute("Upgrade_" .. product.Id) :: number?) or 0
 			local max = #product.Prices
-			local shown = if product.PerLevel < 1 then math.floor(product.PerLevel * 100 + 0.5) else product.PerLevel
-			state.Effect.Text = if product.Id == "GhostSpace" then "Place 2 more ghosts and earn more Miles!" elseif product.Id == "Incubators" then "Hatch one more suitcase at the same time!" elseif product.Id == "RackSpace" then "Keep 2 more suitcases on your rack!" else string.format(product.Effect, shown) .. (if max > 1 then " per level" else "") .. (if product.Hint then "\n" .. product.Hint else "")
-			state.Level.Text = if product.Id == "GhostSpace" then `{Config.Cell.Pads + level * 2} GHOST SPACES / LEVEL {level}/{max}` elseif product.Id == "Incubators" then `{Config.Cell.Machines + level} HATCHERS / LEVEL {level}/{max}` elseif product.Id == "RackSpace" then `{Config.Cell.RackSpots + level * 2} RACK SPOTS / LEVEL {level}/{max}` else `LEVEL {level}/{max}`
+			local locked = product.UnlockGate ~= nil and ((player:GetAttribute("BestGate") :: number?) or 0) < product.UnlockGate
+			state.Face.Visible = not locked
+			state.Level.Visible = not locked
+			state.Buy.Root.Visible = not locked
+			if state.LockedFace then state.LockedFace.Visible = locked end
+			state.Comparison.Text = if locked then "" else Preview.Text(product, level)
+			if not locked and state.LastLevel ~= nil and level > state.LastLevel and gui.Enabled then
+				if state.Pulse then state.Pulse:Cancel() end
+				if state.Pop then state.Pop:Cancel() end
+				state.Comparison.TextColor3 = Color3.fromRGB(192, 255, 208)
+				state.StatScale.Scale = 1
+				local pulse = TweenInfo.new(0.18, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 2, true)
+				state.Pulse = TweenService:Create(state.Comparison, pulse, {TextColor3 = Color3.fromRGB(40, 255, 85)})
+				state.Pop = TweenService:Create(state.StatScale, pulse, {Scale = 1.025})
+				state.Pulse:Play()
+				state.Pop:Play()
+			end
+			state.LastLevel = level
+			state.Level.Text = `LEVEL {level}/{max}`
 			M.SetProgress(state.Progress, level / max, "")
 			local price = product.Prices[level + 1]
-			local affordable = price ~= nil and miles >= price
-			state.Buy.Price.Text = if price then `{Economy.FormatNumber(price)} MILES` else "MAX LEVEL"
+			local affordable = not locked and price ~= nil and miles >= price
+			state.CanBuy = affordable
+			state.Buy.Price.Text = if locked then `UNLOCKS AT GATE {product.UnlockGate}` elseif price then `{Economy.FormatNumber(price)} MILES` else "MAX LEVEL"
 			state.Buy.Root.Active = affordable
-			local color = if not price then Color3.fromRGB(92, 153, 167) elseif affordable then M.Green else Color3.fromRGB(107, 125, 150)
+			local color = if locked then Color3.fromRGB(83, 91, 108) elseif not price then Color3.fromRGB(92, 153, 167) elseif affordable then M.Green else Color3.fromRGB(107, 125, 150)
 			state.Buy.Gradient.Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.18), color)
 		end
 	end

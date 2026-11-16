@@ -179,6 +179,7 @@ function MimicService.Init()
 	end)
 	-- A mimic is not a bag: it leaps at whoever reaches for it.
 	Suitcases.SetTakeGuard(function(player: Player, model: Model): boolean
+		if model:GetAttribute("MimicTriggered") == true then return false end
 		local hold = model.Parent
 		if hold and hold:IsA("Model") and hold:GetAttribute("Mimic") == true then
 			local deadline = hold:GetAttribute("EvacuateAt") :: number?
@@ -189,6 +190,7 @@ function MimicService.Init()
 		if model:GetAttribute("Mimic") ~= true then
 			return true
 		end
+		model:SetAttribute("MimicTriggered", true)
 		model:SetAttribute("Mimic", nil)
 		local root = model.PrimaryPart
 		local character = player.Character

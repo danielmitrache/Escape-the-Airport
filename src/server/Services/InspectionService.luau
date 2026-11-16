@@ -53,6 +53,7 @@ local function setup(room: Model, index: number, run: any)
 	local cleared: { [number]: boolean } = {}
 	local strikes: { [Player]: number } = {}
 	local fainting: { [Player]: boolean } = {}
+	local attemptFailed = false
 	local function setPhase(value: string, untilTime: number)
 		phase = value
 		room:SetAttribute("InspectionPhase", value)
@@ -63,10 +64,12 @@ local function setup(room: Model, index: number, run: any)
 		elseif value == "Warning" then status("SCAN INCOMING / STOP MOVING", AMBER)
 		elseif value == "Scan" then status("RED SCAN / STAND COMPLETELY STILL", RED)
 		elseif value == "Cleared" then status("AUDIT PASSED / GATE RELEASED", GREEN)
-		elseif value == "Failed" then status("AUDIT EXPIRED / CLEARANCE DENIED", RED) end
+		elseif value == "Failed" then status("AUDIT EXPIRED / CLEARANCE DENIED", RED)
+		elseif value == "Waiting" then status("AUDIT READY / AWAITING ENTRY", AMBER) end
 	end
 	local function faint(player: Player, reason: string)
 		if fainting[player] or player:GetAttribute("Downed") == true then return end
+		attemptFailed = true
 		fainting[player] = true
 		task.spawn(function()
 			Exits.Faint(player, reason)
@@ -111,25 +114,44 @@ local function setup(room: Model, index: number, run: any)
 	end)
 	-- Wait for a real occupant, including on a direct departure. Generating ahead never starts it.
 	task.defer(function()
-		while not run.ended and room.Parent do
-			local occupied = false
-			for _, player in run.players do
-				if present(player, room, index, run) then occupied = true; break end
-			end
-			if occupied then break end
-			task.wait(Config.Tick)
-		end
-		if run.ended or not room.Parent then return end
-		local started = workspace:GetServerTimeNow()
-		deadline = started + Config.TimeLimit
-		room:SetAttribute("InspectionDeadline", deadline)
-		local phaseEnd = started + Config.MoveSeconds
-		setPhase("Move", phaseEnd)
+		local phaseEnd = 0
 		local anchors: { [Player]: Vector3 } = {}
 		local detected: { [Player]: boolean } = {}
 		local lastSecond = -1
 		while not run.ended and room.Parent and phase ~= "Cleared" do
 			local now = workspace:GetServerTimeNow()
+			local occupied = false
+			for _, player in run.players do
+				if present(player, room, index, run) then occupied = true; break end
+			end
+			-- Keep the shared attempt until the last standing occupant is gone.
+			if (phase == "Failed" or attemptFailed) and not occupied then
+				attemptFailed = false
+				deadline, clearances, lastSecond = nil, 0, -1
+				table.clear(cleared)
+				table.clear(strikes)
+				table.clear(anchors)
+				table.clear(detected)
+				room:SetAttribute("InspectionDeadline", nil)
+				room:SetAttribute("InspectionClearances", 0)
+				room:SetAttribute("InspectionViolations", 0)
+				for i, console in consoles do
+					console:SetAttribute("Authorized", false)
+					local lamp = machines:FindFirstChild(`ConsoleLamp{i}`) :: BasePart
+					lamp.Color = AMBER
+				end
+				for _, timer in timers do
+					timer.Text, timer.TextColor3 = string.format("%02d:%02d", math.floor(Config.TimeLimit / 60), Config.TimeLimit % 60), GREEN
+				end
+				setPhase("Waiting", now)
+			end
+			if phase == "Waiting" then
+				if not occupied then task.wait(Config.Tick); continue end
+				deadline = now + Config.TimeLimit
+				room:SetAttribute("InspectionDeadline", deadline)
+				phaseEnd = now + Config.MoveSeconds
+				setPhase("Move", phaseEnd)
+			end
 			local seconds = math.max(0, math.ceil((deadline :: number) - now))
 			if seconds ~= lastSecond then
 				lastSecond = seconds

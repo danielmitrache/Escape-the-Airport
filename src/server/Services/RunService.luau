@@ -1,7 +1,7 @@
 --!strict
 -- Run instances. Every trip from the hangar into the terminal is a run of its own: its own seed,
--- its own layer of the world, its own folder (Workspace/Runs/Run_<id>) and its own state. Until
--- co-op (M9) a run holds a single player, but the structure keeps a list.
+-- its own layer of the world, its own folder (Workspace/Runs/Run_<id>) and its own state. A run
+-- holds the group that boarded together (one to Config.Coop.MaxGroup players).
 --
 -- Services that keep state per run set it up in OnRunCreated and drop it in OnRunEnding; the state
 -- lives on the run object (run.data.<Service>). This module also owns the trips themselves: into a
@@ -193,37 +193,81 @@ local function withBlackout(player: Player, during: () -> ())
 	inTransition[player] = nil
 end
 
--- From the hangar into a fresh run. Returns false when the player cannot go right now.
-function RunService.Enter(player: Player, requestedGate: number?): boolean
+-- Whether the player's next run would be the first-time tutorial. The tutorial is always solo.
+function RunService.IsTutorialNext(player: Player): boolean
+	return tutorialProvider ~= nil and tutorialProvider(player)
+end
+
+local function canEnter(player: Player, startGate: number): boolean
+	return player.Parent ~= nil and player:GetAttribute("DataLoaded") == true and not playerRuns[player]
+		and not inTransition[player] and getAliveRoot(player) ~= nil
+		and Progression.IsUnlocked((player:GetAttribute("BestExtractionGate") :: number?) or 0, startGate)
+end
+
+-- Side by side in room 1: a pair across the room, the next pair a step further in.
+local function arrivalOffset(index: number): CFrame
+	local spacing = AllConfig.Coop.ArrivalSpacing
+	local across = if index % 2 == 1 then -0.5 else 0.5
+	local row = math.floor((index - 1) / 2)
+	return CFrame.new(across * spacing, 0, -row * spacing)
+end
+
+-- From the hangar into one fresh run, together. Whoever cannot go right now (or is due the tutorial
+-- in a group) is left out; returns the players who went. The tutorial is only ever a solo run.
+function RunService.EnterGroup(group: { Player }, requestedGate: number?): { Player }
 	local startGate = requestedGate or 1
-	if player:GetAttribute("DataLoaded") ~= true or playerRuns[player] or inTransition[player] or not getAliveRoot(player) then
-		return false
+	local going: { Player } = {}
+	for _, player in group do
+		if #going < AllConfig.Coop.MaxGroup and not table.find(going, player) and canEnter(player, startGate) then
+			table.insert(going, player)
+		end
 	end
-	if not Progression.IsUnlocked((player:GetAttribute("BestExtractionGate") :: number?) or 0, startGate) then return false end
-	local tutorial = tutorialProvider ~= nil and tutorialProvider(player)
-	if tutorial and startGate ~= 1 then return false end
+	local tutorial = false
+	if #going == 1 then
+		tutorial = RunService.IsTutorialNext(going[1])
+		if tutorial and startGate ~= 1 then return {} end
+	else
+		for i = #going, 1, -1 do
+			if RunService.IsTutorialNext(going[i]) then table.remove(going, i) end
+		end
+	end
+	if #going == 0 then
+		return {}
+	end
 	local run = create(tutorial, startGate)
 	if not run then
-		warn(`[RunService] no free run slot for {player.Name}`)
-		return false
+		warn(`[RunService] no free run slot for {#going} player(s)`)
+		return {}
 	end
-	table.insert(run.players, player)
-	playerRuns[player] = run
+	run.data.CoopGroupSize = #going
+	-- Everyone is in the run before its first rooms exist: supplies there scale with the group.
+	for _, player in going do
+		table.insert(run.players, player)
+		playerRuns[player] = run
+	end
 	RoomService.GenerateInitial(run)
-	task.spawn(withBlackout, player, function()
-		local character = player.Character
-		local first = RoomService.GetRoom(run, run.startGate)
-		if not character or not first or run.ended then
-			return
-		end
-		Teleport.To(character, getRoomArrival(first))
-		player:SetAttribute("RunId", run.id)
-		for _, callback in playerEnteredCallbacks do
-			callback(run, player)
-		end
-		print(`[RunService] {player.Name} entered run {run.id}`)
-	end)
-	return true
+	for index, player in going do
+		task.spawn(withBlackout, player, function()
+			local character = player.Character
+			local first = RoomService.GetRoom(run, run.startGate)
+			if not character or not first or run.ended or playerRuns[player] ~= run then
+				return
+			end
+			Teleport.To(character, getRoomArrival(first) * arrivalOffset(index))
+			player:SetAttribute("ReachedGate", run.startGate)
+			player:SetAttribute("RunId", run.id)
+			for _, callback in playerEnteredCallbacks do
+				callback(run, player)
+			end
+			print(`[RunService] {player.Name} entered run {run.id}`)
+		end)
+	end
+	return going
+end
+
+-- From the hangar into a fresh run of one. Returns false when the player cannot go right now.
+function RunService.Enter(player: Player, requestedGate: number?): boolean
+	return #RunService.EnterGroup({ player }, requestedGate) > 0
 end
 
 -- Out of the run and back to the hangar: through EXIT ("Extracted") or after fainting ("Fainted").
@@ -233,7 +277,8 @@ function RunService.End(player: Player, kind: EndKind, reason: string)
 	if not run or inTransition[player] then
 		return
 	end
-	local gate = RunService.GetGate(run)
+	-- What this player reached, not the group's front: someone left behind is paid for where they got.
+	local gate = RoomService.GetReachedGate(run, player)
 	if kind == "Extracted" and not run.tutorial then
 		local room = RoomService.GetRoom(run, gate)
 		local pendingChallenge = room and room:GetAttribute("RunChallenge") and room:GetAttribute("ChallengeCleared") ~= true
@@ -349,10 +394,11 @@ function RunService.Init()
 		-- Dying in a run (a reset, a fall) ends it like fainting; the new character starts in the hangar.
 		humanoid.Died:Connect(function()
 			if playerRuns[player] and not inTransition[player] then
-				print(`[RunService] {player.Name} died at gate {RunService.GetGate(playerRuns[player])} (Fainted)`)
-				Feedback.Send(player, "RunEnd", { kind = "Fainted", gate = RunService.GetGate(playerRuns[player]) })
+				local gate = RoomService.GetReachedGate(playerRuns[player], player)
+				print(`[RunService] {player.Name} died at gate {gate} (Fainted)`)
+				Feedback.Send(player, "RunEnd", { kind = "Fainted", gate = gate })
 				player:SetAttribute("LastRunResult", "Fainted")
-				player:SetAttribute("LastRunGate", RunService.GetGate(playerRuns[player]))
+				player:SetAttribute("LastRunGate", gate)
 				detach(player, "Fainted")
 			end
 		end)

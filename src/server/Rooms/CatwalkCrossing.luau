@@ -73,8 +73,19 @@ function Room.Build(): Model
 	r:Glow(Vector3.new(0, DEEP + 4, -34), P.Beacon, 3, 34, Vector3.new(0.8, 0.8, 0.8), Enum.PartType.Ball, 1.8)
 	r:Glow(Vector3.new(-W + 1, DEEP + 3, -14), P.Emergency, 2, 22, Vector3.new(0.7, 0.7, 0.7), Enum.PartType.Ball)
 	r:Ladder(Vector3.new(6.5, DEEP, -30), -DEEP)
-	r:Glow(Vector3.new(6.5, DEEP + 7, -31.6), P.Sodium, 2, 20, Vector3.new(0.8, 0.5, 0.8))
-	r:Sign(Vector3.new(6.5, DEEP + 9, -31.85), Vector3.new(0, 0, 1), Vector2.new(3, 1), "↑ LADDER", P.Hazard, P.Dark)
+	-- The task lamp sits above and in front of the notice so it lights the lettering.
+	r:Glow(Vector3.new(8.2, DEEP + 8.25, -30), P.Sodium, 2, 20, Vector3.new(0.8, 0.5, 0.8))
+	-- End-to-end contacts: neither the truss nor the lamp is penetrated by its bracket.
+	r:Box(Vector3.new(7.5, DEEP + 8.19, -30.08), Vector3.new(7.8, DEEP + 8.31, -29.92),
+		P.Steel, M.Metal, {Name = "LadderLampBracket", Collide = false}, r.Decor)
+	-- Mount on the ladder's side at reading height from the raised right belt.
+	-- Keep the sign and its two brackets outside the climbing face.
+	local ladderSign = r:Sign(Vector3.new(7.7, DEEP + 7.2, -30), Vector3.new(1, 0, 0), Vector2.new(1.8, 0.7), "↑ LADDER", P.Hazard, P.Dark)
+	ladderSign.Name = "LadderSign"
+	for _, height in {6.95, 7.45} do
+		r:Box(Vector3.new(7.5, DEEP + height - 0.05, -30.85), Vector3.new(7.6, DEEP + height + 0.05, -29.15),
+			P.Steel, M.Metal, {Name = "LadderSignBracket", Collide = false}, r.Decor)
+	end
 	r:Box(Vector3.new(-6, DEEP, -40), Vector3.new(-3, DEEP + 2, -43), P.Crate, M.WoodPlanks, {})
 	r:Item("Item_4", Vector3.new(-4.5, DEEP + 2, -41.5))
 	r:Box(Vector3.new(1, DEEP, -12), Vector3.new(3, DEEP + 1.2, -13.4), P.Emergency, M.Metal, { Name = "Toolbox" })

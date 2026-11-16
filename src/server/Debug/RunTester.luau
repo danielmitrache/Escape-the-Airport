@@ -13,6 +13,7 @@
 --   faint             -> the first player faints in their run, as if Malaise got them
 --   resetProgress     -> the first player loses every pass and Miles-desk upgrade (ghosts stay)
 --   takeSuitcase, m   -> the first player takes suitcase model m, as its prompt would
+--   takeBattery, m    -> the first player takes battery model m, as its prompt would
 --   openDoor          -> the first player opens their current door, as its prompt would
 --   queueHere, _, n   -> The Queue appears in the first player's room, n studs ahead (default 14)
 
@@ -60,12 +61,71 @@ function RunTester.Init()
 	local hook = Instance.new("BindableFunction")
 	hook.Name = "RunTester"
 	hook.OnInvoke = function(command: string, id: any, n: number?): any
+		if command == "coopTogetherReport" then
+			local player = (if type(id) == "number" then Players:GetPlayerByUserId(id) else nil) or Players:GetPlayers()[1]
+			local run = player and RunService.GetRun(player)
+			if not run then return nil end
+			require(Services.TogetherService).DebugStep(run)
+			local report = {}
+			for _, member in run.players do
+				table.insert(report, { userId = member.UserId, gate = RoomService.GetPlayerRoomIndex(run, member),
+					gap = member:GetAttribute("CoopGap"), rear = member:GetAttribute("CoopRear"),
+					pressure = member:GetAttribute("CoopPressure"), names = member:GetAttribute("CoopRearNames") })
+			end
+			return report
+		end
+		if command == "coopPreviewFaint" then
+			return require(script.Parent.CoopQA).PreviewFaint(assert(Players:GetPlayers()[1]))
+		end
+		if command == "coopSpectate" then
+			local player = Players:GetPlayerByUserId(id)
+			return player ~= nil and require(Services.ReviveService).DebugSpectate(player)
+		end
+		if command == "coopSpectateTarget" then
+			local player = Players:GetPlayerByUserId(id.player)
+			return player ~= nil and require(Services.ReviveService).DebugSelectTarget(player, id.target)
+		end
+		-- Co-op hooks select real clients by UserId and keep all normal server guards.
+		if command == "coopEnter" then
+			local group = {}
+			for _, userId in id do
+				local player = Players:GetPlayerByUserId(userId)
+				if player then table.insert(group, player) end
+			end
+			return #RunService.EnterGroup(group)
+		end
+		if command == "coopFaint" then
+			local player = Players:GetPlayerByUserId(id)
+			if player then ExitService.Faint(player, "Studio co-op test") end
+			return player ~= nil and player:GetAttribute("Downed") == true
+		end
+		if command == "coopHelp" then
+			local helper, target = Players:GetPlayerByUserId(id.helper), Players:GetPlayerByUserId(id.target)
+			return helper ~= nil and target ~= nil and require(Services.ReviveService).DebugHelp(helper, target, id.cancel)
+		end
+		if command == "coopTake" then
+			local player = Players:GetPlayerByUserId(id.player)
+			if not player then return false end
+			local alreadyTaken = id.model:GetAttribute(`Taken_{player.UserId}`) == true
+			require(Services.SuitcaseService).DebugTake(player, id.model)
+			return not alreadyTaken and id.model:GetAttribute(`Taken_{player.UserId}`) == true
+		end
+		if command == "coopPickupTest" then return require(script.Parent.CoopQA).Pickup(id) end
+		if command == "coopReviveTest" then
+			local helper, target = Players:GetPlayerByUserId(id.helper), Players:GetPlayerByUserId(id.target)
+			assert(helper and target, "Select two connected clients by UserId")
+			return require(script.Parent.CoopQA).Revive(helper, target)
+		end
 		if command == "revampTest" then return require(script.Parent.RunRevampQA).Generation(n) end
 		if command == "labMix" then return require(script.Parent.LabQA).Mix(n) end
 		if command == "labLive" then return require(script.Parent.LabQA).Live() end
 		if command == "labVisit" then return require(script.Parent.LabQA).Visit() end
 		if command == "runCensus" then return require(script.Parent.RunRevampQA).Census(id, n) end
+		if command == "pizzaScheduleTest" then return require(script.Parent.RunRevampQA).PizzaSchedule(id) end
+		if command == "endlessTest" then return require(script.Parent.RunRevampQA).Endless(id) end
+		if command == "adrenalineTest" then return require(script.Parent.AdrenalineQA).Integration() end
 		if command == "wardIntegrationTest" then return require(script.Parent.WardQA).Integration() end
+		if command == "auditVisit" then return require(script.Parent.WardQA).VisitAudit() end
 		if command == "revampAdvance" then return require(script.Parent.RunRevampQA).Advance(Players:GetPlayers()[1], n or 20) end
 		if command == "turnValve" then
 			local player = Players:GetPlayers()[1]
@@ -176,6 +236,12 @@ function RunTester.Init()
 		elseif command == "buy" then
 			local player = Players:GetPlayers()[1]
 			return player ~= nil and MonetizationService.DebugBuy(player, tostring(id))
+		elseif command == "takeBattery" then
+			local player = Players:GetPlayers()[1]
+			if player then
+				require(Services:WaitForChild("ItemService") :: ModuleScript).DebugTakeBattery(player, id :: any)
+			end
+			return true
 		elseif command == "takeSuitcase" then
 			local player = Players:GetPlayers()[1]
 			if player then

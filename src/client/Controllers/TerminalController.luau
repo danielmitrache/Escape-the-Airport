@@ -45,16 +45,24 @@ function Controller.Start()
 			end
 			table.insert(gates,{Model=model,Departure=departure,Status=status,Prompt=prompt,Motions=motions,Emitters=emitters,Lights=lights})
 		end
+		local function partySize(): number
+			local members=(player:GetAttribute("PartyMembers") :: string?) or ""
+			local n=0
+			for _ in string.gmatch(members,"[^,]+") do n+=1 end
+			return n
+		end
 		local function refresh()
 			local loaded=player:GetAttribute("DataLoaded")==true
 			local best=(player:GetAttribute("BestExtractionGate") :: number?) or 0
+			local size=partySize()
+			local follower=size>1 and player:GetAttribute("PartyLeader")~=player.UserId
 			for _,gate in gates do
 				local departure=gate.Departure
 				local unlocked=Progression.IsUnlocked(best,departure.StartGate)
 				gate.Status.Text=if not loaded then "LOADING YOUR DEPARTURES..." elseif unlocked and gate.Model:GetAttribute("BoardingOpen")==true then "BOARDING  /  PLEASE STAND CLEAR" elseif unlocked then "ENTER  /  ACCESS PERMANENT" else `LOCKED  /  EXTRACT AT GATE {departure.UnlockGate}+`
 				gate.Status.TextColor3=if unlocked then departure.Color else Color3.fromRGB(205,210,224)
 				if gate.Prompt then
-					gate.Prompt.ActionText=if unlocked then "ENTER" else "LOCKED"
+					gate.Prompt.ActionText=if not unlocked then "LOCKED" elseif follower then "LEADER DEPARTS" elseif size>1 then `ENTER WITH PARTY ({size})` else "ENTER"
 					gate.Prompt.ObjectText=if unlocked then `{departure.Name} - GATE {departure.StartGate}` else `Extract at gate {departure.UnlockGate}+ to unlock`
 					gate.Prompt.Enabled=loaded and player:GetAttribute("RunId")==nil and player:GetAttribute("BoardingTerminal")==nil
 				end
@@ -64,6 +72,8 @@ function Controller.Start()
 		player:GetAttributeChangedSignal("DataLoaded"):Connect(refresh)
 		player:GetAttributeChangedSignal("RunId"):Connect(refresh)
 		player:GetAttributeChangedSignal("BoardingTerminal"):Connect(refresh)
+		player:GetAttributeChangedSignal("PartyMembers"):Connect(refresh)
+		player:GetAttributeChangedSignal("PartyLeader"):Connect(refresh)
 		for _,gate in gates do gate.Model:GetAttributeChangedSignal("BoardingOpen"):Connect(refresh) end
 		refresh()
 		local elapsed=0

@@ -11,6 +11,7 @@ local WindowUtil = require(script.Parent.WindowUtil) :: any
 local HudButton = require(script.Parent.HudButton)
 local ItemShopController = require(script.Parent.ItemShopController) :: any
 local IndexController = require(script.Parent.RegistryController) :: any
+local PartyController = require(script.Parent.PartyController) :: any
 local BOOST_COLOR = Color3.fromRGB(120, 230, 140)
 local HangarMenuController = {}
 
@@ -26,6 +27,10 @@ function HangarMenuController.Start()
     local shop = HudButton.New(gui, "ShopButton", "SHOP", Icons.Shop)
     HudButton.Place(index, "Left", 1)
     HudButton.Place(shop, "Left", 2)
+    -- A party boards a run together (PartyController, Config.Coop).
+    local invite = HudButton.New(gui, "InviteButton", "INVITE", Icons.Plus)
+    HudButton.Place(invite, "Left", 3)
+    invite.Activated:Connect(PartyController.OpenInvite)
     local function toggleIndex() IndexController.SetOpen(not IndexController.IsOpen()) end
     local function toggleShop() ItemShopController.SetOpen(not ItemShopController.IsOpen()) end
     index.Activated:Connect(toggleIndex)
@@ -38,7 +43,7 @@ function HangarMenuController.Start()
 	local boosts = Instance.new("Frame")
 	boosts.Name = "Boosts"
 	boosts.BackgroundTransparency = 1
-	boosts.Position = UDim2.fromOffset(16, shop.Position.Y.Offset + shop.AbsoluteSize.Y + 18)
+	boosts.Position = UDim2.fromOffset(16, invite.Position.Y.Offset + invite.AbsoluteSize.Y + 18)
 	boosts.Size = UDim2.fromOffset(240, 100)
 	boosts.Parent = gui
 	local layout = Instance.new("UIListLayout")
@@ -73,7 +78,7 @@ function HangarMenuController.Start()
 			layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 		else
 			boosts.AnchorPoint = Vector2.zero
-			boosts.Position = UDim2.fromOffset(16, shop.Position.Y.Offset + shop.AbsoluteSize.Y + 18)
+			boosts.Position = UDim2.fromOffset(16, invite.Position.Y.Offset + invite.AbsoluteSize.Y + 18)
 			layout.HorizontalAlignment = Enum.HorizontalAlignment.Left
 		end
 		for _, line in lines do
@@ -87,6 +92,7 @@ function HangarMenuController.Start()
     RunUtil.WatchMyRun(function(run)
         index.Visible = run == nil
         shop.Visible = run == nil
+        invite.Visible = run == nil
         placeBoosts(run ~= nil)
     end)
     task.spawn(function()

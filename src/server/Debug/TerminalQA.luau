@@ -83,10 +83,11 @@ function QA.Integration(): any
 			assert(root and (root.Position-first.PrimaryPart.Position).Magnitude<12,"Wrong arrival position")
 			-- Simulate attained depth; generation and guaranteed exits are exercised separately above.
 			run.state:SetAttribute("Gate",depth)
+			player:SetAttribute("ReachedGate",depth)
 			local kind=if start==81 then "Fainted" else "Extracted"
 			local before=(player:GetAttribute("BestExtractionGate") :: number?) or 0
 			local multiplier=require(game.ReplicatedStorage.Shared.Perks).Get(player,"MilesMult")
-			local expected=math.floor(Rules.RewardGates(start,depth)*15*(if kind=="Fainted" then 0.5 else 1)*multiplier)
+			local expected=math.floor(Rules.RewardGates(start,depth)*require(game.ReplicatedStorage.Shared.Config).Runs.MilesPerGate*(if kind=="Fainted" then 0.5 else 1)*multiplier)
 			Runs.End(player,kind,"terminal integration QA")
 			paid+=expected
 			assert(player:GetAttribute("LastRunMiles")==expected,"Wrong end-of-run payment")

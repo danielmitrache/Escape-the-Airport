@@ -50,11 +50,12 @@ local function measure(face: Face, normal: Vector3): number
 end
 
 -- Returns how many faces were moved.
-function FaceSeparator.Separate(model: Instance, mode: "Face" | "Grow", epsilon: number, gap: number): number
+function FaceSeparator.Separate(model: Instance, mode: "Face" | "Grow", epsilon: number, gap: number, includePart: ((Part) -> boolean)?): number
 	type Box = { Part: Part, Min: Vector3, Max: Vector3 }
 	local boxes: { Box } = {}
 	for _, node in model:GetDescendants() do
 		if node:IsA("Part") and node.Shape == Enum.PartType.Block and node.Transparency < 0.98
+			and (not includePart or includePart(node))
 			and not node:FindFirstChildOfClass("SpecialMesh") then
 			local lo, hi = worldBox(node)
 			table.insert(boxes, { Part = node, Min = lo, Max = hi })

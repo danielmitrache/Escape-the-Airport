@@ -53,7 +53,7 @@ local function refreshStatus(index: number)
 	local player = owners[index]
 	local run = player and RunService.GetRun(player)
 	label.Text = if run
-		then string.format(Config.InTerminalFormat, RunService.GetGate(run))
+		then string.format(Config.InTerminalFormat, (player:GetAttribute("ReachedGate") :: number?) or RunService.GetGate(run))
 		else string.format(Config.HomeFormat, index)
 end
 

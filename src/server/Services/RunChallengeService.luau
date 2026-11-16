@@ -3,7 +3,8 @@ local TweenService = game:GetService("TweenService")
 local RoomService = require(script.Parent.RoomService)
 local RunService = require(script.Parent.RunService)
 local Suitcases = require(script.Parent.SuitcaseService)
-local Exits = require(script.Parent.ExitService)
+local Feedback = require(script.Parent.Parent.Util.Feedback)
+local Teleport = require(script.Parent.Parent.Util.Teleport)
 
 local Challenges = {}
 local READY = Color3.fromRGB(111, 237, 164)
@@ -172,12 +173,14 @@ end
 -- THE COMPACTOR (gate 20, Server/Rooms/BaggageCompactor). When a player comes in, the alarm sounds
 -- and the ram closes in down the hall, shoving the heaps before it. Three release valves stop it,
 -- one real one among three boxes in each third of the hall (its lamp blinks green). Open all three
--- and the ram draws back to show the exit and the prize; get caught by it and you are crushed.
--- All decided here: the ram's position, who is caught, which valves are real.
+-- and the ram draws back to show the exit and the prize. Contact trips the safety stop:
+-- the attempt resets at the entrance without ending the run or taking anyone's items.
+-- All decided here: the ram's position, safety resets and which valves are real.
 local RAM_DELAY = 6
 local RAM_SECONDS = 110 -- from its start to the entrance end of the hall
 local RAM_END = -5 -- room space z the ram's face stops at, if nobody stops it first
 local COMPACTOR_TICK = 0.05
+local SAFETY_RETRACT_SECONDS = 2
 -- Studio tests turn a valve as its prompt would (RunTester "turnValve").
 local valveTurners: { [BasePart]: (Player) -> () } = {}
 local GREEN = Color3.fromRGB(80, 255, 120)
@@ -196,7 +199,17 @@ local function setupCompactor(room: Model, index: number, run: any)
 	local face = startFace
 	local stopped = false
 	local started = false
+	room:SetAttribute("CompactorPhase", "Waiting")
 	doorPrompt(room).ActionText = "Open the 3 release valves first"
+	local originals: { [BasePart]: { CF: CFrame, Color: Color3, Material: Enum.Material } } = {}
+	for _, part in machines:GetDescendants() do
+		if part:IsA("BasePart") then
+			originals[part] = { CF = part.CFrame, Color = part.Color, Material = part.Material }
+		end
+	end
+	-- Keep swallowed valves outside Workspace until reset; clean them up with the room.
+	local swallowed = Instance.new("Folder")
+	swallowed.Name = "SwallowedValves"
 
 	-- Everything that rides on the ram (stripes, pistons, board, beacons) keeps its place relative to it.
 	local riders: { { Part: BasePart, Relative: CFrame } } = {}
@@ -255,7 +268,7 @@ local function setupCompactor(room: Model, index: number, run: any)
 			local prompt = interaction(box, "RELEASE VALVE", "Turn", 0.8)
 			local function turn(player: Player)
 				local valve = valves[box]
-				if not started or stopped or valve.Open or not canInteract(run, index, player, box) then
+				if not started or stopped or valve.Open or box.Parent ~= machines or not canInteract(run, index, player, box) then
 					return
 				end
 				local lamp = box:FindFirstChild("StatusLamp") :: BasePart?
@@ -278,7 +291,7 @@ local function setupCompactor(room: Model, index: number, run: any)
 				if wheel then
 					wheel.CFrame = wheel.CFrame * CFrame.Angles(math.rad(120), 0, 0)
 				end
-				setStatus(`RELEASE VALVES  {opened} / 3`, if opened < 3 then WAIT else READY)
+				setStatus(`MOVING COMPACTOR\nVALVES {opened} / 3  ·  KEEP CLEAR`, if opened < 3 then WAIT else READY)
 				if opened >= 3 then
 					stopped = true
 				end
@@ -303,6 +316,10 @@ local function setupCompactor(room: Model, index: number, run: any)
 	local function playersInHall(): { Player }
 		local inside = {}
 		for _, player in run.players do
+			if RunService.GetRun(player) ~= run or RunService.IsInTransition(player)
+				or player:GetAttribute("Downed") == true or player:GetAttribute("InWing") ~= nil then continue end
+			local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			if not humanoid or humanoid.Health <= 0 then continue end
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 			if root and root:IsA("BasePart") then
 				local p = origin:PointToObjectSpace(root.Position)
@@ -313,95 +330,158 @@ local function setupCompactor(room: Model, index: number, run: any)
 		end
 		return inside
 	end
+	room.Destroying:Connect(function()
+		for box in valves do valveTurners[box] = nil end
+		swallowed:Destroy()
+	end)
 
 	task.defer(function()
-		-- Wait for someone to come in.
-		while not run.ended and room.Parent and RoomService.GetCurrentDoor(run) ~= index do
-			task.wait(0.3)
-		end
-		while not run.ended and room.Parent and #playersInHall() == 0 do
-			task.wait(0.2)
-		end
-		if run.ended or not room.Parent then
-			return
-		end
-		setStatus("COMPACTOR STARTING  ·  FIND THE 3 GREEN VALVES", STOP)
-		for _, light in beacons do
-			light.Brightness = 3
-			light.Color = STOP
-			light:SetAttribute("BaseBrightness", 3)
-			light:SetAttribute("PulseSpeed", 4)
-			game:GetService("CollectionService"):AddTag(light, "DistrictPulse")
-		end
-		local grind = Instance.new("Sound")
-		grind.SoundId = "rbxassetid://9112838943"
-		grind.PlaybackSpeed = 0.45
-		grind.Volume = 1.2
-		grind.Looped = true
-		grind.RollOffMaxDistance = 120
-		grind.Parent = ram
-		task.wait(RAM_DELAY)
-		started = true
-		grind:Play()
-		setStatus("RELEASE VALVES  0 / 3", WAIT)
-		local speed = (RAM_END - startFace) / RAM_SECONDS
-		local caught: { [Player]: boolean } = {}
-		while not run.ended and room.Parent and not stopped do
-			local now = os.clock()
-			face = math.min(face + speed * COMPACTOR_TICK, RAM_END)
-			placeRam()
-			blink(now)
-			-- A valve the ram has reached is gone under it.
-			for box, valve in valves do
-				if not valve.Open and box.Parent and origin:PointToObjectSpace(box.Position).Z < face + 0.5 then
-					box.Parent = nil
-				end
+		while not run.ended and room.Parent do
+			-- Wait for someone to come in.
+			while not run.ended and room.Parent and RoomService.GetCurrentDoor(run) ~= index do
+				task.wait(0.3)
 			end
-			-- Anyone between the ram's face and the hall's end wall is crushed.
-			for _, player in run.players do
-				local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-				if root and root:IsA("BasePart") and not caught[player] then
-					local p = origin:PointToObjectSpace(root.Position)
-					if p.Z < face + 1.2 and p.Z > face - ram.Size.Z - 30 and math.abs(p.X) < 18 then
-						caught[player] = true
-						Exits.Faint(player, "crushed in the compactor")
+			while not run.ended and room.Parent and #playersInHall() == 0 do
+				task.wait(0.2)
+			end
+			if run.ended or not room.Parent then
+				return
+			end
+			room:SetAttribute("CompactorPhase", "Starting")
+			for _, light in beacons do
+				light.Brightness = 3
+				light.Color = STOP
+				light:SetAttribute("BaseBrightness", 3)
+				light:SetAttribute("PulseSpeed", 4)
+				game:GetService("CollectionService"):AddTag(light, "DistrictPulse")
+			end
+			local grind = Instance.new("Sound")
+			grind.SoundId = "rbxassetid://9112838943"
+			grind.PlaybackSpeed = 0.45
+			grind.Volume = 1.2
+			grind.Looped = true
+			grind.RollOffMaxDistance = 120
+			grind.Parent = ram
+			for remaining = RAM_DELAY, 1, -1 do
+				setStatus(`STARTS IN {remaining}s\nFIND THE 3 GREEN VALVES`, STOP)
+				task.wait(1)
+				if run.ended or not room.Parent then break end
+			end
+			if run.ended or not room.Parent then grind:Destroy(); return end
+			started = true
+			room:SetAttribute("CompactorPhase", "Running")
+			grind:Play()
+			setStatus("MOVING COMPACTOR\nVALVES 0 / 3  ·  KEEP CLEAR", WAIT)
+			local speed = (RAM_END - startFace) / RAM_SECONDS
+			local retry = false
+			while not run.ended and room.Parent and not stopped do
+				local now = os.clock()
+				face = math.min(face + speed * COMPACTOR_TICK, RAM_END)
+				placeRam()
+				blink(now)
+				-- A valve the ram has reached is gone under it.
+				for box, valve in valves do
+					if not valve.Open and box.Parent and origin:PointToObjectSpace(box.Position).Z < face + 0.5 then
+						box.Parent = swallowed
 					end
 				end
+				-- A pressure edge trips before the ram traps anyone. Touching the moving wall
+				-- restarts this attempt; it never faints a player or ends their run.
+				for _, player in playersInHall() do
+					local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+					if root and root:IsA("BasePart") then
+						local p = origin:PointToObjectSpace(root.Position)
+						if p.Z < face + 1.2 and p.Z > face - ram.Size.Z - 30 and math.abs(p.X) < 18 then
+							retry = true
+							break
+						end
+					end
+				end
+				if face >= RAM_END then retry = true end
+				if retry then break end
+				task.wait(COMPACTOR_TICK)
 			end
-			task.wait(COMPACTOR_TICK)
+			grind:Destroy()
+			for _, light in beacons do
+				game:GetService("CollectionService"):RemoveTag(light, "DistrictPulse")
+				light.Color = if retry then WAIT else READY
+				light.Brightness = 2
+			end
+			if run.ended or not room.Parent then
+				return
+			end
+			if retry then
+				started = false
+				room:SetAttribute("CompactorPhase", "SafetyStop")
+				setStatus("SAFETY STOP\nRETURNING TO START · TRY AGAIN", WAIT)
+				local inside = playersInHall()
+				for _, player in inside do
+					Feedback.Send(player, "Toast", {text = "SAFETY STOP · Try the 3 green valves again. Your items are safe."})
+				end
+				task.wait(0.8)
+				if run.ended or not room.Parent then return end
+				-- Clear everyone from the machinery before restoring the heaps. Returning only
+				-- this room's participants also leaves players elsewhere in a co-op run alone.
+				inside = playersInHall()
+				for i, player in inside do
+					if RunService.GetRun(player) == run and not RunService.IsInTransition(player)
+						and player:GetAttribute("Downed") ~= true and player:GetAttribute("InWing") == nil then
+						local character = player.Character
+						if character then
+							local x = ((i - 1) % 3 - 1) * 2.6
+							local z = -3 - math.floor((i - 1) / 3) * 2.6
+							Teleport.To(character, origin * CFrame.new(x, 3.2, z))
+						end
+					end
+				end
+				local from, resetAt = face, os.clock()
+				while os.clock() - resetAt < SAFETY_RETRACT_SECONDS and not run.ended and room.Parent do
+					face = from + (startFace - from) * math.clamp((os.clock() - resetAt) / SAFETY_RETRACT_SECONDS, 0, 1)
+					setRam(origin * CFrame.new(0, ram.Size.Y / 2, face - ram.Size.Z / 2))
+					task.wait(COMPACTOR_TICK)
+				end
+				if run.ended or not room.Parent then return end
+				-- Restore the authored layout, including heaps, wheels and swallowed valves.
+				for part, original in originals do
+					part.CFrame, part.Color, part.Material = original.CF, original.Color, original.Material
+				end
+				for box, valve in valves do
+					box.Parent, valve.Open = machines, false
+					local prompt = box:FindFirstChildOfClass("ProximityPrompt") :: ProximityPrompt
+					prompt.Enabled, prompt.ActionText = true, "Turn"
+				end
+				for _, light in beacons do light.Brightness = 0 end
+				face, opened, started, stopped = startFace, 0, false, false
+				room:SetAttribute("CompactorPhase", "Waiting")
+				setStatus("COMPACTOR RESET\nFIND THE 3 GREEN VALVES", WAIT)
+				continue
+			end
+			-- Released: the ram draws back to where it started, then rises into its housing in the ceiling,
+			-- showing the exit and the prize behind it.
+			setStatus("PRESSURE RELEASED  ·  GATE OPEN", READY)
+			local from = face
+			local t0 = os.clock()
+			while os.clock() - t0 < 3 and room.Parent do
+				face = from + (startFace - from) * math.clamp((os.clock() - t0) / 3, 0, 1)
+				placeRam()
+				task.wait(COMPACTOR_TICK)
+			end
+			local rest = origin * CFrame.new(0, ram.Size.Y / 2, startFace - ram.Size.Z / 2)
+			t0 = os.clock()
+			while os.clock() - t0 < 3 and room.Parent do
+				setRam(rest * CFrame.new(0, ram.Size.Y * math.clamp((os.clock() - t0) / 3, 0, 1), 0))
+				task.wait(COMPACTOR_TICK)
+			end
+			ram.CanCollide = false
+			ram.Transparency = 1
+			for _, rider in riders do
+				rider.Part.Transparency = 1
+			end
+			Suitcases.PlaceReward(room, plinth.CFrame * CFrame.new(0, plinth.Size.Y / 2, 0), index, run)
+			complete(room)
+			room:SetAttribute("CompactorPhase", "Cleared")
+			break
 		end
-		grind:Stop()
-		for _, light in beacons do
-			game:GetService("CollectionService"):RemoveTag(light, "DistrictPulse")
-			light.Color = READY
-			light.Brightness = 2
-		end
-		if run.ended or not room.Parent then
-			return
-		end
-		-- Released: the ram draws back to where it started, then rises into its housing in the ceiling,
-		-- showing the exit and the prize behind it.
-		setStatus("PRESSURE RELEASED  ·  GATE OPEN", READY)
-		local from = face
-		local t0 = os.clock()
-		while os.clock() - t0 < 3 and room.Parent do
-			face = from + (startFace - from) * math.clamp((os.clock() - t0) / 3, 0, 1)
-			placeRam()
-			task.wait(COMPACTOR_TICK)
-		end
-		local rest = origin * CFrame.new(0, ram.Size.Y / 2, startFace - ram.Size.Z / 2)
-		t0 = os.clock()
-		while os.clock() - t0 < 3 and room.Parent do
-			setRam(rest * CFrame.new(0, ram.Size.Y * math.clamp((os.clock() - t0) / 3, 0, 1), 0))
-			task.wait(COMPACTOR_TICK)
-		end
-		ram.CanCollide = false
-		ram.Transparency = 1
-		for _, rider in riders do
-			rider.Part.Transparency = 1
-		end
-		Suitcases.PlaceReward(room, plinth.CFrame * CFrame.new(0, plinth.Size.Y / 2, 0), index, run)
-		complete(room)
 	end)
 end
 
@@ -420,6 +500,7 @@ end
 
 -- Studio only: the first player turns the named valve of their current room, as its prompt would.
 function Challenges.DebugTurnValve(player: Player, room: Model, name: string): boolean
+	assert(game:GetService("RunService"):IsStudio(), "Studio only")
 	local box = (room:FindFirstChild("Challenge") :: Folder):FindFirstChild(name)
 	local turn = box and valveTurners[box :: BasePart]
 	if not turn then

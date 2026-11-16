@@ -1,0 +1,34 @@
+{
+  "generator": "built-in image_gen",
+  "reference": "ui/icons/energy.png",
+  "style_prompt": "Use case: stylized-concept. Asset type: transparent Roblox shop icon. Reference image is STYLE ONLY. EXACTLY match reference style: very thick uniform near-black navy silhouette outline, simple angular flat cel-shaded color planes, dark lower-right shadow planes, one sharp large white specular shine slash at upper left, slight 3/4 tilt, saturated bright colors, chunky readable silhouette, minimal interior details. No words, letters, numbers, backdrop, ground, UI, panel, glow or realistic rendering. Transparent background. Subject fills 85% square canvas.",
+  "subjects": {
+    "respirator": "One respirator gas mask, olive green facepiece and two gray filter cartridges.",
+    "heartbeat-sensor": "One handheld heartbeat sensor: chunky gray-green rectangular device, a bright emerald green screen with one angular heartbeat pulse line, a single short antenna and one simple button.",
+    "pa-jammer": "One handheld PA radio jammer: chunky orange rectangular radio box with a short black antenna, a dark speaker grille with three bold slots and one red button."
+  },
+  "upload_status": "Uploaded through Roblox Studio upload_image",
+  "ui_asset_keys": {
+    "respirator": "Respirator",
+    "heartbeat-sensor": "HeartbeatSensor",
+    "pa-jammer": "PAJammer"
+  },
+  "asset_ids": {
+    "respirator": "111263379040179",
+    "heartbeat-sensor": "78336434206491",
+    "pa-jammer": "125014170740516"
+  },
+  "locked_variants": {
+    "prompt": "Make supplied icon strictly grayscale. Preserve silhouette, layout, outline, shadows, shine and transparent background. No redesign or added elements.",
+    "files": [
+      "ui/icons/respirator-locked.png",
+      "ui/icons/heartbeat-sensor-locked.png",
+      "ui/icons/pa-jammer-locked.png"
+    ],
+    "asset_ids": [
+      "75903704071852",
+      "71725571629686",
+      "138740459958073"
+    ]
+  }
+}

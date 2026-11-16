@@ -99,9 +99,21 @@ local function onRoomGenerated(room: Model, index: number, run)
 		return
 	end
 	local state = run.data.Purge
-	if not Revamp.Draw(state.bag, Config.Odds[Revamp.DistrictIndex(index)]) then
+	local purge = Revamp.Draw(state.bag, Config.Odds[Revamp.DistrictIndex(index)])
+	-- Draw once per eligible room so each full bag keeps its original gas quota.
+	-- Each bag has one gas ticket: if it would repeat, consume a clear-room ticket
+	-- instead and return the gas ticket to the bag for a later room.
+	if state.lastPurgeIndex == index - 1 then
+		if purge then
+			state.bag.Red += 1
+			state.bag.Black -= 1
+		end
 		return
 	end
+	if not purge then
+		return
+	end
+	state.lastPurgeIndex = index
 	room:SetAttribute("PurgeVents", true)
 	-- The room is parented right after the generation callbacks: the vents need it in the world to
 	-- find the ceiling.
@@ -127,12 +139,9 @@ local function step()
 			local wing = run.wings:FindFirstChild(`Wing_{wingIndex}`)
 			inGas = wing ~= nil and wing:GetAttribute("Purging") == true and (wing:GetAttribute("PurgeRise") :: number? or 0) > 0
 		end
-		-- The RESPIRATOR MASK eases the slow at its milestone levels (Config.Shop, SlowReliefLevels).
-		local relief = 0
+		-- Each mask level removes another 8% of the gas movement penalty.
 		local level = (player:GetAttribute("Upgrade_Respirator") :: number?) or 0
-		for at, share in RespiratorConfig.SlowReliefLevels do
-			if level >= at then relief = math.max(relief, share) end
-		end
+		local relief = math.clamp(level, 0, #RespiratorConfig.Prices) * RespiratorConfig.SlowReliefPerLevel
 		local mult = 1 - (1 - Config.SpeedMult) * (1 - relief)
 		local slow = if inGas and mult < 1 then mult else nil
 		if player:GetAttribute("GasSlow") ~= slow then
@@ -144,7 +153,7 @@ end
 
 function PurgeService.Init()
 	RunService.OnRunCreated(function(run)
-		run.data.Purge = { bag = Revamp.Bag(run.seed + 21) }
+		run.data.Purge = { bag = Revamp.Bag(run.seed + 21), lastPurgeIndex = -math.huge }
 	end)
 	RoomService.OnRoomGenerated(onRoomGenerated)
 	RoomService.OnDoorOpened(onDoorOpened)

@@ -117,6 +117,7 @@ local function leaveLocker(player: Player, placeOutside: boolean)
 end
 
 local function onLockerTriggered(player: Player, locker: BasePart, prompt: ProximityPrompt)
+	if player:GetAttribute("CoopDowned") == true then return end
 	if hiding[player] then
 		if hiding[player].locker == locker then
 			leaveLocker(player, true)
@@ -165,7 +166,7 @@ local function playersIn(state: WingState): { Player }
 	local list: { Player } = {}
 	for _, player in Players:GetPlayers() do
 		local inThisWing = RunService.GetRun(player) == state.run and player:GetAttribute("InWing") == state.index
-		if inThisWing and player:GetAttribute("ExitBlackout") ~= true and getAliveRoot(player) then
+		if inThisWing and player:GetAttribute("ExitBlackout") ~= true and player:GetAttribute("CoopDowned") ~= true and getAliveRoot(player) then
 			table.insert(list, player)
 		end
 	end
@@ -435,10 +436,20 @@ function CleanerService.Init()
 	-- The LEAVE button inside a locker (CleanerController): only ever lets a hiding player out.
 	local leave = (ReplicatedStorage:WaitForChild("Remotes") :: Folder):WaitForChild("LeaveLocker") :: RemoteEvent
 	leave.OnServerEvent:Connect(function(player: Player)
-		if hiding[player] then
+		if hiding[player] and player:GetAttribute("CoopDowned") ~= true then
 			leaveLocker(player, true)
 		end
 	end)
+end
+
+-- Reviving a spectator beside a hidden teammate uses the locker exit, not its solid interior.
+function CleanerService.GetReviveCFrame(player: Player): CFrame?
+	local spot = hiding[player]
+	return if spot then lockerExits[spot.locker] else nil
+end
+
+function CleanerService.ReleaseForSpectate(player: Player)
+	leaveLocker(player, false)
 end
 
 function CleanerService.Start()

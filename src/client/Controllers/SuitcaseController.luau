@@ -13,6 +13,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local PersonalPickup = require(Shared.PersonalPickup)
 local AllConfig = require(Shared:WaitForChild("Config") :: ModuleScript) :: any
 local Config = AllConfig.Suitcases
 local FeedbackConfig = AllConfig.Feedback
@@ -59,7 +60,8 @@ local function refreshPrompt(prompt: ProximityPrompt)
 			worst = math.min(worst, Feedback.GetRarityRank(name))
 		end
 	end
-	prompt.Enabled = not full or rank > worst
+	prompt.Enabled = suitcase ~= nil and not PersonalPickup.IsHidden(suitcase, player.UserId)
+		and player:GetAttribute("Downed") ~= true and (not full or rank > worst)
 	prompt.ActionText = if full then "Swap" else "Take"
 end
 
@@ -72,6 +74,13 @@ end
 local function watchPrompt(instance: Instance)
 	if instance:IsA("ProximityPrompt") and instance.Name == PROMPT_NAME then
 		prompts[instance] = true
+		local suitcase = instance:FindFirstAncestorOfClass("Model")
+		if suitcase then
+			local changed = suitcase:GetAttributeChangedSignal(`Taken_{player.UserId}`):Connect(function()
+				refreshPrompt(instance)
+			end)
+			instance.Destroying:Once(function() changed:Disconnect() end)
+		end
 		task.defer(refreshPrompt, instance)
 		instance.Destroying:Connect(function()
 			prompts[instance] = nil
@@ -269,7 +278,7 @@ local function watchSuitcase(instance: Instance)
 		if not instance.PrimaryPart then
 			task.wait(0.5)
 		end
-		if rarity and instance.Parent then
+		if rarity and instance.Parent and not PersonalPickup.IsHidden(instance, player.UserId) then
 			addShine(instance, rarity)
 		end
 	end)
@@ -282,7 +291,7 @@ local function checkRooms()
 	local position = workspace.CurrentCamera.CFrame.Position
 	for model, state in inRooms do
 		local point = state.Box:PointToObjectSpace(position)
-		local inside = run ~= nil and model:IsDescendantOf(run)
+		local inside = not PersonalPickup.IsHidden(model, player.UserId) and run ~= nil and model:IsDescendantOf(run)
 			and math.abs(point.X) <= state.Half.X and math.abs(point.Y) <= state.Half.Y and math.abs(point.Z) <= state.Half.Z
 		if inside ~= state.Inside then
 			state.Inside = inside
@@ -310,7 +319,7 @@ local function checkSpotted()
 	end
 	for model, spotted in spottable do
 		local handle = model.PrimaryPart
-		if not spotted and handle and model:IsDescendantOf(run) then
+		if not spotted and handle and model:IsDescendantOf(run) and not PersonalPickup.IsHidden(model, player.UserId) then
 			local offset = handle.Position - camera.CFrame.Position
 			if offset.Magnitude <= FeedbackConfig.SpotDistance then
 				local _, onScreen = camera:WorldToViewportPoint(handle.Position)
@@ -353,7 +362,7 @@ local function step()
 	local run = RunUtil.GetMyRun()
 	if run then
 		for model, entry in tinting do
-			if model.PrimaryPart and model:IsDescendantOf(run) then
+			if model.PrimaryPart and model:IsDescendantOf(run) and not PersonalPickup.IsHidden(model, player.UserId) then
 				local near = 1 - (model.PrimaryPart.Position - workspace.CurrentCamera.CFrame.Position).Magnitude / entry.Distance
 				if near > closeness then
 					closeness, color, secret = near, entry.Color, entry.Blur
@@ -386,6 +395,7 @@ function SuitcaseController.Start()
 	player:GetAttributeChangedSignal("SuitcaseCount"):Connect(refresh)
 	player:GetAttributeChangedSignal("MaxSuitcases"):Connect(refresh)
 	player:GetAttributeChangedSignal("CarriedSuitcases"):Connect(refresh)
+	player:GetAttributeChangedSignal("Downed"):Connect(refresh)
 	refresh()
 	RunService.RenderStepped:Connect(step)
 	task.spawn(function()

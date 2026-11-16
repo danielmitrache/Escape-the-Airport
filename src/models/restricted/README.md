@@ -5,6 +5,29 @@ These twenty `.rbxm` files are models authored in Roblox Studio and exported usi
 seats, lights, signs and attributes. No room constructor runs when the game starts.
 Rojo maps each asset into `ServerStorage.Rooms` while retaining the other templates.
 
+ObservationBend was updated directly in the model on 2026-11-16: four seats sit
+along the exit corridor walls, two on each side, clear of the door. The corner
+wall rail is thicker and continuous; its return and the cladding meet without
+intersecting or leaving the corner uncovered. These corrections are baked into
+the `.rbxm`, including the moved prop/search markers.
+
+RecordsStairwell now keeps its lower archive shelf clear of the first stair flight
+and its two seats against the upper landing wall. Dedicated `MasterKey`,
+`Battery_UnderStairs` and `Pizza_UnderStairs` attachments reserve guaranteed supplies
+beneath the rear flight. ItemService and KeycardService honor these points; the
+pizza point leaves room for four separate slices in co-op.
+
+InspectionSweep now places RELEASED PROPERTY above the rear lockers and adds a
+second pair of seats along the left wall near the entrance. Both rooms were checked
+for intersections around the changed furniture, pickups and sign.
+
+VentilationAtrium has four seats beside the lower entrance, two on each side of the
+door. Beneath the rear right stair flight, `Pizza_UnderStairs` supplies one slice
+per player and two `Battery_UnderStairs_*` points guarantee batteries. No guaranteed
+master-key point is added. The obsolete search point belonging to the old seating
+was removed; the two other hiding places remain. Solo/co-op supply counts and
+furniture/pickup clearance were checked at three room rotations.
+
 | Model | Role |
 | --- | --- |
 | InspectionIntake | Fixed arrival at gate 26, inspection desk and scanner arch |
@@ -87,3 +110,30 @@ server start (idempotent): DeadLetterOffice's pigeonhole cabinet no longer block
 exit, every SurfaceGui canvas follows its face's proportions, and only DualIsolation
 and PressureReservoir keep a clearance mechanism (two controls, no order, timer or
 reset; at most one such room per run).
+
+Revision 2026-11-16: `RoomLayout` runs after dressing in `RoomService.Init`.
+It removes the repeated search cabinet, fits cabinet fronts to their actual bodies,
+joins the intake observation screen to the right wall, removes wellness panels that
+cover mirrors, and places waiting benches against walls with floor, headroom and
+door clearance checks. Office chairs remain at desks; theatre galleries face the
+subject dais. Each ward template has 3–16 separated search spots on existing
+furniture, shelves, trolleys or beneath seats. These search-only points do not
+receive batteries. `DoorPlacement` reserves extraction space before choosing a
+Cleaner/Lab door. Duplicate geometry and coplanar faces are repaired across the
+whole room pool; the wet-floor prefab now opens at its feet instead of its top.
+
+Validation: all 20 ward templates pass spawn support, entrance swing and exit
+clearance checks. Generation passed 207 gates across three seeds; six ward seeds
+kept their planned 1–2 labs and one Cleaner wing. Live traversal passed gates
+26–51 and the ward mechanisms. Rojo build and Studio syntax checks passed.
+
+Revision 2026-11-16 (visual sweep, `WardFixes` step 8, applied to the templates at server start):
+both bends' side walls now reach the walls of the turn (no notch in the convex corners) and
+ClearanceBend takes ObservationBend's corrected rail/wainscot/skirt, mirrored. The Audit's
+timer and status boards sit higher so the timer no longer covers the exit's GATE number.
+VentilationAtrium keeps one guaranteed battery under the stairs (`Battery_UnderStairs_2`
+removed); both stair rooms still give one slice per player there. The ObservationBend booth
+monitor stands above the CRT instead of inside it, DeadLetterOffice typewriters slide clear of
+the desk monitors, and loose forms stacked at the same height are raised apart to stop flicker.
+Note: Studio held older copies of RecordsStairwell, VentilationAtrium, InspectionSweep and
+ObservationBend than these files; they were re-synced from disk on 2026-11-16.

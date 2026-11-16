@@ -5,6 +5,7 @@
 -- Nothing here affects gameplay. Design: vault revamp-run-uri.md ("The Holding").
 
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -286,11 +287,37 @@ local function watchRun(run: Instance?)
 		if mine ~= runVersion then
 			return
 		end
-		local gate = (state:GetAttribute("Gate") :: number?) or (state:GetAttribute("StartGate") :: number?) or 1
+		-- The local player's own depth: in a group, someone behind is still in the sector they are in.
+		local viewPlayer = Players.LocalPlayer
+		local id = viewPlayer:GetAttribute("SpectateTarget")
+		if viewPlayer:GetAttribute("Spectating") == true and typeof(id) == "number" then
+			local target = Players:GetPlayerByUserId(id)
+			if target and target:GetAttribute("RunId") == viewPlayer:GetAttribute("RunId") then viewPlayer = target end
+		end
+		local gate = (viewPlayer:GetAttribute("ReachedGate") :: number?) or (state:GetAttribute("Gate") :: number?)
+			or (state:GetAttribute("StartGate") :: number?) or 1
 		setTier(Revamp.DistrictIndex(gate), fadeSeconds)
 	end
 	state:GetAttributeChangedSignal("Gate"):Connect(function()
 		refresh(FADE_SECONDS)
+	end)
+	local reached: RBXScriptConnection
+	reached = Players.LocalPlayer:GetAttributeChangedSignal("ReachedGate"):Connect(function()
+		if mine ~= runVersion then
+			reached:Disconnect()
+			return
+		end
+		refresh(FADE_SECONDS)
+	end)
+	-- Follow the selected teammate's sector without changing the spectator's earned progress.
+	task.spawn(function()
+		local wasSpectating = false
+		while mine == runVersion do
+			local spectating = Players.LocalPlayer:GetAttribute("Spectating") == true
+			if spectating or wasSpectating then refresh(FADE_SECONDS) end
+			wasSpectating = spectating
+			task.wait(0.2)
+		end
 	end)
 	-- Arriving: the black screen hides the switch.
 	refresh(0)

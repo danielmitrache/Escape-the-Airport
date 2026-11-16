@@ -5,6 +5,16 @@ MCP connection and exported with `SerializationService:SerializeInstancesAsync`.
 The binary data is transferred through the tool response, without localhost HTTP.
 There are no room constructors or startup geometry fixes for this sector.
 
+ThePoolrooms table layout was corrected directly in its model on 2026-11-16.
+The interior partitions are shortened from 44 to 38 studs at their projecting ends,
+leaving 4.5 studs between the partitions and the tables. Tables and towels retain
+their original positions. All twelve tables were checked against both partitions.
+
+PayphoneCorridor's sixteen telephone enclosures now mount against the wall trim,
+with upper and lower spacers ending at the actual wall/cladding surfaces. Phone
+controls retain their operating height. The enclosures and mounting pieces were
+checked against surrounding furniture and wall surfaces without intersections.
+
 | Model | Space |
 | --- | --- |
 | SecurityOffice | Fixed arrival at gate 51; monitoring console, desks, VCRs and shift records |
@@ -89,3 +99,26 @@ errors. The pre-existing asset-type warning for 203785492 remains outside this p
 
 Validation results and any remaining limitations are recorded under the sector 4
 section of `D:/roblox_games/vault/games/test/revamp-run-uri.md`.
+
+Revision 2026-11-16 (seating): `RoomDetailFixes.UsableChairs` turns decor chairs (a pad and
+a back, no Seat) into real Seats at server start: FoodCourt dining chairs (turned to face their
+table; the toppled ones stay decor), the PagingDesk PA booth, the DeadEscalators watch chair,
+CrewBriefing folding/cabin seats, the uncovered chapel pews and StairThree's chair facing the wall.
+Studio also held a stale second copy of nine templates (FoodCourt, PagingDesk, ArrivalsAtrium,
+InterfaithChapel, StairThree, DeadEscalators, CrewBriefing, DutyFree, FirstAidStation); the
+copies not created by Rojo were deleted and all 24 templates were re-synced from these files.
+`RoomDetailFixes.SeatPayphones` sets every Payphone booth back against its wall and down on the
+floor (they stood ~5 studs out and 1.8 studs up), slides a booth along the wall when it blocks
+the room's door or a side-exit spot, and drops a wing-door spot the booth now covers (CustomsHall
+`WingDoor2`). `AlignLinkedSeats` gives each linked plastic bench one Seat per backrest
+(PagingDesk had eight misaligned Seats on six places, two overlapping).
+`CoveredVehicles`: ParkingLevel's `DrapedSedan` was a local, never-uploaded mesh and exported as
+an empty MeshPart (a white box). Each such car is rebuilt at start as a low-poly parked sedan
+(body, sloped glass cabin, wheels, bumpers, lamps; faded paint varies per car). Re-uploading the
+real mesh as an asset would allow restoring the original drape.
+`CardSpots`: keycards were almost always in the drawer block left of the entrance (the only
+hidden spot in 15 rooms). Each room now gets up to four `Item_Card*` spots found on its own
+furniture tops and on the floor beside furniture (fallback: the foot of the walls), at least
+22 studs past the entrance and clear of doors. `Item_Drawer` remains a card spot only in
+SecurityOffice and LostFoundCounter. Four seeded runs from gate 51: 27 of 32 locked rooms used
+a new spot, 2 the drawer.

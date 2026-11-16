@@ -104,7 +104,7 @@ local function isInReach(player: Player, part: BasePart): boolean
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not humanoid or humanoid.Health <= 0 or not root then
+	if not humanoid or humanoid.Health <= 0 or not root or player:GetAttribute("CoopDowned") == true then
 		return false
 	end
 	return (root.Position - part.Position).Magnitude <= Config.MaxDistance
@@ -300,6 +300,10 @@ local function watchPlayer(player: Player)
 end
 
 local function lockRoom(room: Model, index: number, run)
+	-- PurgeService marks gas rooms before keycards are placed. Their exit stays unlocked.
+	if room:GetAttribute("PurgeVents") == true or room:GetAttribute("Purging") == true then
+		return
+	end
 	local points = getHiddenPoints(room)
 	local door = room:FindFirstChild("Door") :: Model
 	local panel = door.PrimaryPart :: BasePart
@@ -366,7 +370,16 @@ end
 
 -- Every room draws from both bags, in order, so a seed always gives the same sequence.
 local function onRoomGenerated(room: Model, index: number, run)
-	if run.tutorial or Progression.IsArrival(run, index) or Revamp.ChallengeAt(index) or room:GetAttribute("EscapeGimmick") then
+	if run.tutorial then return end
+	local spawns = room:FindFirstChild("Spawns")
+	local guaranteed = spawns and spawns:FindFirstChild("MasterKey")
+	local hasGuaranteedKey = guaranteed ~= nil and guaranteed:IsA("Attachment") and guaranteed:GetAttribute("Guaranteed") == true
+	if hasGuaranteedKey then
+		local point = guaranteed :: Attachment
+		room:SetAttribute("MasterKeyPoint", point.Name)
+		spawnMasterKey(getHiddenCFrame(point), room, "Pick up", 0)
+	end
+	if Progression.IsArrival(run, index) or Revamp.ChallengeAt(index) or room:GetAttribute("EscapeGimmick") then
 		return
 	end
 	local state = run.data.Keycards
@@ -375,7 +388,7 @@ local function onRoomGenerated(room: Model, index: number, run)
 		lockRoom(room, index, run)
 	end
 	if index >= MasterConfig.MinRoomIndex and drawBall(state.masterBag) then
-		hideMasterKey(room, run)
+		if not hasGuaranteedKey then hideMasterKey(room, run) end
 	end
 end
 

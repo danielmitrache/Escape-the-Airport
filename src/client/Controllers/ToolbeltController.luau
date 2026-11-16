@@ -1,6 +1,6 @@
 --!strict
 -- The toolbelt: what the player carries into a run that can be used, in a row at the bottom of the
--- screen. On a computer 1, 2, 3 or the mouse wheel pick one and a left click uses it; on a phone a
+-- screen. On a computer 1-4 or the mouse wheel pick one and a left click uses it; on a phone a
 -- tap on the slot picks it and the USE button uses it. F (flashlight) and R (sensor) still work
 -- directly, and pick what they switch on.
 --   FLASHLIGHT: always there; on and off. Drawn into the hand while on (Viewmodels/Flashlight);
@@ -25,6 +25,7 @@ local M = require(script.Parent.MenuVisuals)
 local TouchButtons = require(script.Parent:WaitForChild("TouchButtons") :: ModuleScript) :: any
 local FlashlightController = require(script.Parent:WaitForChild("FlashlightController") :: ModuleScript) :: any
 local Viewmodel = require(script.Parent:WaitForChild("Viewmodel") :: ModuleScript) :: any
+local AdrenalineModel = require(script.Parent.AdrenalineModel)
 local SoundService = game:GetService("SoundService")
 
 local SLOT = 78
@@ -152,6 +153,33 @@ local flashlight: Model? = nil
 local flashBob = 0
 -- 0 = put away, 1 = held up.
 local flashOut = 0
+local adrenaline: Model? = nil
+local lastAdrenalineUntil = 0
+local adrenalineUsedAt = -math.huge
+
+local function updateAdrenaline(camera: Camera, dt: number)
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	local holding = inRun and selected == "Adrenaline" and level("Adrenaline") > 0
+		and humanoid ~= nil and humanoid.Health > 0 and player:GetAttribute("Downed") ~= true
+	if not holding then
+		if adrenaline then adrenaline:Destroy(); adrenaline = nil end
+		return
+	end
+	if not adrenaline then
+		local prefab = AdrenalineModel.Build()
+		adrenaline = Viewmodel.Make(prefab, camera)
+		prefab:Destroy()
+	end
+	local untilTime = (player:GetAttribute("AdrenalineUntil") :: number?) or 0
+	if untilTime > lastAdrenalineUntil then adrenalineUsedAt = os.clock() end
+	lastAdrenalineUntil = untilTime
+	local elapsed = os.clock() - adrenalineUsedAt
+	local use = if elapsed < 0.55 then math.sin(elapsed / 0.55 * math.pi) else 0
+	local hold = CFrame.new(1.15 - use * 0.35, -1.05 - use * 0.2, -2.65 + use * 0.4)
+		* CFrame.Angles(math.rad(-12), math.rad(8), math.rad(-25 - use * 25))
+	local model = adrenaline :: Model
+	model:PivotTo(Viewmodel.Place(camera, hold, dt))
+end
 
 -- Overshoots a little and settles: the hand coming up with some weight.
 local function easeOutBack(t: number): number
@@ -189,7 +217,7 @@ local function updateFlashlight(camera: Camera, deltaTime: number)
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local on = player:GetAttribute("FlashlightOn") == true
 	-- The jammer takes the same hand while it is picked; the beam stays on.
-	local holding = inRun and on and selected ~= "Delay" and humanoid ~= nil and humanoid.Health > 0
+	local holding = inRun and on and selected ~= "Delay" and selected ~= "Adrenaline" and humanoid ~= nil and humanoid.Health > 0
 	if holding then
 		flashOut = math.min(1, flashOut + deltaTime / DRAW_SECONDS)
 	else
@@ -379,6 +407,7 @@ function ToolbeltController.Start()
 	local flashRemote = remotes:WaitForChild("ToggleFlashlight") :: RemoteEvent
 	sensorRemote = remotes:WaitForChild("ToggleSensor") :: RemoteEvent
 	local delayRemote = remotes:WaitForChild("UseDelaySlip") :: RemoteEvent
+	local adrenalineRemote = remotes:WaitForChild("UseAdrenaline") :: RemoteEvent
 	-- The jam: a broken radio over a burst of static (both verified in Studio).
 	for _, spec in { { "rbxassetid://1567316915", 0.65 }, { "rbxassetid://101950628492250", 0.5 } } do
 		local sound = Instance.new("Sound")
@@ -405,7 +434,7 @@ function ToolbeltController.Start()
 			end,
 		},
 		{
-			id = "Sensor", name = "SENSOR", icon = Art.NightVision, color = Color3.fromRGB(90, 255, 130),
+			id = "Sensor", name = "SENSOR", icon = Art.HeartbeatSensor, color = Color3.fromRGB(90, 255, 130),
 			owned = function() return level("Sensor") > 0 end,
 			use = function() end,
 			passive = true,
@@ -414,7 +443,7 @@ function ToolbeltController.Start()
 			end,
 		},
 		{
-			id = "Delay", name = "PA JAMMER", icon = Art.Shield, color = Color3.fromRGB(255, 160, 60),
+			id = "Delay", name = "JAMMER", icon = Art.PAJammer, color = Color3.fromRGB(255, 160, 60),
 			owned = function() return level("Delay") > 0 end,
 			use = function()
 				jam()
@@ -429,6 +458,20 @@ function ToolbeltController.Start()
 			end,
 		},
 	}
+
+	table.insert(tools, {
+		id = "Adrenaline", name = "ADRENALINE", icon = Art.Adrenaline, color = Color3.fromRGB(225, 231, 183),
+		owned = function() return level("Adrenaline") > 0 end,
+		use = function() adrenalineRemote:FireServer() end,
+		status = function()
+			local now = workspace:GetServerTimeNow()
+			local active = ((player:GetAttribute("AdrenalineUntil") :: number?) or 0) - now
+			if active > 0 then return `2x · {math.ceil(active)}s`, false end
+			local left = ((player:GetAttribute("AdrenalineReadyAt") :: number?) or 0) - now
+			if left > 0 then return `{math.ceil(left)}s`, false end
+			return "READY", true
+		end,
+	})
 
 	gui = Instance.new("ScreenGui")
 	gui.Name = "ToolbeltHUD"
@@ -457,7 +500,7 @@ function ToolbeltController.Start()
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
 	fit()
 
-	-- 1, 2, 3 pick; a left click (not on the interface) uses.
+	-- 1-4 pick; a left click (not on the interface) uses.
 	ContextActionService:BindAction("ToolbeltSelect", function(_, state: Enum.UserInputState, input: InputObject)
 		if state ~= Enum.UserInputState.Begin or not inRun then
 			return Enum.ContextActionResult.Pass
@@ -503,7 +546,7 @@ function ToolbeltController.Start()
 	end)
 	useButton = TouchButtons.Add("USE", 4, useSelected)
 
-	for _, id in { "Upgrade_Sensor", "Upgrade_Delay" } do
+	for _, id in { "Upgrade_Sensor", "Upgrade_Delay", "Upgrade_Adrenaline" } do
 		player:GetAttributeChangedSignal(id):Connect(rebuild)
 	end
 	RunUtil.WatchMyRun(function(run: Instance?)
@@ -520,6 +563,7 @@ function ToolbeltController.Start()
 		if camera then
 			updateJammer(camera, deltaTime)
 			updateFlashlight(camera, deltaTime)
+			updateAdrenaline(camera, deltaTime)
 		end
 	end)
 end

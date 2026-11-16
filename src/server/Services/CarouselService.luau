@@ -178,13 +178,15 @@ local function setup(room: Model, index: number, run: any)
 			local world = floor * CFrame.lookAt(at, at + dir)
 			model:PivotTo(world * CFrame.new(0, model:GetExtentsSize().Y / 2, 0) * CFrame.Angles(0, math.rad(90), 0))
 		end
-		-- Moves every bag round the loop. A bag that leaves without us destroying it was taken.
+		-- A personal pickup remains for the others. Stop once someone claims a bag,
+		-- leaving the belt's remaining models available to every other member.
 		local mover = RunServiceRoblox.Heartbeat:Connect(function(dt)
 			for i = #riders, 1, -1 do
 				local rider = riders[i]
+				if ((rider.Model:GetAttribute("TakenCount") :: number?) or 0) > 0 then taken = true end
+				if taken then continue end
 				if not rider.Model.Parent then
 					table.remove(riders, i)
-					taken = true
 					continue
 				end
 				rider.S += SPEED * dt

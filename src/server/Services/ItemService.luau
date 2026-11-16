@@ -2,6 +2,7 @@
 -- Items lying around in rooms: flashlight batteries on the Spawns/Item_* points,
 -- and cold pizza slices on the pizza boxes. Each run rolls with its own streams (run.data.Items).
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
@@ -9,6 +10,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).BatteryPickup
 local PizzaConfig = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Pizza
+local RescueConfig = PizzaConfig.Rescue
 local Services = script.Parent
 local RoomService = require(Services:WaitForChild("RoomService") :: ModuleScript) :: any
 local PowerService = require(Services:WaitForChild("PowerService") :: ModuleScript) :: any
@@ -16,38 +18,69 @@ local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) 
 local FlashlightService = require(Services:WaitForChild("FlashlightService") :: ModuleScript) :: any
 local MalaiseService = require(Services:WaitForChild("MalaiseService") :: ModuleScript) :: any
 local Feedback = require(Services.Parent:WaitForChild("Util"):WaitForChild("Feedback") :: ModuleScript) :: any
-local Revamp = require(Shared:WaitForChild("RunRevamp") :: ModuleScript) :: any
-local Departures = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Terminals.Departures
+local MalaiseConfig = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Malaise
+local PizzaSchedule = require(Shared.PizzaSchedule)
 
 local TAKE_PROMPT_NAME = "TakePrompt"
 
 local ItemService = {}
 
 local prefab: Model
+local batteryTakers: { [Model]: (Player) -> () } = {}
 local slicePrefab: Model
+-- An open pizza box, set down when a supply stop has no pizza-box prop to use.
+local pizzaBoxPrefab: Model
+local sliceEaters: { [Model]: (Player) -> () } = {}
+local sliceTakers: { [Model]: (Player) -> () } = {}
+-- Per player, across runs in this server session. Ordinary pizza does not use this cooldown.
+local rescueReadyAt: { [Player]: number } = {}
 
 local function isInReach(player: Player, part: BasePart): boolean
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not humanoid or humanoid.Health <= 0 or not root then
+	if not humanoid or humanoid.Health <= 0 or not root or player:GetAttribute("Downed") == true
+		or player:GetAttribute("Spectating") == true or player:GetAttribute("ExitBlackout") == true then
 		return false
 	end
 	return (root.Position - part.Position).Magnitude <= Config.MaxDistance
 end
 
-local function spawnBattery(room: Model, point: Attachment)
+-- A battery stays on its own point and each player in the run can take it once (in a group, that is
+-- one battery each, without placing more of them anywhere). Taken, it is gone for that player only
+-- (Taken_<UserId>, hidden by PersonalPickupController); it goes once everyone in the run has it.
+local function spawnBattery(room: Model, point: Attachment, run)
 	local battery = prefab:Clone()
 	battery:PivotTo(point.WorldCFrame)
+	CollectionService:AddTag(battery, "PersonalPickup")
 	local part = battery.PrimaryPart :: BasePart
 	local prompt = part:FindFirstChildOfClass("ProximityPrompt") :: ProximityPrompt
-	prompt.Triggered:Connect(function(player: Player)
-		if battery.Parent and isInReach(player, part) and FlashlightService.AddBattery(player, Config.Amount) then
-			Feedback.Send(player, "Pickup", { item = "Battery", position = part.Position })
-			battery:Destroy()
+	local function take(player: Player)
+		local key = `Taken_{player.UserId}`
+		if not battery.Parent or battery:GetAttribute(key) or RunService.GetRun(player) ~= run
+			or not isInReach(player, part) or not FlashlightService.AddBattery(player, Config.Amount) then
+			return
 		end
-	end)
+		Feedback.Send(player, "Pickup", { item = "Battery", position = part.Position })
+		battery:SetAttribute(key, true)
+		for _, other in run.players do
+			if not battery:GetAttribute(`Taken_{other.UserId}`) then
+				return
+			end
+		end
+		battery:Destroy()
+	end
+	prompt.Triggered:Connect(take)
+	batteryTakers[battery] = take
+	battery.Destroying:Connect(function() batteryTakers[battery] = nil end)
 	battery.Parent = room
+end
+
+-- Studio QA: take a battery as its prompt would (same checks).
+function ItemService.DebugTakeBattery(player: Player, battery: Model)
+	assert(game:GetService("RunService"):IsStudio(), "Studio only")
+	local take = batteryTakers[battery]
+	if take then take(player) end
 end
 
 local function byName(a: Instance, b: Instance): boolean
@@ -59,17 +92,25 @@ local function getCarriedPizza(player: Player): number
 end
 
 -- A slice is eaten on the spot (E) or taken for later (R), which the player eats with their own key.
-local function spawnSlice(room: Model, position: Vector3, pizzaRng: Random)
+local function spawnSlice(room: Model, position: Vector3, pizzaRng: Random, owner: Player?, run: any?): Model
 	local slice = slicePrefab:Clone()
 	slice:PivotTo(CFrame.new(position) * CFrame.Angles(0, pizzaRng:NextNumber() * 2 * math.pi, 0))
+	if owner then
+		slice:SetAttribute("PickupOwner", owner.UserId)
+		slice:SetAttribute("RescuePizza", true)
+	end
 	local part = slice.PrimaryPart :: BasePart
 	local eatPrompt = part:FindFirstChildOfClass("ProximityPrompt") :: ProximityPrompt
-	eatPrompt.Triggered:Connect(function(player: Player)
-		if slice.Parent and isInReach(player, part) and MalaiseService.Relieve(player, PizzaConfig.Relief) then
+	local function canUse(player: Player): boolean
+		return owner == nil or (player == owner and RunService.GetRun(player) == run and not RunService.IsInTransition(player))
+	end
+	local function eat(player: Player)
+		if slice.Parent and canUse(player) and isInReach(player, part) and MalaiseService.Relieve(player, PizzaConfig.Relief) then
 			Feedback.Send(player, "Pickup", { item = "PizzaEaten", position = part.Position })
 			slice:Destroy()
 		end
-	end)
+	end
+	eatPrompt.Triggered:Connect(eat)
 
 	local takePrompt = eatPrompt:Clone()
 	takePrompt.Name = TAKE_PROMPT_NAME
@@ -80,15 +121,35 @@ local function spawnSlice(room: Model, position: Vector3, pizzaRng: Random)
 	-- Below the Eat prompt rather than on top of it.
 	takePrompt.UIOffset = Vector2.new(0, 80)
 	takePrompt.Parent = part
-	takePrompt.Triggered:Connect(function(player: Player)
+	local function take(player: Player)
 		local count = getCarriedPizza(player)
-		if slice.Parent and isInReach(player, part) and count < PizzaConfig.MaxCarried then
+		if slice.Parent and canUse(player) and isInReach(player, part) and count < PizzaConfig.MaxCarried then
 			Feedback.Send(player, "Pickup", { item = "Pizza", position = part.Position })
 			slice:Destroy()
 			player:SetAttribute("PizzaCount", count + 1)
 		end
+	end
+	takePrompt.Triggered:Connect(take)
+	sliceEaters[slice], sliceTakers[slice] = eat, take
+	slice.Destroying:Connect(function()
+		sliceEaters[slice], sliceTakers[slice] = nil, nil
 	end)
+	if owner then CollectionService:AddTag(slice, "PersonalPickup") end
 	slice.Parent = room
+	return slice
+end
+
+-- Studio QA uses the exact prompt callbacks, including ownership and distance checks.
+function ItemService.DebugEatSlice(player: Player, slice: Model)
+	assert(game:GetService("RunService"):IsStudio(), "Studio only")
+	local eat = sliceEaters[slice]
+	if eat then eat(player) end
+end
+
+function ItemService.DebugTakeSlice(player: Player, slice: Model)
+	assert(game:GetService("RunService"):IsStudio(), "Studio only")
+	local take = sliceTakers[slice]
+	if take then take(player) end
 end
 
 local lastEaten: { [Player]: number } = {}
@@ -103,6 +164,7 @@ local function onEatPizza(player: Player)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local blocked = player:GetAttribute("ExitBlackout") == true or not RunService.GetRun(player)
+		or player:GetAttribute("CoopDowned") == true
 	if count <= 0 or not humanoid or humanoid.Health <= 0 or blocked then
 		return
 	end
@@ -114,43 +176,37 @@ end
 
 -- Malaise is per player, so slices scale with the run's players when the room is made.
 local function getPlayerCount(run): number
-	return math.clamp(#run.players, 1, PizzaConfig.MaxPlayers)
+	return math.max(#run.players, 1)
 end
 
 -- Several slices on one spot lie side by side around it.
-local function spawnSlices(room: Model, position: Vector3, count: number, pizzaRng: Random)
+local function spawnSlices(room: Model, position: Vector3, count: number, pizzaRng: Random, spread: number?)
 	for i = 1, count do
 		local offset = Vector3.zero
 		if count > 1 then
 			local angle = (i - 1) / count * 2 * math.pi
-			offset = Vector3.new(math.cos(angle), 0, math.sin(angle)) * PizzaConfig.Spread
+			offset = Vector3.new(math.cos(angle), 0, math.sin(angle)) * (spread or PizzaConfig.Spread)
 		end
 		spawnSlice(room, position + offset, pizzaRng)
 	end
 end
 
--- Slices go on the top box of some of the pizza props the room already got: each prop rolls
--- once per player, so the expected number grows with the group.
--- The floor under the luck: at least PizzaConfig.MinPerDistrict pizza finds per district. A pizza
--- prop is forced to hold slices when the district has fallen behind an even pace towards that
--- (looking a couple of rooms ahead, since not every room has a pizza prop).
-local function isBehindPace(run, index: number): boolean
-	local district = Revamp.DistrictIndex(index)
-	local start = Departures[district].StartGate
-	local nextDeparture = Departures[district + 1]
-	local length = if nextDeparture then nextDeparture.StartGate - start else 30
-	local found = run.data.Items.pizzaFound[district] or 0
-	local due = PizzaConfig.MinPerDistrict * math.min(1, (index - start + 1 + PizzaConfig.PaceLookahead) / length)
-	return found < math.floor(due)
-end
-
+-- Each block of rooms (PizzaSchedule.Block) has its own, exact supply quota.
 local function placeSlices(room: Model, run, index: number)
-	local props = room:FindFirstChild("Props")
-	if not props then
-		return
+	local items = run.data.Items
+	local first, last, quota = PizzaSchedule.Block(index)
+	local supply = items.pizzaSections[first]
+	if not supply then
+		supply = {
+			players = getPlayerCount(run),
+			stops = PizzaSchedule.Build(first, last, quota, quota, items.scheduleRng),
+		}
+		items.pizzaSections[first] = supply
 	end
+	if not supply.stops[index] then return end
+	local props = room:FindFirstChild("Props")
 	local boxesByProp: { { BasePart } } = {}
-	local children = props:GetChildren()
+	local children = if props then props:GetChildren() else {}
 	table.sort(children, byName)
 	for _, prop in children do
 		local boxes: { BasePart } = {}
@@ -163,31 +219,64 @@ local function placeSlices(room: Model, run, index: number)
 			table.insert(boxesByProp, boxes)
 		end
 	end
-	local players = getPlayerCount(run)
 	local pizzaRng: Random = run.data.Items.pizzaRng
-	for _, boxes in boxesByProp do
-		local count = 0
-		for _ = 1, players do
-			if pizzaRng:NextNumber() < PizzaConfig.Chance then
-				count += 1
-			end
+	local position: Vector3
+	if #boxesByProp > 0 then
+		local boxes = boxesByProp[items.scheduleRng:NextInteger(1, #boxesByProp)]
+		local top = boxes[1]
+		for _, box in boxes do
+			if box.Position.Y > top.Position.Y then top = box end
 		end
-		if isBehindPace(run, index) then
-			count = math.max(count, players)
-		end
-		if count > 0 then
-			local district = Revamp.DistrictIndex(index)
-			local found = run.data.Items.pizzaFound
-			found[district] = (found[district] or 0) + 1
-			local top = boxes[1]
-			for _, box in boxes do
-				if box.Position.Y > top.Position.Y then
-					top = box
+		position = top.Position + Vector3.new(0, top.Size.Y / 2, 0)
+	else
+		-- Props are random: a missing pizza box must never cancel a scheduled supply. An open box
+		-- is set down on one of the room's pizza spots (RoomDetailFixes.PizzaSpots: in view, on
+		-- furniture or the floor along the way, away from the doors), clear of this run's props.
+		local spots: { Attachment } = {}
+		local spawns = room:FindFirstChild("Spawns")
+		for _, point in (if spawns then spawns:GetChildren() else {}) do
+			-- Computed pizza spots, and the authored pizza-box points that drew no prop this time.
+			if point:IsA("Attachment") and (point:GetAttribute("PizzaSpot") == true or string.match(point.Name, "^Prop_Pizza") ~= nil) then
+				local at = point.WorldPosition
+				local blocked = false
+				for _, prop in children do
+					if prop:IsA("Model") then
+						local frame, size = prop:GetBoundingBox()
+						local d = frame:PointToObjectSpace(at)
+						if math.abs(d.X) < size.X / 2 + 2 and math.abs(d.Z) < size.Z / 2 + 2 and math.abs(d.Y) < size.Y / 2 + 3 then
+							blocked = true
+							break
+						end
+					end
 				end
+				if not blocked then table.insert(spots, point) end
 			end
-			spawnSlices(room, top.Position + Vector3.new(0, top.Size.Y / 2, 0), count, pizzaRng)
+		end
+		table.sort(spots, byName)
+		if #spots > 0 then
+			local spot = spots[items.scheduleRng:NextInteger(1, #spots)]
+			local box = pizzaBoxPrefab:Clone()
+			-- On furniture the box lines up with it; on the floor it lies any way round.
+			local turn = if spot:GetAttribute("OnFurniture") then CFrame.identity
+				else CFrame.Angles(0, pizzaRng:NextNumber() * 2 * math.pi, 0)
+			box:PivotTo(spot.WorldCFrame * turn)
+			local folder = props
+			if not folder then
+				folder = Instance.new("Folder")
+				folder.Name = "Props"
+				folder.Parent = room
+			end
+			box.Parent = folder
+			local base = box:FindFirstChild("PizzaBox") :: BasePart
+			position = base.Position + Vector3.new(0, base.Size.Y / 2, 0)
+		else
+			-- Last resort, for a room without any pizza spot: just inside the doorway.
+			local entrance = assert(room.PrimaryPart)
+			position = entrance.CFrame:PointToWorldSpace(Vector3.new(0, -entrance.Size.Y / 2, -4))
 		end
 	end
+	spawnSlices(room, position, supply.players, pizzaRng)
+	room:SetAttribute("PizzaSupplyCount", supply.players)
 end
 
 -- A dark wing's reward: each of its points always holds what the point's Kind says,
@@ -198,7 +287,7 @@ function ItemService.PlaceWingItems(wing: Model, run)
 		if point:IsA("Attachment") then
 			local kind = point:GetAttribute("Kind")
 			if kind == "Battery" then
-				spawnBattery(wing, point)
+				spawnBattery(wing, point, run)
 			elseif kind == "Pizza" then
 				local position = point.WorldCFrame.Position - Vector3.new(0, PizzaConfig.PointHeight, 0)
 				spawnSlices(wing, position, players, run.data.Items.pizzaRng)
@@ -207,21 +296,56 @@ function ItemService.PlaceWingItems(wing: Model, run)
 	end
 end
 
--- At most one battery per room, whatever the number of points. A keycard has priority on its point.
+-- The rescue slice: as soon as a player's own Malaise reaches the red part of the bar, a slice only
+-- they can see waits just inside the room after the one they are in (past their next door). It is
+-- checked on every Malaise change, so it no longer depends on someone opening a door at the right
+-- moment, and in co-op it follows each player's own position rather than the door opener's.
+local function tryRescue(player: Player)
+	if ((player:GetAttribute("Malaise") :: number?) or 0) < MalaiseConfig.HighValue then return end
+	local now = os.clock()
+	if now < (rescueReadyAt[player] or -math.huge) then return end
+	local run = RunService.GetRun(player)
+	if not run or run.tutorial or run.ended or not run.data.Items or RunService.IsInTransition(player) then return end
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.Health <= 0 or not (character :: Model):FindFirstChild("HumanoidRootPart")
+		or player:GetAttribute("Downed") == true or player:GetAttribute("CoopDowned") == true
+		or player:GetAttribute("Spectating") == true or player:GetAttribute("ExitBlackout") == true
+		or player:GetAttribute("InWing") ~= nil then return end
+	local index = RoomService.GetPlayerRoomIndex(run, player)
+	local room = index and RoomService.GetRoom(run, index + 1)
+	local entrance = room and room.PrimaryPart
+	-- The next room may not be generated yet: try again on the next Malaise tick.
+	if not room or not entrance then return end
+	-- Co-op players each get their own place across the doorway.
+	local slot = (table.find(run.players, player) or 1) - 1
+	local across = (slot - (#run.players - 1) / 2) * PizzaConfig.Spread
+	local position = entrance.CFrame:PointToWorldSpace(Vector3.new(across, -entrance.Size.Y / 2, -RescueConfig.DoorOffset))
+	spawnSlice(room, position, run.data.Items.rescueRng, player, run)
+	rescueReadyAt[player] = now + RescueConfig.Cooldown
+end
+
+-- Authored supplies are guaranteed; ordinary rooms may roll one battery on a free point.
 local function onRoomGenerated(room: Model, index: number, run)
 	if run.tutorial then
 		return
 	end
 	placeSlices(room, run, index)
-	-- Battery_* points always get one: rooms that need light to be played (the mimic hold).
+	local guaranteedBattery = false
+	-- Dedicated supplies do not depend on the random battery roll or section pizza schedule.
 	for _, child in (room:FindFirstChild("Spawns") :: Folder):GetChildren() do
 		if child:IsA("Attachment") and string.match(child.Name, "^Battery_") then
-			spawnBattery(room, child)
+			spawnBattery(room, child, run)
+			guaranteedBattery = true
+		elseif child:IsA("Attachment") and child:GetAttribute("Kind") == "Pizza" and child:GetAttribute("Guaranteed") == true then
+			local position = child.WorldPosition - Vector3.new(0, PizzaConfig.PointHeight, 0)
+			spawnSlices(room, position, getPlayerCount(run), run.data.Items.pizzaRng, child:GetAttribute("Spread") :: number?)
 		end
 	end
 	local rng: Random = run.data.Items.rng
 	local chance: number = if PowerService.WillLoseLights(run, index + 1) then Config.ChanceBeforeDark else Config.Chance
-	if rng:NextNumber() >= chance then
+	local roll = rng:NextNumber()
+	if guaranteedBattery or roll >= chance then
 		return
 	end
 	local keycardPoint = room:GetAttribute("KeycardPoint")
@@ -243,7 +367,7 @@ local function onRoomGenerated(room: Model, index: number, run)
 		end
 	end
 	if #points > 0 then
-		spawnBattery(room, points[rng:NextInteger(1, #points)])
+		spawnBattery(room, points[rng:NextInteger(1, #points)], run)
 	end
 end
 
@@ -256,10 +380,15 @@ function ItemService.Init()
 	local slicePart = slicePrefab.PrimaryPart
 	assert(slicePart, "Items/PizzaSlice: missing PrimaryPart")
 	assert(slicePart:FindFirstChildOfClass("ProximityPrompt"), "Items/PizzaSlice: PrimaryPart has no ProximityPrompt")
+	pizzaBoxPrefab = ((ServerStorage:WaitForChild("Props") :: Folder):WaitForChild("Pizza") :: Folder):WaitForChild("OpenEmpty") :: Model
+	assert(pizzaBoxPrefab:FindFirstChild("PizzaBox"), "Props/Pizza/OpenEmpty: missing PizzaBox")
 	-- Own streams: pickups must not change which rooms a seed generates.
 	RunService.OnRunCreated(function(run)
-		-- pizzaFound: per district, how many pizza props held slices (for the MinPerDistrict floor).
-		run.data.Items = { rng = Random.new(run.seed + 5), pizzaRng = Random.new(run.seed + 10), pizzaFound = {} }
+		run.data.Items = {
+			rng = Random.new(run.seed + 5), pizzaRng = Random.new(run.seed + 10),
+			scheduleRng = Random.new(run.seed + 19), pizzaSections = {},
+			rescueRng = Random.new(run.seed + 20),
+		}
 	end)
 	-- Carried slices belong to the run.
 	RunService.OnPlayerLeftRun(function(_run, player: Player)
@@ -273,6 +402,9 @@ function ItemService.Init()
 	remote.OnServerEvent:Connect(onEatPizza)
 	local function onPlayerAdded(player: Player)
 		player:SetAttribute("PizzaCount", 0)
+		player:GetAttributeChangedSignal("Malaise"):Connect(function()
+			tryRescue(player)
+		end)
 	end
 	Players.PlayerAdded:Connect(onPlayerAdded)
 	for _, player in Players:GetPlayers() do
@@ -280,6 +412,7 @@ function ItemService.Init()
 	end
 	Players.PlayerRemoving:Connect(function(player: Player)
 		lastEaten[player] = nil
+		rescueReadyAt[player] = nil
 	end)
 end
 

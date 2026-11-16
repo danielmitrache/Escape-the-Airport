@@ -33,6 +33,33 @@ local Config = {
 		-- Seconds between checks of where players are (closing doors, deleting rooms).
 		SyncInterval = 1,
 	},
+	-- Group runs (M9). A party is made in the hangar by invitation (PartyService); its leader's ENTER
+	-- at a terminal takes every member who is in the hangar. Without a party, ENTER is a solo run.
+	Coop = {
+		DownedSeconds = 60,
+		ReviveHoldSeconds = 5,
+		ReviveDistance = 8,
+		TogetherTick = 1,
+		MaxRoomGap = 5,
+		TogetherGraceSeconds = 8,
+		TogetherRisePerSecond = 2,
+		TogetherDoubleSeconds = 4,
+		TogetherMaxRise = 100,
+		TogetherEdgeStrength = 0.6,
+		-- Camera reports only while another participant is watching this player.
+		SpectateViewInterval = 0.1,
+		SpectateViewStale = 0.6,
+		SpectateViewSmoothing = 18,
+		SpectateMaxCameraDistance = 8,
+		MaxGroup = 4,
+		InviteSeconds = 20,
+		-- Between two invites from the same player.
+		InviteCooldown = 1,
+		-- The INVITE TO RUN prompt on other players in the hangar.
+		InvitePromptDistance = 8,
+		-- Arrival in room 1, side by side: this far apart across the room, the second pair behind.
+		ArrivalSpacing = 3,
+	},
 	Runs = {
 		-- One slot per holding cell. A run lives in its own layer of the world: slot k at Y = k * SpacingY,
 		-- because the generated path drifts in X and Z without limit and could reach another run sideways.
@@ -90,7 +117,31 @@ local Config = {
 		ThunderVolume = 0.35,
 	},
 	Movement = {
+		-- In the hangar.
 		WalkSpeed = 16,
+		-- In a run: slower, so the terminal is walked, not sprinted through. Shop SpeedBonus,
+		-- perks and suitcases apply on top of it, as in the hangar.
+		RunWalkSpeed = 14,
+		-- Jumps in a run reach this share of the hangar's height.
+		RunJumpHeightFactor = 0.5,
+	},
+	-- First-person feel in a run (CameraFeelController): head bob, lean into strafes, a dip on
+	-- landing. Kept small on purpose; angles in degrees, offsets in studs.
+	CameraFeel = {
+		-- One step every this many studs walked.
+		StrideStuds = 5.5,
+		BobHeight = 0.035,
+		BobPitch = 0.18,
+		BobRoll = 0.2,
+		StrafeRoll = 0.6,
+		IdleBreathPitch = 0.07,
+		-- 0 = every step the same; 1 = steps vary a lot in size and rhythm, and the head drifts a little.
+		Irregularity = 0.4,
+		-- Landing dip: per stud/s of fall speed, capped.
+		LandDipPerSpeed = 0.004,
+		LandDipMax = 0.15,
+		-- Phones and tablets get less of it.
+		TouchFactor = 0.5,
 	},
 	Suitcases = {
 		-- From least to most rare. Models are ServerStorage/Suitcases/<Name>; Color tints the glow and the HUD.
@@ -173,7 +224,7 @@ local Config = {
 	--   NightVision, CleanerRepel, KeycardXray  (on or off)
 	Monetization = {
 		-- Toggle: the player can turn it off and on in the inventory. Short: the line on its shop card.
-		-- ProductId on a pass: sold as a one-time developer product until it exists as a game pass.
+		-- ProductId on a pass also keeps pending receipts from the former product valid after migration.
 		Passes = {
 			{ Id = "DoubleMiles", Name = "2× MILES", GamePassId = 2075529981, Price = 399, Short = "Twice the Miles, forever", Description = "Ghosts make twice the Miles, and every run pays double.", Effects = { MilesMult = 2 } },
 			{ Id = "FastHatch", Name = "FAST HATCH", GamePassId = 2074576042, Price = 249, Short = "Hatch twice as fast", Description = "Suitcases hatch twice as fast.", Effects = { HatchMult = 0.5 } },
@@ -182,23 +233,23 @@ local Config = {
 			{ Id = "NightVision", Name = "NIGHT VISION GOGGLES", GamePassId = 2075751987, Price = 349, Toggle = true, Short = "See in the dark", Description = "See in the dark, always. No battery, and the Cleaner does not notice.", Effects = { NightVision = true } },
 			{ Id = "QueueMask", Name = "ENTITY MASK", GamePassId = 2075884067, Price = 249, Toggle = true, Short = "The Queue takes twice as long", Description = "Looking at The Queue builds up half as fast.", Effects = { GazeMult = 0.5 } },
 			{ Id = "GuardianAngel", Name = "GUARDIAN ANGEL", GamePassId = 2074246017, Price = 399, Toggle = true, Short = "One free revive per run", Description = "Once per run, when you faint, you get back up where you fell, suitcases and all.", Effects = { Revives = 1 } },
-			{ Id = "KeycardXray", Name = "KEYCARD XRAY VISION", GamePassId = 0, ProductId = 3729563453, Price = 399, Toggle = true, Short = "See where the keycard hides", Description = "In a STAFF ONLY room, the hidden keycard shows through walls.", Effects = { KeycardXray = true } },
+			{ Id = "KeycardXray", Name = "KEYCARD XRAY VISION", GamePassId = 2088290673, ProductId = 3729563453, Price = 399, Toggle = true, Short = "See where the keycard hides", Description = "In a STAFF ONLY room, the hidden keycard shows through walls.", Effects = { KeycardXray = true } },
 		},
 		-- Grants: Miles, timed Boosts, selected-hatcher finish, Revive tokens, and the fixed StarterGhost.
 		-- Once products remain marked owned. ContextOnly products never appear in the SHOP catalog.
 		Products = {
-			{ Id = "StarterPack", Name = "STARTER PACK", ProductId = 3729561248, Price = 99, Once = true, Short = "Legendary Jet Lag + 100,000 Miles + 3 revives", Description = "A guaranteed Legendary Jet Lag ghost, 100,000 Miles and 3 saved revives. One per player.", Grant = { Miles = 100000, Revive = 3, StarterGhost = true } },
-			{ Id = "MilesS", Name = "SMALL MILES PACK", ProductId = 3729561361, Price = 9, Short = "50,000 Miles", Grant = { Miles = 50000 } },
-			{ Id = "MilesM", Name = "MEDIUM MILES PACK", ProductId = 3729561426, Price = 19, Short = "150,000 Miles", Grant = { Miles = 150000 } },
-			{ Id = "MilesL", Name = "LARGE MILES PACK", ProductId = 3729561572, Price = 49, Short = "500,000 Miles", Grant = { Miles = 500000 } },
-			{ Id = "MilesXL", Name = "EXTRA LARGE MILES PACK", ProductId = 3729561706, Price = 299, Short = "5,000,000 Miles", Grant = { Miles = 5000000 } },
+			{ Id = "StarterPack", Name = "STARTER PACK", ProductId = 3729561248, Price = 99, Once = true, Short = "Legendary Jet Lag + 1,000,000 Miles + 3 revives", Description = "A guaranteed Legendary Jet Lag ghost, 1,000,000 Miles and 3 saved revives. One per player.", Grant = { Miles = 1000000, Revive = 3, StarterGhost = true } },
+			{ Id = "MilesS", Name = "SMALL MILES PACK", ProductId = 3729561361, Price = 9, Short = "500,000 Miles", Grant = { Miles = 500000 } },
+			{ Id = "MilesM", Name = "MEDIUM MILES PACK", ProductId = 3729561426, Price = 19, Short = "1,500,000 Miles", Grant = { Miles = 1500000 } },
+			{ Id = "MilesL", Name = "LARGE MILES PACK", ProductId = 3729561572, Price = 49, Short = "5,000,000 Miles", Grant = { Miles = 5000000 } },
+			{ Id = "MilesXL", Name = "EXTRA LARGE MILES PACK", ProductId = 3729561706, Price = 299, Short = "50,000,000 Miles", Grant = { Miles = 50000000 } },
 			{ Id = "SkipHatch", Name = "FINISH HATCH", ProductId = 3729561781, Price = 29, ContextOnly = true, Short = "Finish this suitcase now", Description = "Finish the suitcase at the hatcher you selected.", Grant = { Skip = "Selected" } },
 			{ Id = "DoubleOfflineMiles", Name = "X2 OFFLINE MILES", ProductId = 3730266486, Price = 49, ContextOnly = true, Grant = { DoubleOffline = true } },
-			{ Id = "SecondWind", Name = "1 REVIVE", ProductId = 3729561878, Price = 35, Short = "A revive for your next faint", Description = "Get back up where you fainted, suitcases and all.", Grant = { Revive = 1 } },
-			{ Id = "Revives3", Name = "3 REVIVES", ProductId = 0, Price = 95, Short = "3 saved revives", Description = "Keep 3 revives for future runs.", Grant = { Revive = 3 } },
-			{ Id = "Revives5", Name = "5 REVIVES", ProductId = 0, Price = 149, Short = "5 saved revives", Description = "Keep 5 revives for future runs.", Grant = { Revive = 5 } },
-			{ Id = "Revives10", Name = "10 REVIVES", ProductId = 0, Price = 279, Short = "10 saved revives", Description = "Keep 10 revives for future runs.", Grant = { Revive = 10 } },
-			{ Id = "DoubleMilesHour", Name = "2× MILES (1 HOUR)", ProductId = 3729561932, Price = 79, Short = "Twice the Miles for an hour", Grant = { Boosts = { "DoubleMilesHour" } } },
+			{ Id = "SecondWind", Name = "1 REVIVE", ProductId = 3730003409, LegacyProductIds = { 3729561878 }, Price = 35, Short = "A revive for your next faint", Description = "Get back up where you fainted, suitcases and all.", Grant = { Revive = 1 } },
+			{ Id = "Revives3", Name = "3 REVIVES", ProductId = 3730003504, Price = 89, Short = "3 saved revives", Description = "Keep 3 revives for future runs.", Grant = { Revive = 3 } },
+			{ Id = "Revives5", Name = "5 REVIVES", ProductId = 3730003567, Price = 135, Short = "5 saved revives", Description = "Keep 5 revives for future runs.", Grant = { Revive = 5 } },
+			{ Id = "Revives10", Name = "10 REVIVES", ProductId = 3730003633, Price = 249, Short = "10 saved revives", Description = "Keep 10 revives for future runs.", Grant = { Revive = 10 } },
+			{ Id = "DoubleMilesHour", Name = "2× MILES (1 HOUR)", ProductId = 3729561932, Price = 19, Short = "Twice the Miles for an hour", Grant = { Boosts = { "DoubleMilesHour" } } },
 		},
 		-- Timed: the clock is server time and keeps running while the player is away.
 		Boosts = {
@@ -223,75 +274,85 @@ local Config = {
 		Machines = 3,
 		RackSpots = 6,
 		Upgrades = {
-			{ Id = "GhostSpace", Name = "+2 GHOST SPACES", PerLevel = 2, Prices = { 3000000, 1500000000 }, Section = "Space" },
-			{ Id = "Incubators", Name = "+1 INCUBATOR", PerLevel = 1, Prices = { 20000000, 8000000000 }, Section = "Space" },
-			{ Id = "RackSpace", Name = "+2 RACK SPACE", PerLevel = 2, Prices = { 500000, 200000000 }, Section = "Space" },
+			{ Id = "GhostSpace", Name = "+2 GHOST SPACES", PerLevel = 2, Prices = { 5000000, 8000000000 }, Section = "Space" },
+			{ Id = "Incubators", Name = "+1 INCUBATOR", PerLevel = 1, Prices = { 30000000, 30000000000 }, Section = "Space" },
+			{ Id = "RackSpace", Name = "+2 RACK SPACE", PerLevel = 2, Prices = { 750000, 2000000000 }, Section = "Space" },
 		},
 	},
 	Shop = {
-		-- Prices are per level, in order, and climb steeply: the late levels are long-term goals.
-		-- (Ghosts make 1 to 5,000,000 Miles a second each, before mutations.) Effect gets the level's share
-		-- (a percentage when PerLevel is below 1); "per level" is added when there is more than one.
+		-- Prices are per level, calibrated with tools/econ_sim.py (2026-11-14 report in tools/economy).
+		-- Entry equipment costs about five minutes of production when its gate becomes reachable;
+		-- the final levels are long-term goals, spread across the core upgrades, mask and sensor.
 		Products = {
 			{
 				Id = "Battery",
 				Name = "BIGGER BATTERY",
 				Effect = "The flashlight lasts %d%% longer",
 				PerLevel = 0.2,
-				Prices = { 3000, 20000, 130000, 820000, 5400000, 35000000, 230000000, 1500000000, 9600000000, 62000000000 },
+				Prices = { 3000, 20000, 130000, 820000, 5400000, 35000000, 230000000, 1500000000, 10000000000, 90000000000 },
 			},
 			{
 				Id = "Malaise",
 				Name = "MALAISE RESISTANCE",
 				Effect = "Malaise rises %d%% slower",
-				-- 60% at level 10: any more and Malaise stops being a threat.
-				PerLevel = 0.06,
-				Prices = { 3000, 20000, 130000, 820000, 5400000, 35000000, 230000000, 1500000000, 9600000000, 62000000000 },
-			},
-			{
-				Id = "Speed",
-				Name = "WALKING SPEED",
-				Effect = "+%d walking speed",
-				PerLevel = 1,
-				Prices = { 4500, 29000, 190000, 1200000, 8000000, 52000000, 340000000, 2200000000, 14000000000, 93000000000 },
-			},
-			{
-				-- THE PURGE's counter (Inspection Ward): needed from gate 26, so it starts where Battery's
-				-- second level does. Level 4 halves the gas's slow, level 8 removes it (PurgeService).
-				Id = "Respirator",
-				Name = "RESPIRATOR MASK",
-				Effect = "Purge gas raises Malaise %d%% slower",
-				PerLevel = 0.08,
-				Hint = "Lv 4: gas slows you less · Lv 8: not at all",
-				SlowReliefLevels = { [4] = 0.5, [8] = 1 },
-				Prices = { 20000, 130000, 820000, 5400000, 35000000, 230000000, 1500000000, 9600000000, 62000000000, 150000000000 },
-			},
-			{
-				-- THE BLIND SPOT's counter (CLOSED CIRCUIT, from gate 51). Five levels; what each one
-				-- changes is BlindSpot.SensorLevels (range = SensorBaseRange + PerLevel per level).
-				Id = "Sensor",
-				Name = "HEARTBEAT SENSOR",
-				Effect = "Senses The Blind Spot %d studs further",
-				PerLevel = 10,
-				Hint = "Hold it with R · sharper and quicker every level · Lv 5: warns when it comes",
-				Prices = { 820000, 35000000, 1500000000, 62000000000, 1000000000000 },
+				-- 50% slower at level 10.
+				PerLevel = 0.05,
+				Prices = { 3000, 20000, 130000, 820000, 5400000, 35000000, 230000000, 1500000000, 10000000000, 90000000000 },
 			},
 			{
 				-- The Announcement's counter: pushes it back DelaySlip.Seconds, then recharges
 				-- (DelaySlip.BaseCooldown minus PerLevel per level; DelaySlipService).
 				Id = "Delay",
-				Name = "PA JAMMER",
+				UnlockGate = 10,
+				Name = "JAMMER",
 				Effect = "Recharges %d seconds sooner",
 				PerLevel = 40,
 				Hint = "Jams the PA: The Announcement comes 30s later · recharges in 4 min at Lv 1",
-				Prices = { 15000, 130000, 1200000, 15000000, 200000000 },
+				Prices = { 15000, 200000, 5000000, 125000000, 3125000000 },
 			},
 			{
-				Id = "Luck",
-				Name = "LUCKY CHARM",
-				Effect = "Rare and rarer suitcases are %d%% likelier",
-				PerLevel = 0.2,
-				Prices = { 100000, 1800000, 32000000, 580000000, 10000000000 },
+				-- Prices set by Daniel (2026-11-16), x10-x20 per level; gate 25 is reached around minute 60
+				-- at ~0.4M Miles/min (tools/economy), so level 1 is ~12 minutes of production there.
+				Id = "Adrenaline",
+				UnlockGate = 25,
+				Name = "ADRENALINE",
+				Effect = "Speed boost lasts %d seconds longer",
+				PerLevel = 3,
+				Hint = "2x movement speed for a short burst. Longer duration and faster recharge each level.",
+				Prices = { 5000000, 100000000, 1000000000, 10000000000, 100000000000 },
+			},
+			{
+				-- One extra slice in hand at the start of each run per level (ShopService).
+				Id = "PackedLunch",
+				UnlockGate = 25,
+				Name = "PACKED LUNCH",
+				Effect = "+%d pizza slices at the start of a run",
+				PerLevel = 1,
+				Hint = "Start every run with a slice of pizza in your pocket",
+				Prices = { 10000000, 1000000000, 100000000000 },
+			},
+			{
+				-- THE PURGE's counter (Inspection Ward), available at gate 25.
+				-- Each level removes 8% of the gas slow, up to 80%.
+				Id = "Respirator",
+				UnlockGate = 25,
+				Name = "RESPIRATOR MASK",
+				Effect = "Purge gas raises Malaise %d%% slower",
+				PerLevel = 0.08,
+				Hint = "Filters gas and reduces its movement penalty",
+				SlowReliefPerLevel = 0.08,
+				Prices = { 2000000, 8000000, 35000000, 150000000, 650000000, 2800000000, 12000000000, 50000000000, 150000000000, 350000000000 },
+			},
+			{
+				-- THE BLIND SPOT's counter (CLOSED CIRCUIT, from gate 51). Five levels; what each one
+				-- changes is BlindSpot.SensorLevels (range = SensorBaseRange + PerLevel per level).
+				Id = "Sensor",
+				UnlockGate = 50,
+				Name = "HEARTBEAT SENSOR",
+				Effect = "Senses The Blind Spot %d studs further",
+				PerLevel = 10,
+				Hint = "Hold it with R · more precise every level · Lv 5: warns when it comes",
+				Prices = { 25000000, 300000000, 3000000000, 30000000000, 300000000000 },
 			},
 		},
 		-- Server-side ranges for the Miles desk and the owner's base kiosk.
@@ -483,6 +544,8 @@ local Config = {
 		MaxGap = 4,
 		-- No way out before this room.
 		MinRoomIndex = 4,
+		-- Hold E, or the touch prompt, continuously before extracting.
+		HoldSeconds = 2,
 		-- Server-side limit, above the prompt's own range to tolerate latency.
 		MaxDistance = 14,
 	},
@@ -512,17 +575,66 @@ local Config = {
 		SwayTouchFactor = 0.6,
 		SwaySpeed = 0.9,
 	},
+	Adrenaline = {
+		SpeedMultiplier = 2,
+		-- Recharge starts when the burst ends.
+		Durations = { 10, 13, 16, 19, 22 },
+		Cooldowns = { 90, 80, 70, 60, 50 },
+		-- The view widens with the speed; the shot itself jolts it in first.
+		WidenDegrees = 10,
+		JoltDegrees = 7,
+		EdgeOpacity = 0.4,
+		-- How hard the edges throb with the pulse (beats per second).
+		ThrobRate = 2.6,
+		ThrobAmount = 0.35,
+		-- World sounds go dull under the rush (dB, on WorldSounds); the body is what you hear.
+		MuffleHighGain = -22,
+		MuffleMidGain = -9,
+		-- The last seconds: the heart slows, the world comes back.
+		ComedownSeconds = 1.5,
+		-- Creator Store audio, measured and loaded in Studio. Private to the user's rush.
+		UseClickSoundId = "rbxassetid://9119717523", -- mechanical toggle, ProSoundEffects
+		UseClickVolume = 0.7,
+		UseHissSoundId = "rbxassetid://9113046623", -- aerosol burst, the shot, 1.14s
+		UseHissVolume = 0.6,
+		UseHissPlaybackSpeed = 1.35,
+		UseBoomSoundId = "rbxassetid://9125484367", -- deep reverberant boom, the kick, 4.44s
+		UseBoomVolume = 0.9,
+		PulseSoundId = "rbxassetid://132163421525060", -- fast heartbeat loop, Daily Sounds, 2.47s
+		PulseVolume = 1,
+		PulsePlaybackSpeed = 1.05,
+		BreathSoundId = "rbxassetid://123035842146872", -- heavy breathing loop, 5.72s
+		BreathVolume = 0.45,
+		Tick = 0.1,
+	},
+	Endless = {
+		WingChance = 0.10,
+		BlindSpotLightChance = 0.10,
+		BlindSpotDarkChance = 0.25,
+		PizzaBlockSize = 30,
+	},
 	Pizza = {
-		-- Per pizza prop in a room, rolled once per player: more players, more slices.
-		Chance = 0.35,
-		-- At least this many pizza finds per district (a slice per player each): when luck falls
-		-- behind an even pace, the next pizza prop holds slices. The pace looks this many rooms ahead.
-		MinPerDistrict = 2,
-		PaceLookahead = 5,
+		-- Supply stops per block of rooms (PizzaSchedule.Block): one slice per player at each stop.
+		-- Blocks start on the terminal gates (1, 11, 26, 51, 81). 41-50 has 10 rooms, so 2 stops.
+		Blocks = {
+			{ First = 1, Last = 10, Stops = 3 },
+			{ First = 11, Last = 25, Stops = 3 },
+			{ First = 26, Last = 40, Stops = 3 },
+			{ First = 41, Last = 50, Stops = 2 },
+			{ First = 51, Last = 65, Stops = 3 },
+			{ First = 66, Last = 80, Stops = 3 },
+		},
+		-- From gate 81 on: this many stops in every block of this many rooms.
+		EndlessFirst = 81,
+		EndlessBlock = 20,
+		EndlessStops = 3,
 		Relief = 30,
 		-- A slice can be eaten on the spot or taken for later, up to this many.
 		MaxCarried = 3,
 		EatCooldown = 0.5,
+		-- An extra, personal slice just inside the room after the player's own, as soon as their
+		-- Malaise reaches Malaise.HighValue (where the bar turns red); once per Cooldown seconds.
+		Rescue = { Cooldown = 600, DoorOffset = 4 },
 		-- Spawns/Item_* points sit this far above the floor.
 		PointHeight = 1.2,
 		MaxPlayers = 4,
@@ -530,6 +642,8 @@ local Config = {
 		Spread = 0.9,
 	},
 	Seat = {
+		-- Every sliding window of three run rooms has at least this many usable seats.
+		MinimumPerThreeRooms = 4,
 		-- Sitting is a key press, not a touch: the nearest free seat within this many studs.
 		MaxDistance = 6,
 		Cooldown = 0.3,
@@ -578,13 +692,13 @@ local Config = {
 	},
 	-- THE PURGE (PurgeService): decontamination vents that fill a ward room with gas when its door opens.
 	Purge = {
-		-- Red and black balls per district (RunRevamp bag): 1 in 4 eligible rooms of the ward.
-		Odds = { [3] = { 1, 3 } },
+		-- Red and black balls: 1/6 in stages 3-4, 1/8 in endless.
+		Odds = { [3] = { 1, 5 }, [4] = { 1, 5 }, [5] = { 1, 7 } },
 		-- Malaise per second in the gas, before the district's multiplier and resistance (the room is
 		-- also dark, which adds the usual dark rise without a flashlight).
-		RisePerSecond = 3,
-		-- Walk speed in the gas.
-		SpeedMult = 0.6,
+		RisePerSecond = 2.1,
+		-- Walk speed in the gas (32% slow).
+		SpeedMult = 0.68,
 		-- Along the room (0 = entrance, 1 = exit): where the ceiling vents go.
 		VentSpots = { 0.3, 0.55, 0.8 },
 		JetSeconds = 4,
@@ -607,11 +721,13 @@ local Config = {
 	-- (a suitcase two rows rarer) and unseals the door.
 	Lab = {
 		-- Malaise per second from the gas at the start; each right valve takes a third off.
-		RisePerSecond = 3,
+		RisePerSecond = 2.1,
 		-- A wrong valve: the sequence starts again, the gas comes back in full, and a gulp of it.
-		WrongPenalty = 12,
+		WrongPenalty = 8.4,
 		ValveHold = 1,
 		ValveDistance = 9,
+		-- After an arrival, the door seals this many seconds later (a group comes in together).
+		SealDelay = 4,
 		RowsDeeper = 2,
 		-- Morse timing (seconds): one unit is a dot; a dash is three; letters three apart. The START
 		-- button plays the code once (it can be pressed again any time).
@@ -678,8 +794,8 @@ local Config = {
 		GoneSoundId = "rbxassetid://9114433195",
 		GoneVolume = 0.8,
 		PatrolSpeed = 7,
-		-- A player runs at 16, so it can be outrun for a while but not ignored.
-		ChaseSpeed = 14,
+		-- A player walks at 14 in a run (Movement.RunWalkSpeed), so it can be outrun for a while but not ignored.
+		ChaseSpeed = 10.5,
 		SightRange = 20,
 		-- Once chasing, it keeps you in sight up to here.
 		LoseRange = 30,
@@ -699,15 +815,15 @@ local Config = {
 	Queue = {
 		-- Neither QueueService nor QueueController is loaded while this is false.
 		Enabled = true,
-		-- Starts after the baggage challenge. Later districts draw The Queue more often.
-		MinRoomIndex = 21,
+		-- Two or three encounters in eligible rooms 10-25; later districts use shuffled odds.
+		MinRoomIndex = 10,
 		Tick = 0.1,
 		-- The figure appears when the door into its room opens. It stays until its eyes and a player's
-		-- eyes have a clear line between them, then this long.
+		-- eyes can see a substantial part of it, then this long.
 		ShowSeconds = 5,
 		-- The centre of its eye (the figure is one large eye), above the root (RootHeight).
 		EyeHeight = 1.5,
-		-- Seconds of looking at it, added up per player, before it takes that player.
+		-- Seconds of continuous looking per player; looking away resets the exposure.
 		GazeLimit = 1.5,
 		-- Taken: it rushes at the screen for this long, then the run ends as if the player fainted.
 		LungeSeconds = 0.5,
@@ -715,11 +831,13 @@ local Config = {
 		-- with nothing solid in between, from no further than WatchRange.
 		ViewAngle = 35,
 		WatchRange = 90,
+		-- At least three of the eight figure samples must be visible together.
+		MinVisiblePoints = 3,
 		-- Dark rooms make no difference: it glows. See-through parts (glass, invisible blockers)
 		-- do not hide it either (QueueService).
-		-- Clients report their camera this often; older reports count as not looking.
-		LookSendInterval = 0.1,
-		LookStaleSeconds = 0.5,
+		-- Reliable, timestamped camera reports; missing or late input cannot build gaze.
+		LookSendInterval = 0.05,
+		LookStaleSeconds = 0.2,
 		-- A reported camera further than this from the player's head is treated as at the head.
 		MaxCameraDistance = 40,
 		-- The root of the figure stands this far above the floor.
@@ -799,15 +917,16 @@ local Config = {
 		PressPerSecond = 9,
 		SurgePerSecond = 110,
 		-- HEARTBEAT SENSOR: a top-down view around the holder. Range = SensorBaseRange + Shop
-		-- "Sensor" PerLevel per level; per level, how far off the shown spot may be (studs) and how
-		-- often it refreshes (seconds). The top level also warns when it is coming for you.
+		-- "Sensor" PerLevel per level; each level improves position accuracy (studs).
+		-- All levels refresh every 0.5 seconds. The top level also warns when it is coming for you.
 		SensorBaseRange = 10,
+		SensorInterval = 0.5,
 		SensorLevels = {
-			{ Jitter = 6, Interval = 1.6 },
-			{ Jitter = 4, Interval = 1.0 },
-			{ Jitter = 2.5, Interval = 0.6 },
-			{ Jitter = 1, Interval = 0.3 },
-			{ Jitter = 0, Interval = 0.15 },
+			{ Jitter = 6 },
+			{ Jitter = 4 },
+			{ Jitter = 2.5 },
+			{ Jitter = 1 },
+			{ Jitter = 0 },
 		},
 		SensorWarnLevel = 5,
 		SensorToggleCooldown = 0.25,
@@ -1055,6 +1174,9 @@ local Config = {
 		PurchaseSoundId = "rbxassetid://4612374036",
 		ErrorSoundId = "rbxassetid://91501650514390",
 		RecordSoundId = "rbxassetid://1848016523",
+		-- AmbientSorcery: a short positive UI confirmation, separate from the record fanfare.
+		ReviveSoundId = "rbxassetid://77117485112690",
+		ReviveVolume = 0.35,
 		HatchSoundId = "rbxassetid://9125635650",
 		ReadySoundId = "rbxassetid://9116394876",
 		NewGhostSoundId = "rbxassetid://9045122780",

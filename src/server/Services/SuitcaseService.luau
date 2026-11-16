@@ -6,6 +6,7 @@
 -- fainting loses them with the run.
 
 local Players = game:GetService("Players")
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
@@ -59,9 +60,7 @@ local function getRarity(name: string): any
 	return Config.Rarities[1]
 end
 
--- The depth row for a gate, optionally a few rows deeper.
--- The Lucky Charm upgrade of the luckiest player in the run (0 when nobody has it): read from the
--- player's Upgrade_Luck level and Config.Shop, so this does not need ShopService.
+-- Average the group's luck bonuses (equivalent to averaging their multipliers).
 local function runLuck(run): number
 	local perLevel = 0
 	for _, product in AllConfig.Shop.Products do
@@ -69,12 +68,13 @@ local function runLuck(run): number
 			perLevel = product.PerLevel
 		end
 	end
-	-- The upgrade, plus boosts and gear (Perks), of the luckiest player in the run.
-	local luck = 0
+	-- Include upgrades, boosts and gear, just as in solo.
+	local luck, count = 0, 0
 	for _, player in run.players or {} do
-		luck = math.max(luck, ((player:GetAttribute("Upgrade_Luck") :: number?) or 0) * perLevel + Perks.Get(player, "Luck"))
+		luck += ((player:GetAttribute("Upgrade_Luck") :: number?) or 0) * perLevel + Perks.Get(player, "Luck")
+		count += 1
 	end
-	return luck
+	return if count > 0 then luck / count else 0
 end
 
 -- Luck makes every rarity from LuckFrom up that many times likelier (0.2 = 20% likelier).
@@ -118,13 +118,13 @@ local function luckOf(player: Player?): any
 end
 
 -- A tier's chance after `drought` suitcases without one: flat, then a cubic climb to certain.
-local function luckyChance(tier: any, drought: number, newPlayer: boolean): number
+local function luckyChance(tier: any, drought: number, thresholdScale: number): number
 	local soft, hard = tier.SoftAfter, tier.HardAt
 	if not soft or not hard then
 		return tier.Chance
 	end
-	if newPlayer and tier.NewPlayerHalf then
-		soft, hard = soft // 2, hard // 2
+	if tier.NewPlayerHalf then
+		soft, hard = soft * thresholdScale, hard * thresholdScale
 	end
 	if drought >= hard then
 		return 1
@@ -139,23 +139,30 @@ end
 local function rollFor(run, gate: number, rowsDeeper: number): string
 	local state = run.data.Suitcases
 	local rolled = rollRarity(state.rng, gate, rowsDeeper, runLuck(run))
-	local _, player = next(run.players or {})
-	local luck = luckOf(player)
-	if not luck then
-		return rolled
-	end
-	-- A player who has brought suitcases home but never an Epic (or better): the first suitcase of
-	-- the run is one (FirstEpic). Lost by fainting, it comes again in the next run.
+	local count, thresholdScale = 0, 0
+	local droughts: { [string]: number } = {}
 	local first = Config.LuckyBreak.FirstEpic
-	if first and not state.firstEpicChecked then
-		state.firstEpicChecked = true
-		if luck.Taken >= first.AfterSuitcases and (luck.Epic or 0) >= luck.Taken and rankOf(rolled) < rankOf("Epic") then
-			return "Epic"
+	local allFirst = first ~= nil
+	for _, player in run.players or {} do
+		local luck = luckOf(player)
+		count += 1
+		-- Missing profiles contribute ordinary odds and cannot qualify for FirstEpic.
+		local taken = if luck then luck.Taken else 0
+		thresholdScale += if luck and taken < Config.LuckyBreak.NewPlayerSuitcases then 0.5 else 1
+		if not luck or not first or taken < first.AfterSuitcases or (luck.Epic or 0) < taken then
+			allFirst = false
+		end
+		for _, tier in Config.LuckyBreak.Tiers do
+			droughts[tier.Rarity] = (droughts[tier.Rarity] or 0) + (if luck then luck[tier.Rarity] or 0 else 0)
 		end
 	end
-	local newPlayer = luck.Taken < Config.LuckyBreak.NewPlayerSuitcases
+	if count == 0 then return rolled end
+	if not state.firstEpicChecked then
+		state.firstEpicChecked = true
+		if allFirst and rankOf(rolled) < rankOf("Epic") then return "Epic" end
+	end
 	for _, tier in Config.LuckyBreak.Tiers do
-		if state.rng:NextNumber() < luckyChance(tier, (luck[tier.Rarity] or 0) + 1, newPlayer) then
+		if state.rng:NextNumber() < luckyChance(tier, droughts[tier.Rarity] / count + 1, thresholdScale / count) then
 			return if rankOf(tier.Rarity) > rankOf(rolled) then tier.Rarity else rolled
 		end
 	end
@@ -261,6 +268,10 @@ local function take(player: Player, model: Model, rarity: string, gate: number, 
 	local swap = if full then swapIndex(list, rarity) else nil
 	if
 		not model.Parent
+		or not run or run.ended or not model:IsDescendantOf(run.folder)
+		or RunService.IsInTransition(player) or player:GetAttribute("Downed") == true
+		or model:GetAttribute(`Taken_{player.UserId}`) == true
+		or (model:GetAttribute("PickupOwner") ~= nil and model:GetAttribute("PickupOwner") ~= player.UserId)
 		or not root
 		or not handle
 		or RunService.GetRun(player) ~= run
@@ -278,7 +289,9 @@ local function take(player: Player, model: Model, rarity: string, gate: number, 
 	local position = handle.Position
 	local parent = model.Parent
 	local floor = model:GetPivot() * CFrame.new(0, -model:GetExtentsSize().Y / 2, 0)
-	model:Destroy()
+	-- Reserve before changing inventory: repeated triggers cannot grant a second copy.
+	model:SetAttribute(`Taken_{player.UserId}`, true)
+	model:SetAttribute("TakenCount", ((model:GetAttribute("TakenCount") :: number?) or 0) + 1)
 	local item: Carried = { rarity = rarity, gate = gate, model = nil }
 	carried[player] = list
 	if swap then
@@ -289,7 +302,7 @@ local function take(player: Player, model: Model, rarity: string, gate: number, 
 		end
 		list[swap] = item
 		attachToBack(player, item, swap)
-		spawnSuitcase(parent, floor, dropped.rarity, dropped.gate, run)
+		spawnSuitcase(parent, floor, dropped.rarity, dropped.gate, run, player.UserId)
 	else
 		table.insert(list, item)
 		attachToBack(player, item, #list)
@@ -303,10 +316,12 @@ local function take(player: Player, model: Model, rarity: string, gate: number, 
 	print(`[SuitcaseService] {player.Name} took a {rarity} suitcase at gate {gate}`)
 end
 
-spawnSuitcase = function(parent: Instance, cframe: CFrame, rarity: string, gate: number, run)
+spawnSuitcase = function(parent: Instance, cframe: CFrame, rarity: string, gate: number, run, owner: number?)
 	local model = templates[rarity]:Clone()
 	local height = model:GetExtentsSize().Y
 	model:PivotTo(cframe * CFrame.new(0, height / 2, 0))
+	model:SetAttribute("PickupOwner", owner)
+	CollectionService:AddTag(model, "PersonalPickup")
 	model:SetAttribute("Rarity", rarity)
 	model:SetAttribute("Gate", gate)
 	model:SetAttribute("SilentSuitcase", parent:GetAttribute("MuteSuitcases") == true)
@@ -406,6 +421,7 @@ end
 
 -- Studio tests (Debug): a suitcase lying in the player's run, taken as its prompt would.
 function SuitcaseService.DebugTake(player: Player, model: Model)
+	assert(game:GetService("RunService"):IsStudio(), "Studio only")
 	take(player, model, model:GetAttribute("Rarity") :: string, (model:GetAttribute("Gate") :: number?) or 1, RunService.GetRun(player))
 end
 
@@ -513,6 +529,10 @@ function SuitcaseService.Init()
 		player:SetAttribute("CarriedSuitcases", "")
 		player.CharacterAdded:Connect(function()
 			task.defer(Movement.Refresh, player)
+		end)
+		-- Runs are walked slower than the hangar (Config.Movement.RunWalkSpeed).
+		player:GetAttributeChangedSignal("RunId"):Connect(function()
+			Movement.Refresh(player)
 		end)
 	end
 	Players.PlayerAdded:Connect(onPlayerAdded)

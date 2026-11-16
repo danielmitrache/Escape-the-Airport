@@ -150,7 +150,14 @@ local function ghost(parent: Frame): Frame
 		local model = source:Clone()
 		for _, node in model:GetDescendants() do
 			if node:IsA("Script") or node:IsA("LocalScript") or node:IsA("BillboardGui") or node:IsA("ParticleEmitter") then node:Destroy()
-			elseif node:IsA("BasePart") then node.Anchored = true end
+			elseif node:IsA("BasePart") then
+				node.Anchored = true
+				-- Make the two afterimages readable without revealing hidden rig/effect roots.
+				if string.sub(node.Name, 1, 4) == "Echo" then
+					node.Transparency = 0.12
+					node.LocalTransparencyModifier = 0
+				end
+			end
 		end
 		local world = Instance.new("WorldModel")
 		world.Parent = view
@@ -413,14 +420,17 @@ function Shop.Start()
 		button.Name, button.Text, button.BackgroundTransparency = name, "", 1
 		button.Size, button.Position = UDim2.fromOffset(106, 103), UDim2.fromOffset(2, (index - 1) * 113)
 		button.AutoButtonColor, button.ZIndex, button.Parent = false, 5, rail
-		local icon = V.Image(button, "Icon", ({Art.Star, Art.Shop, Art.Revive, Art.Miles})[index], UDim2.fromOffset(68, 68), UDim2.fromOffset(19, 0), 6)
+		local visual = V.Frame(button, "Visual", UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), nil, 5)
+		visual.AnchorPoint = Vector2.new(0.5, 0.5)
+		local icon = V.Image(visual, "Icon", ({Art.Star, Art.Shop, Art.Revive, Art.Miles})[index], UDim2.fromOffset(68, 68), UDim2.fromOffset(19, 0), 6)
 		V.Float(icon, 2, index)
-		V.Text(button, "Caption", name, UDim2.new(1, 0, 0, 32), UDim2.fromOffset(0, 67), 23)
+		V.Text(visual, "Caption", name, UDim2.new(1, 0, 0, 32), UDim2.fromOffset(0, 67), 23)
+		local fit = Instance.new("UIScale")
+		fit.Name, fit.Parent = "RailFit", button
 		local hover = Instance.new("UIScale")
-		hover.Name = "RailFit"
-		hover.Parent = button
-		button.MouseEnter:Connect(function() TweenService:Create(hover, TweenInfo.new(0.12), { Scale = (button:GetAttribute("NavScale") or 1) * 1.06 }):Play() end)
-		button.MouseLeave:Connect(function() TweenService:Create(hover, TweenInfo.new(0.12), { Scale = button:GetAttribute("NavScale") or 1 }):Play() end)
+		hover.Parent = visual
+		button.MouseEnter:Connect(function() TweenService:Create(hover, TweenInfo.new(0.12), { Scale = 1.01 }):Play() end)
+		button.MouseLeave:Connect(function() TweenService:Create(hover, TweenInfo.new(0.12), { Scale = 1 }):Play() end)
 		button.Activated:Connect(function() jump(name) end)
 		nav[name] = button
 	end
@@ -431,7 +441,7 @@ function Shop.Start()
 			if sections[name].Root.Visible and list.CanvasPosition.Y + 90 >= sections[name].Root.Position.Y.Offset * scale then active = name end
 		end
 		for name, button in nav do
-			(button.Caption :: TextLabel).TextColor3 = if name == active then Color3.fromRGB(255, 235, 80) else Color3.new(1, 1, 1)
+			(button.Visual.Caption :: TextLabel).TextColor3 = if name == active then Color3.fromRGB(255, 235, 80) else Color3.new(1, 1, 1)
 		end
 	end)
 	list.InputBegan:Connect(function(input)
