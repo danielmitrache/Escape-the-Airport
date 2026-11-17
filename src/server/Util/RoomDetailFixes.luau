@@ -775,8 +775,34 @@ function Fixes.NoAlcohol(room: Model): number
 	return changed
 end
 
+-- No tobacco either (the maturity questionnaire asks about drugs, alcohol and tobacco together): the
+-- cigarettes come out of the standing ashtrays, which then read as bins; the smoking lounge becomes a
+-- quiet lounge; the no-smoking pictogram goes.
+local TOBACCO_TEXT = { { "NO SMOKING", "QUIET ZONE" }, { "SMOKING", "QUIET" } }
+function Fixes.NoTobacco(room: Model): number
+	local changed = 0
+	for _, node in room:GetDescendants() do
+		if node:IsA("BasePart") and (node.Name == "Cigarette" or node.Name == "NoSmoking") then
+			node:Destroy()
+			changed += 1
+		elseif node:IsA("TextLabel") or node:IsA("TextButton") then
+			local label = node :: TextLabel
+			local text = label.Text
+			for _, pair in TOBACCO_TEXT do
+				text = string.gsub(text, pair[1], pair[2])
+			end
+			if text ~= label.Text then
+				label.Text = text
+				changed += 1
+			end
+		end
+	end
+	return changed
+end
+
 function Fixes.Apply(room: Model)
 	Fixes.NoAlcohol(room)
+	Fixes.NoTobacco(room)
 	Fixes.CoveredVehicles(room)
 	Fixes.CardSpots(room)
 	Fixes.PizzaSpots(room)
