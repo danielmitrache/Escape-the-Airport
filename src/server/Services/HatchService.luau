@@ -1001,7 +1001,7 @@ function HatchService.DebugTestShop(player: Player): any
 		local count = 0
 		for _, ghost in inventory do
 			count += 1
-			assert(ghost.rarity == "Epic" and ghost.type == "Pilot" and ghost.mutation == "None")
+			assert(ghost.rarity == "Legendary" and ghost.type == "Jet Lag" and ghost.mutation == "Soaked" and ghost.destination == "NEW YORK", "Starter ghost is not the fixed one")
 		end
 		assert(count == 1, "Starter ghost missing from storage")
 		for _, product in AllConfig.Monetization.Products do
@@ -1009,7 +1009,7 @@ function HatchService.DebugTestShop(player: Player): any
 			if product.Id == "Revives5" then assert(product.Grant.Revive == 5) end
 			if product.Id == "Revives10" then assert(product.Grant.Revive == 10) end
 		end
-		return "PASS: selected hatch, longer hatch untouched, stale/missing/ready/expired/foreign targets rejected, epic starter in storage, revive quantities"
+		return "PASS: selected hatch, longer hatch untouched, stale/missing/ready/expired/foreign targets rejected, fixed starter in storage, revive quantities"
 	end)
 	a:Destroy()
 	b:Destroy()
@@ -1018,13 +1018,13 @@ function HatchService.DebugTestShop(player: Player): any
 	return result
 end
 
--- Starter reward: a Jet Lag whose era, year, mutation and destination are rolled like any release
--- (gate 1, the player's droughts). It goes to storage first, so it is saved even if every active slot
+-- Starter reward: always the same Jet Lag (Config.Monetization.StarterGhost), nothing rolled, so the
+-- Robux purchase has no random outcome. It goes to storage first, so it is saved even if every active slot
 -- is full; nothing yields before that (receipts). Then, in the hangar, it moves onto a free pad if
 -- there is one, and the release cut scene plays (ending on SENT TO STORAGE when there is no room).
 -- During a run there is no scene, only the ghost waiting in storage.
 function HatchService.GrantStarterGhost(player: Player)
-	local data = GhostService.Roll("Legendary", 1, if pitySource then pitySource(player) else nil, "Jet Lag")
+	local data = GhostService.Starter()
 	storedGhosts[player] = storedGhosts[player] or {}
 	local key = HttpService:GenerateGUID(false)
 	storedGhosts[player][key] = data

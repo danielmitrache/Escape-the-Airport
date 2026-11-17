@@ -106,14 +106,14 @@ return function(packsSource: string, perksSource: string, moneySource: string, c
 		for _, product in config.Monetization.Products do
 			if product.Grant.ProductionCash then
 				for _, rate in { 1, 10, 1234.567, 5000000 } do
-					check(f.packs.Amount(product, rate) == math.floor(rate * 7200 * product.Price / 19), "Wrong proportional cash amount")
+					check(f.packs.Amount(product, rate) == math.floor(rate * (7200 * product.Price / 19 * (product.Bonus or 1))), "Wrong cash amount for price and bonus")
 				end
 				check(f.packs.Amount(product, 0) == 0 and f.packs.Amount(product, -1) == 0, "Nonpositive production paid cash")
 				check(f.packs.Amount(product, math.huge) == 0 and f.packs.Amount(product, 0/0) == 0, "Invalid production paid cash")
 			end
 			if product.Id == "MilesM" then medium = product end
 		end
-		check(f.packs.Amount(medium, 10) == 72000, "19 Robux does not buy two hours")
+		check(f.packs.Amount(medium, 10) == 79200, "19 Robux does not buy two hours plus its 10% bonus")
 		f.attrs.Pass_DoubleMiles = true
 		f.attrs.Boost_DoubleMilesHour = 200
 		check(f.packs.Rate(f.player) == 40, "Pass/boost production multipliers missing or doubled")
@@ -125,30 +125,30 @@ return function(packsSource: string, perksSource: string, moneySource: string, c
 		f.cell:SetAttribute("OwnerUserId", 123)
 		f.buy("MilesM", 999999)
 		check(#f.prompts == 0 and next(f.profile.Data.CashPackQuotes) == nil, "Client forged its cash quote")
-		f.buy("MilesM", 72000)
+		f.buy("MilesM", 79200)
 		check(#f.prompts == 1 and f.attrs.CashPackBusy == true and f.attrs.Miles == 0, "Checkout paid early or failed to lock")
 		f.buy("MilesS", 34105)
 		check(#f.prompts == 1, "A second checkout replaced the pending one")
 		local saved = clone(f.profile.LastSavedData)
 		f.cell:SetAttribute("MilesRate", 1)
 		check(f.receipt(medium.ProductId, "paid-1") == Enum.ProductPurchaseDecision.PurchaseGranted, "Receipt not granted")
-		check(f.attrs.Miles == 72000 and f.attrs.CashPackBusy == nil and f.attrs.CashQuote_MilesM == nil, "Receipt did not honor/clear saved quote")
+		check(f.attrs.Miles == 79200 and f.attrs.CashPackBusy == nil and f.attrs.CashQuote_MilesM == nil, "Receipt did not honor/clear saved quote")
 		f.receipt(medium.ProductId, "paid-1")
-		check(f.attrs.Miles == 72000, "Retry awarded the cash twice")
+		check(f.attrs.Miles == 79200, "Retry awarded the cash twice")
 		local rejoined = fixture(saved)
 		rejoined.cell:SetAttribute("MilesRate", 0)
-		check(rejoined.attrs.CashQuote_MilesM == 72000, "Rejoin lost the promised amount")
+		check(rejoined.attrs.CashQuote_MilesM == 79200, "Rejoin lost the promised amount")
 		rejoined.receipt(medium.ProductId, "paid-late")
-		check(rejoined.attrs.Miles == 72000, "Delayed receipt lost the saved amount")
+		check(rejoined.attrs.Miles == 79200, "Delayed receipt lost the saved amount")
 		local cancelled = fixture()
-		cancelled.buy("MilesM", 72000)
+		cancelled.buy("MilesM", 79200)
 		cancelled.market.PromptProductPurchaseFinished:Fire(123, medium.ProductId, false)
 		check(cancelled.attrs.Miles == 0 and cancelled.attrs.CashPackBusy == nil and next(cancelled.profile.Data.CashPackQuotes) == nil, "Cancellation paid or kept checkout locked")
 		cancelled.cell:SetAttribute("MilesRate", 20)
-		cancelled.buy("MilesM", 144000)
-		check(cancelled.attrs.CashQuote_MilesM == 144000, "Next purchase reused a cancelled quote")
+		cancelled.buy("MilesM", 158400)
+		check(cancelled.attrs.CashQuote_MilesM == 158400, "Next purchase reused a cancelled quote")
 		local noSave = fixture()
-		noSave.blockSave(); noSave.buy("MilesM", 72000)
+		noSave.blockSave(); noSave.buy("MilesM", 79200)
 		check(#noSave.prompts == 0 and noSave.attrs.CashPackBusy == nil, "Unsaved cash offer opened a payment")
 		local zero = fixture()
 		zero.cell:SetAttribute("MilesRate", 0)
@@ -157,7 +157,7 @@ return function(packsSource: string, perksSource: string, moneySource: string, c
 		check(zero.receipt(medium.ProductId, "external") == Enum.ProductPurchaseDecision.NotProcessedYet, "Zero-income external receipt was acknowledged for no cash")
 		check(#zero.profile.Data.Purchases == 0, "Deferred receipt was marked as granted")
 		zero.cell:SetAttribute("MilesRate", 5)
-		check(zero.receipt(medium.ProductId, "external") == Enum.ProductPurchaseDecision.PurchaseGranted and zero.attrs.Miles == 36000, "External receipt could not resume with production")
+		check(zero.receipt(medium.ProductId, "external") == Enum.ProductPurchaseDecision.PurchaseGranted and zero.attrs.Miles == 39600, "External receipt could not resume with production")
 	end)
 	for _, item in owned do item:Destroy() end
 	assert(ok, tostring(failure))

@@ -223,7 +223,8 @@ local Config = {
 	--   Luck, Revives, CarryBonus, PadBonus, MachineBonus, RackBonus, StartPizza  (added)
 	--   NightVision, CleanerRepel, KeycardXray, PizzaXray  (on or off)
 	Monetization = {
-		-- All cash packs scale from this reference, using their configured Robux prices.
+		-- All cash packs scale from this reference, using their configured Robux prices, times each
+		-- pack's Bonus.
 		CashPackReference = { Price = 19, Hours = 2 },
 		-- Toggle: the player can turn it off and on in the inventory. Short: the line on its shop card.
 		-- ProductId on a pass also keeps pending receipts from the former product valid after migration.
@@ -241,11 +242,13 @@ local Config = {
 		-- Grants: Miles, timed Boosts, selected-hatcher finish, Revive tokens, and the fixed StarterGhost.
 		-- Once products remain marked owned. ContextOnly products never appear in the SHOP catalog.
 		Products = {
-			{ Id = "StarterPack", Name = "STARTER PACK", ProductId = 3729561248, Price = 99, Once = true, Short = "Legendary Jet Lag + $1,000,000 + 3 revives", Description = "A guaranteed Legendary Jet Lag ghost, $1,000,000 and 3 saved revives. One per player.", Grant = { Miles = 1000000, Revive = 3, StarterGhost = true } },
-			{ Id = "MilesS", Name = "SMALL CASH PACK", ProductId = 3729561361, Price = 9, Short = "Scales with your income", Grant = { ProductionCash = true } },
-			{ Id = "MilesM", Name = "MEDIUM CASH PACK", ProductId = 3729561426, Price = 19, Short = "2 hours of your income", Grant = { ProductionCash = true } },
-			{ Id = "MilesL", Name = "LARGE CASH PACK", ProductId = 3729561572, Price = 49, Short = "Scales with your income", Grant = { ProductionCash = true } },
-			{ Id = "MilesXL", Name = "EXTRA LARGE CASH PACK", ProductId = 3729561706, Price = 299, Short = "Scales with your income", Grant = { ProductionCash = true } },
+			{ Id = "StarterPack", Name = "STARTER PACK", ProductId = 3729561248, Price = 99, Once = true, Short = "Legendary Jet Lag (Soaked) + $1,000,000 + 3 revives", Description = "A Legendary Jet Lag ghost, Soaked and bound for NEW YORK, $1,000,000 and 3 saved revives. One per player.", Grant = { Miles = 1000000, Revive = 3, StarterGhost = true } },
+			-- Bonus: a bigger pack pays this much more cash per Robux (a real bulk discount; the shop's
+			-- Good / Great / Best Value badges come from it).
+			{ Id = "MilesS", Name = "SMALL CASH PACK", ProductId = 3729561361, Price = 9, Bonus = 1, Short = "Scales with your income", Grant = { ProductionCash = true } },
+			{ Id = "MilesM", Name = "MEDIUM CASH PACK", ProductId = 3729561426, Price = 19, Bonus = 1.1, Short = "Scales with your income", Grant = { ProductionCash = true } },
+			{ Id = "MilesL", Name = "LARGE CASH PACK", ProductId = 3729561572, Price = 49, Bonus = 1.25, Short = "Scales with your income", Grant = { ProductionCash = true } },
+			{ Id = "MilesXL", Name = "EXTRA LARGE CASH PACK", ProductId = 3729561706, Price = 299, Bonus = 1.5, Short = "Scales with your income", Grant = { ProductionCash = true } },
 			{ Id = "SkipHatch", Name = "FINISH HATCH", ProductId = 3729561781, Price = 29, ContextOnly = true, Short = "Finish this suitcase now", Description = "Finish the suitcase at the hatcher you selected.", Grant = { Skip = "Selected" } },
 			{ Id = "DoubleOfflineMiles", Name = "X2 OFFLINE CASH", ProductId = 3730266486, Price = 49, ContextOnly = true, Grant = { DoubleOffline = true } },
 			{ Id = "SecondWind", Name = "1 REVIVE", ProductId = 3730003409, LegacyProductIds = { 3729561878 }, Price = 35, Short = "A revive for your next faint", Description = "Get back up where you fainted, suitcases and all.", Grant = { Revive = 1 } },
@@ -254,6 +257,10 @@ local Config = {
 			{ Id = "Revives10", Name = "10 REVIVES", ProductId = 3730003633, Price = 249, Short = "10 saved revives", Description = "Keep 10 revives for future runs.", Grant = { Revive = 10 } },
 			{ Id = "DoubleMilesHour", Name = "2× CASH (1 HOUR)", ProductId = 3729561932, Price = 19, Short = "Twice the cash for an hour", Grant = { Boosts = { "DoubleMilesHour" } } },
 		},
+		-- The STARTER PACK's ghost is the same for everyone, nothing in it is rolled: a Robux purchase
+		-- with a random outcome would need odds on screen and PolicyService (paid random items).
+		StarterGhost = { Type = "Jet Lag", Rarity = "Legendary", Era = "Modern", Year = 2025, Mutation = "Soaked",
+			Destination = "NEW YORK", Id = "000099", HeightCm = 175, Weight = 70 },
 		-- Timed: the clock is server time and keeps running while the player is away.
 		Boosts = {
 			DoubleMilesHour = { Name = "2× CASH", Seconds = 3600, Effects = { MilesMult = 2 } },

@@ -8,7 +8,7 @@ local CashPacks = {}
 function CashPacks.Seconds(product: any): number
 	if not product.Grant or not product.Grant.ProductionCash then return 0 end
 	local reference = Config.Monetization.CashPackReference
-	return reference.Hours * 3600 * product.Price / reference.Price
+	return reference.Hours * 3600 * product.Price / reference.Price * (product.Bonus or 1)
 end
 
 function CashPacks.Amount(product: any, perSecond: number): number

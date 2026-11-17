@@ -95,6 +95,11 @@ function V.Float(object: GuiObject, amplitude: number?, phase: number?)
 		Amplitude = amplitude or 5, Phase = phase or #motion * 0.73 })
 end
 
+-- Any per-frame effect of the shop's own: render(t) runs with the other motion, only while visible.
+function V.Animate(object: GuiObject, render: (number) -> ())
+	table.insert(motion, { Kind = "Custom", Object = object, Render = render })
+end
+
 function V.Burst(parent: Instance, size: UDim2, pos: UDim2): ImageLabel
 	local im = V.Image(parent, "Sunburst", Assets.ShopRays, size, pos, 3)
 	im.AnchorPoint, im.ImageTransparency = Vector2.new(0.5, 0.5), 0.18
@@ -220,6 +225,7 @@ function V.Step(gui: ScreenGui, list: ScrollingFrame)
 				object.Rotation = item.Angle + math.sin(t * 1.2 + item.Phase) * 2
 			elseif item.Kind == "Rays" then object.Rotation = (t * 6 + item.Phase * 30) % 360
 			elseif item.Kind == "Rainbow" then item.Gradient.Offset = Vector2.new(math.sin(t * 1.2) * 0.3, 0)
+			elseif item.Kind == "Custom" then item.Render(t)
 			elseif item.Kind == "Glint" then
 				object.Visible = item.Button.Active
 				item.Gradient.Offset = Vector2.new(((t * 0.35 + item.Phase) % 2.8) - 1.4, 0)

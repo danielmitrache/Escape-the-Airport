@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Lighting = game:GetService("Lighting")
 local Config = (require(RS.Shared.Config) :: any).Monetization
+local GhostsConfig = (require(RS.Shared.Config) :: any).Ghosts
 local Economy = require(RS.Shared.Economy) :: any
 local CashPacks = require(RS.Shared.CashPacks)
 local Perks = require(RS.Shared.Perks) :: any
@@ -114,8 +115,8 @@ local function refresh()
 			end
 		end
 		-- Value means lower cost per unit than the smallest pack. Never invent a sale or old price.
-		if card.Badge and dynamicCash then
-			-- Cash packs have proportional value; do not advertise a bulk discount.
+		-- Cash packs qualify through their Bonus (Config); with no income there is nothing to compare.
+		if card.Badge and dynamicCash and card.Units <= 0 then
 			card.Badge.Visible = false
 		elseif card.Badge and card.Units and card.Units > 0 then
 			local better, groupCount, base = 0, 0, nil
@@ -212,10 +213,20 @@ local function ghost(parent: Frame): Frame
 		task.spawn(function() for _ = 1, 20 do task.wait(0.5) if loadPreview() then return end end end)
 	end
 	V.Float(view, 6)
-	local name = V.Text(holder, "GhostName", string.upper(STARTER_GHOST), UDim2.new(1, -24, 0, 34), UDim2.new(0, 12, 1, -84), 30, GOLD, true)
+	-- Same width and inset as the badge under it, centred, so the two line up.
+	local name = V.Text(holder, "GhostName", `LEGENDARY {string.upper(STARTER_GHOST)}`, UDim2.new(1, -24, 0, 34), UDim2.new(0, 12, 1, -84), 30, GOLD)
 	name.ZIndex = 9
-	local badge = V.Badge(holder, "LEGENDARY GHOST", GOLD, UDim2.new(1, -24, 0, 42), UDim2.new(0, 12, 1, -46))
+	local fixed = Config.StarterGhost
+	local badge = V.Badge(holder, `{string.upper(fixed.Mutation)} · {fixed.Destination}`, GOLD, UDim2.new(1, -24, 0, 42), UDim2.new(0, 12, 1, -46))
 	badge.BadgeText.TextSize = 22
+	-- The mutation in its own colour.
+	local label = badge.BadgeText :: TextLabel
+	label.RichText = true
+	local mutationColor = Color3.fromRGB(90, 150, 220)
+	for _, mutation in GhostsConfig.Mutations do
+		if mutation.Name == fixed.Mutation and mutation.Color then mutationColor = mutation.Color end
+	end
+	label.Text = `<font color="#{mutationColor:ToHex()}">{string.upper(fixed.Mutation)}</font> · {fixed.Destination}`
 	return holder
 end
 
@@ -225,6 +236,15 @@ local function starter(entry: any)
 	background.ScaleType = Enum.ScaleType.Crop
 	background.ZIndex = 3
 	local title = V.Text(f, "Name", "STARTER PACK", UDim2.new(0.71, -24, 0, 66), UDim2.fromOffset(24, 10), 48, Color3.fromRGB(255, 241, 60), true)
+	-- Every few seconds: a quick shake left and right, a few flashes, then still.
+	local titleBase, titleColor = title.Position, title.TextColor3
+	V.Animate(title, function(t: number)
+		local c = t % 3.5
+		local shake = if c < 0.6 then math.sin(c * 55) * 9 * (1 - c / 0.6) else 0
+		title.Position = UDim2.new(titleBase.X.Scale, titleBase.X.Offset + shake, titleBase.Y.Scale, titleBase.Y.Offset)
+		local flash = c >= 0.6 and c < 1.4 and math.floor((c - 0.6) / 0.1) % 2 == 0
+		title.TextColor3 = if flash then Color3.new(1, 1, 1) else titleColor
+	end)
 	local badge = V.Badge(f, "ONE-TIME PACK", BLUE, UDim2.new(0.25, -8, 0, 42), UDim2.new(0.75, -10, 0, 23), true)
 	badge.BadgeText.TextSize = 24
 	ghost(f)

@@ -59,6 +59,15 @@ function GhostService.FillSpecimen(data: GhostData): GhostData
 	return data
 end
 
+-- The STARTER PACK's ghost: fixed down to its ID and size (Config.Monetization.StarterGhost).
+function GhostService.Starter(): GhostData
+	local fixed = AllConfig.Monetization.StarterGhost
+	local scale = findType(fixed.Rarity, fixed.Type).Scale or 1
+	return { type = fixed.Type, rarity = fixed.Rarity, era = fixed.Era, year = fixed.Year, mutation = fixed.Mutation,
+		destination = fixed.Destination, gate = 1, id = fixed.Id, height = math.floor(fixed.HeightCm * scale + 0.5),
+		weight = fixed.Weight }
+end
+
 -- How much likelier something rare has become after `drought` releases without it (Config.Pity).
 local function pityBoost(drought: number?, growth: number): number
 	return math.min(Config.Pity.MaxMultiplier, 1 + growth * (drought or 0))
