@@ -748,7 +748,35 @@ function Fixes.PizzaSpots(room: Model): number
 	return #chosen
 end
 
+-- No alcohol anywhere: Roblox's maturity rules keep a game that shows or mentions it to verified
+-- adults (18+). DutyFree's shelf sign read "SPIRITS · TAX FREE"; its plain bottles suit cosmetics.
+local ALCOHOL = { SPIRITS = "COSMETICS", LIQUOR = "COSMETICS", WINE = "SWEETS", BEER = "SNACKS", WHISKY = "COSMETICS" }
+function Fixes.NoAlcohol(room: Model): number
+	local changed = 0
+	for _, node in room:GetDescendants() do
+		if node:IsA("TextLabel") or node:IsA("TextButton") then
+			local label = node :: TextLabel
+			local text = label.Text
+			for word, replacement in ALCOHOL do
+				text = string.gsub(text, word, replacement)
+			end
+			if text ~= label.Text then
+				label.Text = text
+				changed += 1
+			end
+		elseif node:IsA("BasePart") then
+			for word, replacement in ALCOHOL do
+				if string.find(node.Name, word, 1, true) then
+					node.Name = string.gsub(node.Name, word, replacement)
+				end
+			end
+		end
+	end
+	return changed
+end
+
 function Fixes.Apply(room: Model)
+	Fixes.NoAlcohol(room)
 	Fixes.CoveredVehicles(room)
 	Fixes.CardSpots(room)
 	Fixes.PizzaSpots(room)
