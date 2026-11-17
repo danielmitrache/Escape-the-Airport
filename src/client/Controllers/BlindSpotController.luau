@@ -433,6 +433,8 @@ function BlindSpotController.Start()
 	local function toggle()
 		toggleRemote:FireServer()
 	end
+	-- The controller's D-pad right (GamepadController).
+	BlindSpotController.ToggleSensor = toggle
 	ContextActionService:BindAction(ACTION, function(_, state: Enum.UserInputState)
 		if state == Enum.UserInputState.Begin then
 			toggle()

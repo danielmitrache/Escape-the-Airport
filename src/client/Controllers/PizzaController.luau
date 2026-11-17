@@ -62,6 +62,8 @@ function PizzaController.Start()
 			remote:FireServer()
 		end
 	end
+	-- The controller's B / Circle (GamepadController).
+	PizzaController.Eat = eat
 	ContextActionService:BindAction(ACTION, function(_, state: Enum.UserInputState)
 		if state == Enum.UserInputState.Begin then
 			eat()

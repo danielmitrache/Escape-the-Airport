@@ -67,6 +67,7 @@ local controllers = {
 	load("LeaderboardController"),
 	load("NpcController"),
 	load("MobileLayoutController"),
+	load("GamepadController"),
 	load("UIStyleController"),
 	load("GhostPreviewController"),
 }

@@ -11,6 +11,7 @@ local RunServiceRoblox = game:GetService("RunService")
 local Config = (require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config") :: ModuleScript) :: any).Coop
 local Style = require(script.Parent.UIStyle) :: any
 local Feedback = require(script.Parent.FeedbackController) :: any
+local InputHints = require(script.Parent.InputHints) :: any
 
 local PartyController = {}
 
@@ -34,18 +35,30 @@ local function screen(name: string, order: number): ScreenGui
 	return gui
 end
 
--- Smaller on phones; 1 on a desktop screen.
-local function fit(gui: ScreenGui, target: GuiObject)
+-- Phones and other small screens (the same test as HudButton's compact layout).
+local function compact(gui: ScreenGui): boolean
+	local size = gui.AbsoluteSize
+	return size.Y < 560 or size.X < 800
+end
+
+-- Smaller on phones; 1 on a desktop screen. Without a design size the old rule (a 900×620 screen)
+-- applies; with one, the target is scaled to fill at most 95% of the screen.
+local function fit(gui: ScreenGui, target: GuiObject, design: (() -> Vector2)?): () -> ()
 	local scale = Instance.new("UIScale")
 	scale.Parent = target
 	local function layout()
 		local size = gui.AbsoluteSize
-		if size.X > 0 then
+		if size.X <= 0 then return end
+		if design then
+			local d = design()
+			scale.Scale = math.clamp(math.min(size.X * 0.95 / d.X, size.Y * 0.95 / d.Y), 0.55, 1)
+		else
 			scale.Scale = math.clamp(math.min(size.X / 900, size.Y / 620), 0.55, 1)
 		end
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 	layout()
+	return layout
 end
 
 local function card(parent: Instance, name: string, size: UDim2): Frame
@@ -89,8 +102,15 @@ end
 local function buildInviteCard()
 	local gui = screen("PartyInviteHUD", 22)
 	local frame = card(gui, "Card", UDim2.fromOffset(400, 132))
-	frame.AnchorPoint, frame.Position, frame.Visible = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 215), false
-	fit(gui, frame)
+	frame.AnchorPoint, frame.Visible = Vector2.new(0.5, 0), false
+	-- On a phone the card sits near the top (215 would push it off a short screen) and stays large
+	-- enough to tap ACCEPT / DECLINE.
+	fit(gui, frame, function() return Vector2.new(520, 360) end)
+	local function placeCard()
+		frame.Position = UDim2.new(0.5, 0, 0, if compact(gui) then 12 else 215)
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeCard)
+	placeCard()
 	local title = Style.Label(frame, "Title", "", UDim2.new(1, -24, 0, 30), UDim2.fromOffset(12, 10), 22)
 	local sub = Style.Label(frame, "Sub", "INVITED YOU TO A RUN", UDim2.new(1, -24, 0, 20), UDim2.fromOffset(12, 40), 16)
 	sub.TextColor3 = Color3.fromRGB(185, 196, 214)
@@ -120,6 +140,19 @@ local function buildInviteCard()
 		if top then remote:FireServer("Respond", top.from, ok) end
 		show()
 	end
+	-- On a controller the card is answered with the D-pad (GamepadController), not by selecting it:
+	-- it shows up while the player walks.
+	PartyController.AnswerInvite = answer
+	PartyController.InviteShown = function(): boolean return frame.Visible end
+	local acceptText = accept:FindFirstChild("Text") :: TextLabel
+	local declineText = decline:FindFirstChild("Text") :: TextLabel
+	local function labelButtons()
+		local pad = InputHints.UsingGamepad()
+		acceptText.Text = if pad then "↑ ACCEPT" else "ACCEPT"
+		declineText.Text = if pad then "↓ DECLINE" else "DECLINE"
+	end
+	InputHints.Changed:Connect(labelButtons)
+	labelButtons()
 	accept.Activated:Connect(function() answer(true) end)
 	decline.Activated:Connect(function() answer(false) end)
 	remote.OnClientEvent:Connect(function(kind: string, from: any, expires: any)
@@ -147,7 +180,22 @@ local function buildPanel()
 	local frame = card(gui, "Panel", UDim2.fromOffset(250, 60))
 	frame.AnchorPoint, frame.Position, frame.Visible = Vector2.new(1, 0), UDim2.new(1, -16, 0, 16), false
 	frame.AutomaticSize = Enum.AutomaticSize.Y
-	fit(gui, frame)
+	-- On a phone the right-hand HUD button sits at mid-height, so the panel moves left of that
+	-- column (HudButton: 10 from the edge, at most 0.52 × 124 wide) and keeps a readable size.
+	local panelScale = Instance.new("UIScale")
+	panelScale.Parent = frame
+	local function placePanel()
+		if gui.AbsoluteSize.X <= 0 then return end
+		if compact(gui) then
+			panelScale.Scale = 0.72
+			frame.Position = UDim2.new(1, -84, 0, 8)
+		else
+			panelScale.Scale = 1
+			frame.Position = UDim2.new(1, -16, 0, 16)
+		end
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(placePanel)
+	placePanel()
 	local pad = Instance.new("UIPadding")
 	pad.PaddingTop, pad.PaddingBottom, pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 10), UDim.new(0, 10), UDim.new(0, 10), UDim.new(0, 10)
 	pad.Parent = frame
@@ -180,17 +228,22 @@ local function buildPanel()
 		for i, member in list do
 			local row = Instance.new("Frame")
 			row.Name, row.LayoutOrder, row.BackgroundTransparency = member.Name, i, 1
-			row.Size = UDim2.new(1, 0, 0, 26)
+			row.Size = UDim2.new(1, 0, 0, 30)
 			row.Parent = rows
 			local lead = member.UserId == leaderId
+			local canKick = leaderId == player.UserId and member ~= player
 			local name = Style.Label(row, "Name", `{if lead then "★ " else ""}{member.DisplayName}{if member == player then " (YOU)" else ""}{if inHangar(member) then "" else " · IN A RUN"}`,
-				UDim2.new(1, -34, 1, 0), UDim2.new(), 17)
+				UDim2.new(1, if canKick then -76 else 0, 1, 0), UDim2.new(), 17)
 			name.TextXAlignment, name.TextTruncate = Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd
 			name.TextWrapped = false
 			if lead then name.TextColor3 = GOLD end
-			if leaderId == player.UserId and member ~= player then
-				local kick = Style.Button(row, "Kick", "✕", GREY, UDim2.fromOffset(28, 26), UDim2.new(1, -28, 0, 0))
-				;(kick:FindFirstChild("Text") :: TextLabel).TextSize = 16
+			if canKick then
+				-- A small red pill with a word: FredokaOne has no ✕, and a tiny round button read as a dot.
+				local kick = Style.Button(row, "Kick", "KICK", RED, UDim2.fromOffset(70, 30), UDim2.new(1, -70, 0, 0))
+				local corner = kick:FindFirstChildOfClass("UICorner")
+				if corner then corner.CornerRadius = UDim.new(0, 8) end
+				local label = kick:FindFirstChild("Text") :: TextLabel
+				label.TextSize, label.Size, label.Position = 17, UDim2.fromScale(1, 1), UDim2.new()
 				kick.Activated:Connect(function() remote:FireServer("Kick", member) end)
 			end
 		end
@@ -225,7 +278,6 @@ local function buildWindow()
 	dim.Parent = windowGui
 	local frame = card(windowGui, "Window", UDim2.fromOffset(440, 470))
 	frame.AnchorPoint, frame.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
-	fit(windowGui, frame)
 	Style.Label(frame, "Title", "INVITE TO RUN", UDim2.new(1, -24, 0, 36), UDim2.fromOffset(12, 12), 30)
 	local hint = Style.Label(frame, "Hint", `Up to {Config.MaxGroup} in a party. The leader's ENTER takes everyone in the hangar.`, UDim2.new(1, -24, 0, 36), UDim2.fromOffset(12, 50), 15)
 	hint.TextColor3 = Color3.fromRGB(185, 196, 214)
@@ -239,6 +291,47 @@ local function buildWindow()
 	layout.Parent = list
 	local empty = Style.Label(frame, "Empty", "NOBODY ELSE IS HERE YET", UDim2.new(1, -24, 0, 30), UDim2.fromOffset(12, 110), 18)
 	empty.TextColor3 = Color3.fromRGB(150, 158, 172)
+
+	-- Why bring friends: shown only while the player is not in a party yet.
+	local PERK_HEIGHT = 104
+	local perk = Instance.new("Frame")
+	perk.Name, perk.BorderSizePixel = "Perk", 0
+	perk.BackgroundColor3, perk.BackgroundTransparency = Color3.fromRGB(30, 62, 40), 0.05
+	perk.Position, perk.Size = UDim2.fromOffset(12, 92), UDim2.new(1, -24, 0, PERK_HEIGHT - 8)
+	Style.Corner(perk, 10)
+	Style.Stroke(perk, GREEN, 2)
+	perk.Parent = frame
+	local perkTitle = Style.Label(perk, "Title", "BETTER WITH FRIENDS", UDim2.new(1, -24, 0, 24), UDim2.fromOffset(12, 8), 19)
+	perkTitle.TextXAlignment, perkTitle.TextColor3 = Enum.TextXAlignment.Left, Color3.fromRGB(140, 235, 110)
+	local perkBody = Style.Label(perk, "Body",
+		"1 FREE REVIVE every run: when you faint, a teammate can pick you up. Watch each other's backs and get further than you ever could solo!",
+		UDim2.new(1, -24, 0, 60), UDim2.fromOffset(12, 32), 16)
+	perkBody.TextXAlignment, perkBody.TextYAlignment = Enum.TextXAlignment.Left, Enum.TextYAlignment.Top
+	perkBody.TextColor3 = Color3.fromRGB(220, 232, 222)
+
+	-- On a phone the hint line goes and the list is shorter, so the window can be drawn larger
+	-- (readable text, buttons big enough to tap) instead of shrinking everything to fit.
+	local solo = true
+	local function windowHeight(): number
+		local top = if compact(windowGui) then 52 else 92
+		local listHeight = if compact(windowGui) then 130 else 258
+		return top + (if solo then PERK_HEIGHT else 0) + listHeight + 120
+	end
+	local rescale = fit(windowGui, frame, function() return Vector2.new(440, windowHeight()) end)
+	local function layoutWindow(isSolo: boolean)
+		solo = isSolo
+		local small = compact(windowGui)
+		local top = if small then 52 else 92
+		hint.Visible = not small
+		perk.Visible = solo
+		perk.Position = UDim2.fromOffset(12, top)
+		local shift = if solo then PERK_HEIGHT else 0
+		frame.Size = UDim2.fromOffset(440, windowHeight())
+		list.Position = UDim2.fromOffset(12, top + shift)
+		empty.Position = UDim2.fromOffset(12, top + 18 + shift)
+		rescale()
+	end
+	windowGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() layoutWindow(solo) end)
 	local friends = Style.Button(frame, "Friends", "INVITE FRIENDS", BLUE, UDim2.new(1, -24, 0, 46), UDim2.new(0, 12, 1, -112))
 	local close = Style.Button(frame, "Close", "CLOSE", GREY, UDim2.new(1, -24, 0, 46), UDim2.new(0, 12, 1, -58))
 	local function shut() windowGui.Enabled = false end
@@ -261,6 +354,7 @@ local function buildWindow()
 			if child:IsA("Frame") then child:Destroy() end
 		end
 		local mine = members()
+		layoutWindow(#mine <= 1)
 		local count = 0
 		for _, other in Players:GetPlayers() do
 			if other == player then continue end
@@ -337,6 +431,7 @@ function PartyController.Start()
 	for _, other in Players:GetPlayers() do watchPlayer(other) end
 	Players.PlayerAdded:Connect(watchPlayer)
 	Players.PlayerAdded:Connect(function() refreshWindow() end)
+	player:GetAttributeChangedSignal("PartyMembers"):Connect(function() refreshWindow() end)
 	Players.PlayerRemoving:Connect(function() task.defer(refreshWindow) end)
 	player:GetAttributeChangedSignal("RunId"):Connect(function()
 		if player:GetAttribute("RunId") ~= nil then windowGui.Enabled = false end

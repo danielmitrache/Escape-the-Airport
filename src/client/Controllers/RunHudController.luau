@@ -20,6 +20,7 @@ local V = require(script.Parent.ShopVisuals)
 local M = require(script.Parent.MenuVisuals)
 local Windows = require(script.Parent.WindowUtil) :: any
 local Feedback = require(script.Parent.FeedbackController) :: any
+local InputHints = require(script.Parent.InputHints) :: any
 
 local PILL_WIDTH = 270
 local PILL_HEIGHT = 46
@@ -145,7 +146,7 @@ local function refreshPizza()
 	end
 	pizza.Frame.Visible = count > 0
 	pizza.Count.Text = `x{count}`
-	pizza.Key.Text = if Windows.IsMobile() then "" else "G"
+	pizza.Key.Text = if Windows.IsMobile() then "" else InputHints.Key("G")
 end
 
 local function refreshKeys()

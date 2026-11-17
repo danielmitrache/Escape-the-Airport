@@ -7,6 +7,7 @@
 local Players = game:GetService("Players")
 
 local Windows = require(script.Parent.WindowUtil) :: any
+local InputHints = require(script.Parent.InputHints) :: any
 
 local MobileLayoutController = {}
 
@@ -54,7 +55,8 @@ local function watchText(object: Instance)
 	local label = object :: TextLabel
 	local function refresh()
 		local stripped = stripKeys(label.Text)
-		if stripped ~= label.Text and Windows.IsMobile() then
+		-- A tablet or phone with a controller keeps its hints: GamepadController shows the buttons.
+		if stripped ~= label.Text and Windows.IsMobile() and not InputHints.UsingGamepad() then
 			label.Text = stripped
 		end
 	end

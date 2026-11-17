@@ -42,6 +42,8 @@ function SeatController.Start()
 	local remote = (ReplicatedStorage:WaitForChild("Remotes") :: Folder):WaitForChild("RequestSit") :: RemoteEvent
 	local hint = (player:WaitForChild("PlayerGui") :: PlayerGui):WaitForChild("SeatHUD"):WaitForChild("Label") :: TextLabel
 
+	-- The controller's D-pad down (GamepadController).
+	SeatController.Sit = function() remote:FireServer() end
 	hint.Text = "[Q] SIT"
 	hint.TextSize = 20
 

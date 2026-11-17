@@ -143,6 +143,17 @@ local function cycle(step: number)
 	pick(list[(index - 1 + step) % #list + 1].id)
 end
 
+-- The controller's bumpers and right trigger (GamepadController): the same as the wheel and a click.
+function ToolbeltController.Cycle(step: number)
+	if inRun then
+		cycle(step)
+	end
+end
+
+function ToolbeltController.Use()
+	useSelected()
+end
+
 -- PA JAMMER, in the hand while it is the picked tool (ReplicatedStorage/Viewmodels/PAJammer,
 -- authored in Studio): held level and low, the display on its top tipped towards you.
 local JAMMER_HOLD = CFrame.new(0.95, -0.82, -2.45) * CFrame.Angles(math.rad(42), math.rad(-16), math.rad(4))
@@ -352,6 +363,8 @@ local function rebuild()
 		key.TextSize = 16
 		key.TextColor3 = Color3.fromRGB(200, 200, 210)
 		key.Visible = not UserInputService.TouchEnabled
+		-- No number keys on a controller: the bumpers walk the row instead (GamepadController).
+		key:SetAttribute("HideOnGamepad", true)
 		key.Parent = frame
 		local label = Instance.new("TextLabel")
 		label.BackgroundTransparency = 1

@@ -18,6 +18,7 @@ local Feedback = require(script.Parent:WaitForChild("FeedbackController") :: Mod
 local TouchButtons = require(script.Parent:WaitForChild("TouchButtons") :: ModuleScript) :: any
 local ReleaseCinematic = require(script.Parent:WaitForChild("ReleaseCinematic") :: ModuleScript) :: any
 local WindowUtil = require(script.Parent:WaitForChild("WindowUtil") :: ModuleScript) :: any
+local InputHints = require(script.Parent:WaitForChild("InputHints") :: ModuleScript) :: any
 local TutorialFocus = require(script.Parent:WaitForChild("TutorialFocus") :: ModuleScript)
 local Toolbelt = require(script.Parent:WaitForChild("ToolbeltController") :: ModuleScript)
 
@@ -371,7 +372,7 @@ local function refreshUi()
 	local eatStep = active and step == "PizzaEat"
 	local touch = WindowUtil.IsMobile()
 	keyHint.Visible = (flashlightStep or eatStep) and not touch
-	keyText.Text = if eatStep then "G" else "F"
+	keyText.Text = InputHints.Key(if eatStep then "G" else "F")
 	local use, eat = touch and flashlightStep and Toolbelt.GetSelected() == "Flashlight", touch and eatStep
 	if use ~= useHighlighted then
 		useHighlighted = use
@@ -385,7 +386,17 @@ local function refreshUi()
 	instruction.Visible = active and message ~= nil
 	if message then
 		instructionTitle.Text, instructionBody.Text = message[1], message[2]
-		if step == "PizzaPickup" and not touch then
+		if InputHints.UsingGamepad() and not touch then
+			-- The controller's buttons (GamepadController; the slice's TAKE prompt is on Y / Triangle).
+			local name = InputHints.ButtonName
+			if step == "Flashlight" then
+				instructionBody.Text = `Press {name(Enum.KeyCode.ButtonL2)} to turn on your flashlight.`
+			elseif step == "PizzaPickup" then
+				instructionBody.Text = `Press {name(Enum.KeyCode.ButtonY)} near the slice to pick it up. Then eat it to lower Malaise.`
+			elseif step == "PizzaEat" then
+				instructionBody.Text = `Press {name(Enum.KeyCode.ButtonB)} to eat the slice you are carrying.`
+			end
+		elseif step == "PizzaPickup" and not touch then
 			instructionBody.Text = "Press R near the slice to pick it up. Then eat it to lower Malaise."
 		end
 	end

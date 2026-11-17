@@ -129,6 +129,12 @@ function Room.Build(): Model
 	r:Glow(Vector3.new(-20, hallFloor + 18, -70), P.Beacon, 4, 44, Vector3.new(0.9, 0.9, 0.9), Enum.PartType.Ball, 2.2)
 	r:Glow(Vector3.new(18, hallFloor + 18, -60), P.Beacon, 4, 44, Vector3.new(0.9, 0.9, 0.9), Enum.PartType.Ball, 2.7)
 	r:Box(Vector3.new(-26, hallFloor + 26, -64), Vector3.new(26, hallFloor + 26.4, -67), P.Steel, M.DiamondPlate, { Collide = false }, r.Decor)
+	-- The hall is not seen by the overlap query, so the rooms after this one were sometimes placed
+	-- inside it (its black wall and the catwalk showed up in them). This invisible box is the hall's
+	-- space: RoomService does not let a later room into it while this room stands.
+	local keepOut = r:Box(Vector3.new(-27.5, hallFloor - 1, -47), Vector3.new(27.5, TOP + 1, -79), P.Dark, M.SmoothPlastic,
+		{ Collide = false, Transparency = 1, Shadow = false, Name = "KeepOut" }, r.Decor)
+	keepOut:SetAttribute("KeepOut", true)
 
 	-- First landing (-8): two fold-down seats and a first-aid box (a card spot).
 	r:Seat(CFrame.new(-7, -8, -44) * CFrame.Angles(0, math.pi, 0), P.Seat, M.Fabric)

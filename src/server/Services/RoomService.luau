@@ -374,11 +374,33 @@ local function overlapsExistingRooms(state: RoomState, room: Model): boolean
 	local doorway = exit.CFrame * CFrame.new(-2.5, 0.5, -23)
 	-- Newly parented geometry may not have reached the spatial index during a generation batch.
 	-- Read transforms directly so the next exit is checked against those rooms immediately.
+	local keepOuts: { BasePart } = {}
 	for _, other in state.rooms do
 		for _, part in other:GetDescendants() do
 			if part:IsA("BasePart") and part.CanCollide and part.CanQuery
 				and (part.Position - doorway.Position).Magnitude < (part.Size.Magnitude + clearance.Magnitude) / 2
 				and intersectsBox(doorway, clearance, part.CFrame, part.Size) then return true end
+			if part:IsA("BasePart") and part:GetAttribute("KeepOut") == true then
+				-- An exit pointing into it would leave the next room nowhere to go.
+				if (part.Position - doorway.Position).Magnitude < (part.Size.Magnitude + clearance.Magnitude) / 2
+					and intersectsBox(doorway, clearance, part.CFrame, part.Size) then return true end
+				table.insert(keepOuts, part)
+			end
+		end
+	end
+	-- Space an older room keeps without colliding (KeepOut: BaggageDescent's hall seen through its
+	-- window). The query above cannot see it, so the new room's visible parts are tested against it.
+	if #keepOuts > 0 then
+		for _, part in room:GetDescendants() do
+			if part:IsA("BasePart") and part.Transparency < 1 then
+				for _, keep in keepOuts do
+					local reach = (keep.Size.Magnitude + part.Size.Magnitude) / 2
+					if (part.Position - keep.Position).Magnitude < reach
+						and intersectsBox(keep.CFrame, keep.Size - Vector3.one * 0.2, part.CFrame, part.Size) then
+						return true
+					end
+				end
+			end
 		end
 	end
 	return false

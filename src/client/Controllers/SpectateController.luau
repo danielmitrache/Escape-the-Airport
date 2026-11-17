@@ -129,8 +129,10 @@ function SpectateController.Start()
 	giveUp.Activated:Connect(function() if gui.Enabled then giveUpRemote:FireServer() end end)
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if processed or UserInputService:GetFocusedTextBox() then return end
-		if input.KeyCode == Enum.KeyCode.Left or input.KeyCode == Enum.KeyCode.DPadLeft then cycle(-1)
-		elseif input.KeyCode == Enum.KeyCode.Right or input.KeyCode == Enum.KeyCode.DPadRight then cycle(1) end
+		-- On a controller the D-pad moves between REVIVE and GIVE UP (GamepadController), so the
+		-- bumpers switch players too.
+		if input.KeyCode == Enum.KeyCode.Left or input.KeyCode == Enum.KeyCode.DPadLeft or input.KeyCode == Enum.KeyCode.ButtonL1 then cycle(-1)
+		elseif input.KeyCode == Enum.KeyCode.Right or input.KeyCode == Enum.KeyCode.DPadRight or input.KeyCode == Enum.KeyCode.ButtonR1 then cycle(1) end
 	end)
 	local saved: { [ScreenGui]: boolean } = {}
 	local suppressed: { [string]: boolean } = { RunHUD = true, ToolbeltHUD = true, TouchButtonsHUD = true, CrosshairHUD = true,

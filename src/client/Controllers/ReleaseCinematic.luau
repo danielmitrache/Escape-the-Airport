@@ -32,6 +32,7 @@ local Config = AllConfig.Feedback
 local Sound = Config.Cinematic
 local Art = require(Shared.UIAssets)
 local WindowUtil = require(script.Parent.WindowUtil) :: any
+local InputHints = require(script.Parent.InputHints) :: any
 
 local RARE, EPIC, MYTHIC, SECRET = 3, 4, 6, 7
 local INK = Color3.fromRGB(11, 12, 19)
@@ -854,7 +855,10 @@ function ReleaseCinematic.Play(feedback: any, data: any, _at: BasePart?, isNew: 
 
 	local skipConnection = UserInputService.InputBegan:Connect(function(input: InputObject)
 		local t = input.UserInputType
-		if t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch or t == Enum.UserInputType.Keyboard then
+		-- A controller's face buttons too: without them a console player would wait here forever.
+		local k = input.KeyCode
+		local pad = k == Enum.KeyCode.ButtonA or k == Enum.KeyCode.ButtonB or k == Enum.KeyCode.ButtonX or k == Enum.KeyCode.ButtonY
+		if t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch or t == Enum.UserInputType.Keyboard or pad then
 			if skipped then
 				closing = true
 			end
@@ -1954,7 +1958,8 @@ function ReleaseCinematic.Play(feedback: any, data: any, _at: BasePart?, isNew: 
 		scaled(note)
 	end
 	-- It stays until the player is done looking.
-	local hint = text(gui, if UserInputService.TouchEnabled then "TAP TO CONTINUE" else "CLICK TO CONTINUE", UDim2.new(1, 0, 0, 36), UDim2.fromScale(0, 0.85), 30, WHITE, 30)
+	local hint = text(gui, if InputHints.UsingGamepad() then `PRESS {InputHints.ButtonName(Enum.KeyCode.ButtonA)} TO CONTINUE`
+		elseif UserInputService.TouchEnabled then "TAP TO CONTINUE" else "CLICK TO CONTINUE", UDim2.new(1, 0, 0, 36), UDim2.fromScale(0, 0.85), 30, WHITE, 30)
 	scaled(hint)
 	closing = false
 	while not closing do
