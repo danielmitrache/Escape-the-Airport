@@ -24,6 +24,7 @@ def main():
     harness = (root / "src/tests/Spectate.spec.luau").read_text(encoding="utf-8")
     for marker, source in {
         "-- LOAD_REVIVE_SERVICE": "src/server/Services/ReviveService.luau",
+        "-- LOAD_EXIT_SERVICE": "src/server/Services/ExitService.luau",
         "-- LOAD_SPECTATOR_BODY": "src/server/Util/SpectatorBody.luau",
         "-- LOAD_TOGETHER_SERVICE": "src/server/Services/TogetherService.luau",
         "-- LOAD_MALAISE_SERVICE": "src/server/Services/MalaiseService.luau",

@@ -71,7 +71,7 @@ function QA.Integration(): any
 			table.insert(report, {Level = level, Duration = duration, Cooldown = cooldown})
 		end
 		assert(Shop.Export(player).Upgrades.Adrenaline == 5, "Upgrade missing from saved shop data")
-		return {Levels = report, Speed = "2x", SpamAndStateGuards = "PASS", Expiry = "PASS", GasStacking = "PASS", SaveExport = "PASS"}
+		return {Levels = report, Speed = "1.5x", SpamAndStateGuards = "PASS", Expiry = "PASS", GasStacking = "PASS", SaveExport = "PASS"}
 	end)
 	if Runs.GetRun(player) then
 		while Runs.IsInTransition(player) do task.wait(0.1) end

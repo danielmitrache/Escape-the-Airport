@@ -211,6 +211,13 @@ end
 
 -- A small line near the bottom of the screen, gone after a few seconds.
 function FeedbackController.Toast(text: string, color: Color3?)
+	-- During the tutorial's run the tutorial panel already says what just happened, and the toasts
+	-- would sit on top of it (+KEYCARD, PIZZA — MALAISE EASED, ...), on phones and desktop alike.
+	local player = Players.LocalPlayer
+	local step = player:GetAttribute("TutorialStep")
+	if step ~= nil and step ~= "Done" and player:GetAttribute("RunId") ~= nil then
+		return
+	end
 	local toasts = getGui():FindFirstChild("Toasts") :: Frame
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.new(1, 0, 0, 28)

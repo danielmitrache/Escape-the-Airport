@@ -144,6 +144,10 @@ local function step()
 		local relief = math.clamp(level, 0, #RespiratorConfig.Prices) * RespiratorConfig.SlowReliefPerLevel
 		local mult = 1 - (1 - Config.SpeedMult) * (1 - relief)
 		local slow = if inGas and mult < 1 then mult else nil
+		-- Standing in gas at all (GasSlow is nil at the Respirator's last level): a faint here is
+		-- the gas's (MalaiseService), for the one-time faint card.
+		local gassed = if inGas then true else nil
+		if player:GetAttribute("InGas") ~= gassed then player:SetAttribute("InGas", gassed) end
 		if player:GetAttribute("GasSlow") ~= slow then
 			player:SetAttribute("GasSlow", slow)
 			Movement.Refresh(player)

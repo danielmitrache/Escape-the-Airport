@@ -118,12 +118,15 @@ local function disable(name: string): () -> ()
 end
 
 local MENUS: { Menu } = {
+	-- The one-time faint card covers everything, the faint screen included: its CONTINUE comes first.
+	{ name = "FaintCardHUD", root = child("FaintCardHUD", { "Root" }) },
 	{ name = "FaintScreen", root = child("FaintScreen", { "Column" }) },
 	{ name = "SpectateHUD", root = child("SpectateHUD", { "ReviveControls" }) },
 	-- Not the party invite card: it shows up while the player walks, and a selected button would
 	-- take the stick. It answers to D-pad up / down instead (bindButtons).
 	{ name = "StarterPackHUD", root = windowOf("StarterPackHUD") },
 	{ name = "OfflineMilesHUD", root = windowOf("OfflineMilesHUD") },
+	{ name = "DailyRewardHUD", root = windowOf("DailyRewardHUD") },
 	{ name = "GhostChoiceHUD", root = windowOf("GhostChoiceHUD") },
 	{ name = "RackFullHUD", root = windowOf("RackFullHUD") },
 	{ name = "PartyWindowHUD", root = child("PartyWindowHUD", { "Window" }), close = disable("PartyWindowHUD") },

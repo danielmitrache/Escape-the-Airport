@@ -38,7 +38,7 @@ local function onGate(player: Player, watch: Watch, gate: number)
 		watch.milestone = gate
 		Feedback.Send(player, "Milestone", {
 			gate = gate,
-			subtitle = `{Progression.RewardGates(RunService.GetRun(player).startGate, gate) * RunsConfig.MilesPerGate} BASE CASH IF YOU GET OUT NOW`,
+			subtitle = `{Progression.RewardCash(RunService.GetRun(player).startGate, gate)} BASE CASH IF YOU GET OUT NOW`,
 		})
 	end
 end

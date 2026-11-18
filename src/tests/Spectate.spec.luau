@@ -24,7 +24,7 @@ local function advance(seconds)
 		local job = queue[1]
 		if not job or job.at > untilTime then break end
 		table.remove(queue, 1)
-		now = job.at
+		now = math.max(now, job.at)
 		local ok, delay = coroutine.resume(job.co, table.unpack(job.args or {}))
 		assert(ok, tostring(delay))
 		if coroutine.status(job.co) ~= "dead" then
@@ -128,6 +128,7 @@ local function buyToken(player) player.tokens += 1; Money.bought(player) end
 local function remote() return { OnServerEvent = signal() } end
 local Remotes = object()
 Remotes.GiveUp, Remotes.BuySecondWind, Remotes.SpectateTarget = remote(), remote(), remote()
+Remotes.FaintCardDone = remote()
 Remotes.CameraLook=remote()
 local viewPackets={}
 function Remotes.CameraLook:FireClient(watcher,...) table.insert(viewPackets,{watcher=watcher,args=table.pack(...)}) end
@@ -141,8 +142,10 @@ local Config = { Coop = { DownedSeconds=60, ReviveHoldSeconds=5, ReviveDistance=
 Config.Coop.SpectateViewInterval,Config.Coop.SpectateMaxCameraDistance=.1,8
 local modules = {
 	Config = Config, RunService=Runs, ExitService=Exits, MonetizationService=Money,
+	FaintCauses = { FromReason=function() return nil end, Causes={} },
 	Perks = { Get=function(player,key) return if key=="Revives" then player.guardian or 0 else 1 end },
 	GodMode = { IsActive=function(player) return player:GetAttribute("DebugGodMode")==true end },
+	WardFixes = {}, DoorPlacement = {}, TerminalProgression = {},
 	RunRevamp = { Difficulty=function() return {Malaise=1} end },
 	ShopService = { GetBonus=function(player,key) return if key=="Malaise" then player.resistance or 0 else 0 end },
 	MalaiseService = { Set=function(player,value) player:SetAttribute("Malaise",value) end },
@@ -168,10 +171,12 @@ Services.Parent = object()
 Services.Parent.Util = object()
 Services.Parent.Util.Feedback, Services.Parent.Util.SpectatorBody = "Feedback", "SpectatorBody"
 Services.Parent.Util.DownedBody, Services.RoomService = "DownedBody", "RoomService"
+Services.Parent.Util.DoorPlacement = "DoorPlacement"
 Services.RunService = "RunService"
 Services.MimicService, Services.CleanerService, Services.LabService = "MimicService", "CleanerService", "LabService"
 local Shared = object()
 Shared.Config,Shared.RunRevamp,Shared.GodMode = "Config","RunRevamp","GodMode"
+Shared.TerminalProgression = "TerminalProgression"
 local Replicated = object()
 Replicated.Shared, Replicated.Remotes = Shared, Remotes
 local script = { Parent=Services }
@@ -185,6 +190,11 @@ local function loadService()
 end
 local Revives = loadService()
 Revives.Init()
+local function loadExit()
+-- LOAD_EXIT_SERVICE
+end
+local RealExits = loadExit()
+RealExits.SetFaintInterceptor(function(player, reason) return Exits.intercept(player, reason) end)
 local function loadBody()
 -- LOAD_SPECTATOR_BODY
 end
@@ -590,4 +600,70 @@ do -- Real body utility restores original flags, including descendants added dur
 	check(root.Transparency==.25 and root.CanCollide and root.CanQuery and not root.CanTouch,"Original body flags not restored")
 	check(light.Enabled and decal.Transparency==.25 and added.Transparency==.25,"Effects/new descendant not restored")
 end
-print(`PASS: {checks} assertions against real revive, separation, Malaise and camera services (mock Roblox boundary)`)
+do -- A receipt can arrive before the next 0.2 s timer tick updates a paused solo deadline.
+	local a = group(1)
+	RealExits.Faint(a, "paused checkout race")
+	advance(7.95)
+	Remotes.BuySecondWind.OnServerEvent:Fire(a)
+	now += 0.1 -- network event runs before the overdue timer coroutine
+	buyToken(a)
+	check(not a:GetAttribute("Downed") and a.tokens == 0, "Paused solo checkout rejected its valid revive between timer ticks")
+	check(not a.Character:FindFirstChild("HumanoidRootPart").Anchored, "Paid revive left root anchored")
+	advance(0.3)
+	check(not Runs.ends[a], "Old downed coroutine ended a revived run")
+end
+do -- A character reset/despawn can precede run cleanup; preserve the paid token.
+	for _, missing in { "character", "health", "root" } do
+		local a = group(1)
+		RealExits.Faint(a, "character disappearing during checkout")
+		local character = a.Character
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		local findRoot = character.FindFirstChild
+		if missing == "character" then a.Character = nil
+		elseif missing == "health" then humanoid.Health = 0
+		else character.FindFirstChild = function() return nil end end
+		buyToken(a)
+		check(a.tokens == 1 and a:GetAttribute("Downed"), "Consumed revive without a live " .. missing)
+		a.Character, humanoid.Health, character.FindFirstChild = character, 100, findRoot
+		Runs.End(a, "Fainted", "reset/despawn cleanup")
+	end
+end
+do -- Real ExitService shields close together attacks and Guardian Angel precedes paid tokens.
+	local a = group(1)
+	a.guardian, a.tokens = 1, 2
+	RealExits.Faint(a, "first hazard")
+	check(a.tokens == 2 and not a:GetAttribute("Downed"), "Guardian consumed a paid token")
+	local shield = a:GetAttribute("ReviveShieldUntil")
+	for _ = 1, 5 do RealExits.Faint(a, "same-frame hazard") end
+	check(a.tokens == 2 and a:GetAttribute("ReviveShieldUntil") == shield, "Shield consumed another revival")
+	advance(5.01)
+	RealExits.Faint(a, "hazard after shield")
+	check(a.tokens == 1 and not a:GetAttribute("Downed"), "Shield never expired or Guardian was reused")
+	Money.bought(a)
+	check(a.tokens == 1, "Duplicate arrival callback consumed a second token")
+	advance(5.01); RealExits.Faint(a, "last saved revive")
+	check(a.tokens == 0 and not a:GetAttribute("Downed"), "Saved revive was not usable")
+	advance(5.01); RealExits.Faint(a, "no revives remaining")
+	check(a:GetAttribute("Downed") == true, "Exhausted revives left permanent immunity")
+	Runs.End(a, "Fainted", "finish shield regression")
+end
+do -- A paid revive and a teammate finishing their hold can arrive in either order.
+	local a,b = group(2)
+	RealExits.Faint(a, "paid revive wins hold race")
+	check(Revives.DebugHelp(b,a), "Teammate could not start rescue race")
+	advance(4.99)
+	buyToken(a)
+	advance(0.2)
+	check(not a:GetAttribute("Downed") and a.tokens == 0, "Paid rescue did not finish exactly once")
+	check(not a:GetAttribute("TeammateReviveUsed"), "Losing teammate hold consumed its allowance")
+	check(not a.Character.prone and not a.Character:FindFirstChild("HumanoidRootPart").Anchored, "Paid rescue retained downed pose")
+	local c,d = group(2)
+	RealExits.Faint(c, "teammate wins paid revive race")
+	check(Revives.DebugHelp(d,c), "Teammate could not start opposite rescue race")
+	advance(5.1)
+	buyToken(c)
+	check(not c:GetAttribute("Downed") and c.tokens == 1, "Late paid token was consumed after teammate rescue")
+	check(c:GetAttribute("TeammateReviveUsed"), "Completed teammate rescue did not use its allowance")
+end
+print(`PASS: {checks} assertions against real revive, exit guards, separation, Malaise and camera services (mock Roblox boundary)`)
+return { Checks = checks, Result = "PASS" }

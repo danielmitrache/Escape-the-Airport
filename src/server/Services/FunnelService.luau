@@ -9,6 +9,11 @@ local connections: { [Player]: RBXScriptConnection } = {}
 function FunnelService.Init()
 	Runs.OnPlayerEnteredRun(function(run, player: Player)
 		if run.tutorial then return end
+		-- The first run after the tutorial (the player's first real one), once per player ever.
+		if player:GetAttribute("DataLoaded") == true and player:GetAttribute("FirstRealRun") ~= true then
+			player:SetAttribute("FirstRealRun", true)
+			Funnels.FirstRealRun(player, (player:GetAttribute("TutorialOutcome") :: string?) or "", run.data.CoopGroupSize or #run.players)
+		end
 		Funnels.RunStep(player, run, 1)
 		if connections[player] then connections[player]:Disconnect() end
 		connections[player] = player:GetAttributeChangedSignal("SuitcaseCount"):Connect(function()

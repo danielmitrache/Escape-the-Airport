@@ -18,6 +18,8 @@ local onboarding = {
 	FirstDoor = {15, "Released first ghost"}, Income = {16, "Learned terminal entry"},
 	UpgradeShop = {17, "Learned ghost income"}, OtherDoors = {18, "Learned run upgrades"},
 	Collection = {19, "Learned rarity progression"}, Done = {20, "Tutorial completed"},
+	-- After the tutorial: the first run of their own (solo or with friends). FirstRealRun below.
+	FirstRealRun = {21, "Started first real run"},
 }
 local seen: { [Player]: { [string]: boolean } } = {}
 
@@ -37,6 +39,24 @@ function Funnels.Onboarding(player: Player, step: string)
 	if steps[step] then return end
 	steps[step] = true
 	send(function() Analytics:LogOnboardingFunnelStepEvent(player, milestone[1], milestone[2]) end)
+end
+
+-- The player's first run outside the tutorial, solo or with a party; called once per player ever.
+-- Only a completed tutorial continues the onboarding funnel: logging step 21 after a skip would mark
+-- every tutorial step as done. Everyone also gets a custom event, broken down by how the tutorial
+-- ended (completed / skipped / legacy for profiles from before it was kept) and by solo / party.
+function Funnels.FirstRealRun(player: Player, outcome: string, groupSize: number)
+	if outcome == "completed" then Funnels.Onboarding(player, "FirstRealRun") end
+	local fields = {
+		CustomField01 = if outcome == "" then "legacy" else outcome,
+		CustomField02 = if groupSize > 1 then "party" else "solo",
+	}
+	send(function() Analytics:LogCustomEvent(player, "FirstRealRun", 1, fields) end)
+end
+
+-- A plain custom event (retention: daily claims, the favorite prompt). Nothing is sent from Studio.
+function Funnels.Event(player: Player, name: string, value: number, fields: { [string]: string }?)
+	send(function() Analytics:LogCustomEvent(player, name, value, fields) end)
 end
 
 function Funnels.Skipped(player: Player, step: string)

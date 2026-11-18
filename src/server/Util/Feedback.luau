@@ -11,6 +11,7 @@
 --   Record     { gate, previous }                         (to the player)
 --   RunEnd     { kind: "Extracted" | "Fainted", gate }    (to the player, as the run ends)
 --   Sold       { what, rarity, amount, position }        (to the seller)
+--   TerminalGuide { gate }                               (to a player at a locked terminal: arrows to this one)
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 

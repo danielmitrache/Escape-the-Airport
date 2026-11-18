@@ -8,6 +8,8 @@ local RunService = require(script.Parent.RunService) :: any
 local PartyService = require(script.Parent.PartyService) :: any
 local Feedback = require(script.Parent.Parent.Util.Feedback) :: any
 local Gates = require(script.Parent.Parent.Util.TerminalGates)
+local Pads = require(script.Parent.Parent.Util.DeparturePads)
+local Teleport = require(script.Parent.Parent.Util.Teleport)
 local TerminalService = {}
 local lastAttempt: {[Player]: number} = {}
 local pendingBoarding: {[Player]: boolean} = {}
@@ -63,6 +65,14 @@ local function board(player: Player, gate: Model)
 		or player:GetAttribute("RunId")~=nil or not nearGate(player,gate,14) then return end
 	local departure=Progression.Find(gate:GetAttribute("TerminalStartGate"))
 	if not departure then return end
+	-- No access of their own: say why and guide them (floor arrows) to the deepest terminal they can use.
+	local best=(player:GetAttribute("BestGate") :: number?) or 0
+	if not Progression.IsUnlocked(best,departure.StartGate) then
+		Feedback.Send(player,"PurchaseFailed",{reason=`REACH GATE {departure.UnlockGate} TO UNLOCK`})
+		local guide=Progression.BestUnlocked(best)
+		if guide then Feedback.Send(player,"TerminalGuide",{gate=guide.StartGate}) end
+		return
+	end
 	if PartyService.GetLeader(player)~=player then
 		Feedback.Send(player,"PurchaseFailed",{reason="ONLY THE PARTY LEADER CAN DEPART"})
 		return
@@ -75,8 +85,8 @@ local function board(player: Player, gate: Model)
 		end
 	end
 	for _,member in going do
-		if not Progression.IsUnlocked((member:GetAttribute("BestExtractionGate") :: number?) or 0, departure.StartGate) then
-			Feedback.Send(player,"PurchaseFailed",{reason=if member==player then `EXTRACT AT GATE {departure.UnlockGate}+ TO UNLOCK` else `{string.upper(member.DisplayName)} HAS NOT UNLOCKED THIS TERMINAL`})
+		if not Progression.IsUnlocked((member:GetAttribute("BestGate") :: number?) or 0, departure.StartGate) then
+			Feedback.Send(player,"PurchaseFailed",{reason=if member==player then `REACH GATE {departure.UnlockGate} TO UNLOCK` else `{string.upper(member.DisplayName)} HAS NOT UNLOCKED THIS TERMINAL`})
 			return
 		end
 	end
@@ -119,27 +129,57 @@ function TerminalService.Init()
 		;(panel:FindFirstChildOfClass("ProximityPrompt") :: ProximityPrompt).Triggered:Connect(function(player) board(player,gate) end)
 		;(panel:FindFirstChildOfClass("ClickDetector") :: ClickDetector).MouseClick:Connect(function(player) board(player,gate) end)
 	end
-	RunService.OnPlayerLeftRun(function(run, player, kind)
-		if kind~="Extracted" or run.tutorial then return end
-		local previous=(player:GetAttribute("TerminalPreviousExtraction") :: number?) or 0
-		local best=(player:GetAttribute("BestExtractionGate") :: number?) or 0
-		for _,departure in Config.Departures do
-			if departure.UnlockGate>previous and departure.UnlockGate<=best then
-				Feedback.Send(player,"TerminalUnlocked",{name=departure.Name,gate=departure.StartGate,rarity=departure.Rarity})
-			end
-		end
-		player:SetAttribute("TerminalPreviousExtraction",best)
+	-- Access follows the deepest gate reached (BestGate, RecordService), extracted or not. The moment a
+	-- run reaches a terminal's UnlockGate, the player hears of it; a snapshot taken at the start of each
+	-- run keeps loading and /setgate from replaying old unlocks.
+	local runStartBest: {[Player]: number} = {}
+	-- DEPARTURES EXPRESS kiosks: their prompt takes a player from the far cells straight to the front of
+	-- their deepest unlocked terminal. Checked here like any other request.
+	local lastPad: {[Player]: number} = {}
+	local byStart: {[number]: Model}={}
+	for _,gate in gates do byStart[gate:GetAttribute("TerminalStartGate") :: number]=gate end
+	for _,prompt in Pads.Build(workspace:WaitForChild("Hangar") :: Model) do
+		local post=prompt.Parent :: BasePart
+		prompt.Triggered:Connect(function(player: Player)
+			local character=player.Character
+			local root=character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			local now=os.clock()
+			if not character or not root or now-(lastPad[player] or -math.huge)<Config.Pads.Cooldown then return end
+			if (root.Position-post.Position).Magnitude>prompt.MaxActivationDistance+4 then return end
+			if player:GetAttribute("DataLoaded")~=true or player:GetAttribute("RunId")~=nil
+				or player:GetAttribute("BoardingTerminal")~=nil or pendingBoarding[player] or not alive(player) then return end
+			local departure=Progression.BestUnlocked((player:GetAttribute("BestGate") :: number?) or 0)
+			local gate=departure and byStart[departure.StartGate]
+			local panel=gate and gate.PrimaryPart
+			if not panel then return end
+			lastPad[player]=now
+			-- The panel faces into the wall (-LookVector is the hangar side).
+			local front=panel.Position-panel.CFrame.LookVector*Config.Pads.Landing
+			front=Vector3.new(front.X,root.Position.Y,front.Z)
+			Teleport.To(character,CFrame.lookAt(front,Vector3.new(panel.Position.X,front.Y,panel.Position.Z)))
+		end)
+	end
+	Players.PlayerRemoving:Connect(function(player) lastPad[player]=nil end)
+
+	RunService.OnPlayerEnteredRun(function(_run, player)
+		runStartBest[player]=(player:GetAttribute("BestGate") :: number?) or 0
 	end)
 	local function watch(player: Player)
-		-- Initialized when the profile arrives; existing unlocks do not replay celebrations on join.
-		player:GetAttributeChangedSignal("DataLoaded"):Connect(function()
-			if player:GetAttribute("DataLoaded")==true then
-				player:SetAttribute("TerminalPreviousExtraction",player:GetAttribute("BestExtractionGate") or 0)
+		player:GetAttributeChangedSignal("BestGate"):Connect(function()
+			local previous=runStartBest[player]
+			if previous==nil or player:GetAttribute("RunId")==nil then return end
+			local best=(player:GetAttribute("BestGate") :: number?) or 0
+			for _,departure in Config.Departures do
+				if departure.UnlockGate>previous and departure.UnlockGate<=best then
+					Feedback.Send(player,"TerminalUnlocked",{name=departure.Name,gate=departure.StartGate,rarity=departure.Rarity})
+				end
 			end
+			runStartBest[player]=math.max(previous,best)
 		end)
 	end
 	Players.PlayerAdded:Connect(watch)
 	for _,player in Players:GetPlayers() do watch(player) end
+	Players.PlayerRemoving:Connect(function(player) runStartBest[player]=nil end)
 	Players.PlayerRemoving:Connect(function(player) lastAttempt[player]=nil pendingBoarding[player]=nil end)
 end
 

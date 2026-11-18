@@ -42,7 +42,9 @@ local function faint(player: Player)
 	local attacked = ((player:GetAttribute("MalaisePress") :: number?) or 0) > 0
 		or ((player:GetAttribute("MalaiseSurge") :: number?) or 0) > 0
 	local separated = ((player:GetAttribute("CoopPressure") :: number?) or 0) > 0
-	local reason = if separated then "did not stay together with the group" elseif attacked then "was taken by The Blind Spot" else "fainted from Malaise"
+	local gassed = player:GetAttribute("InGas") == true
+	local reason = if separated then "did not stay together with the group" elseif attacked then "was taken by the Entity"
+		elseif gassed then "fainted in the purge gas" else "fainted from Malaise"
 	task.spawn(ExitService.Faint, player, reason)
 end
 

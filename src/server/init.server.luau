@@ -51,6 +51,7 @@ local services = {
 	load("DataService"),
 	-- Robux and pass toggles, once profiles exist.
 	load("MonetizationService"),
+	load("RetentionService"),
 	load("PassToggleService"),
 	load("ReviveService"),
 	load("SpectateViewService"),

@@ -108,6 +108,7 @@ def read_config():
     cfg["terminals"] = [(int(number(e,"StartGate")),int(number(e,"UnlockGate"))) for e in entries(table(table(source,"Terminals"),"Departures"))]
     cfg["min_exit_doors"] = int(number(table(source,"Terminals"),"MinDoorsBeforeExit"))
     cfg["gate_pay"] = number(table(source,"Runs"),"MilesPerGate")
+    cfg["gate_multipliers"] = [(int(number(e,"StartGate")), number(e,"RunRewardMultiplier")) for e in entries(table(table(source,"Terminals"),"Departures"))]
     cfg["faint_share"] = number(table(source,"Runs"),"FaintMilesShare")
     cfg["sell_ghost"] = number(table(source,"Sell"),"GhostSecondsOfProduction")
     cfg["sell_bag"] = number(table(source,"Sell"),"SuitcaseSecondsOfProduction")
@@ -223,6 +224,11 @@ class Player:
         seen.sort(key=lambda x:RAR.index(x[0]),reverse=True)
         carry=seen[:self.c["carry"]]
         gates=reach-start+1
+        first_paid=1 if start==1 else start+1
+        gate_reward=0
+        for i,(first,multiplier) in enumerate(self.c["gate_multipliers"]):
+            last=self.c["gate_multipliers"][i+1][0]-1 if i+1<len(self.c["gate_multipliers"]) else reach
+            gate_reward+=max(0,min(reach,last)-max(first_paid,first)+1)*self.c["gate_pay"]*multiplier
         self.advance(gates*self.gate_seconds+45)
         self.runs+=1
         self.best=max(self.best,reach)
@@ -231,7 +237,7 @@ class Player:
         self.release()
         if self.rng.random()<self.extraction:
             self.extracted=max(self.extracted,reach)
-            self.miles+=gates*self.c["gate_pay"]
+            self.miles+=math.floor(gate_reward)
             for rarity,gate in carry:
                 self.taken+=1
                 for name in self.drought: self.drought[name]=0 if RAR.index(rarity)>=RAR.index(name) else self.drought[name]+1
@@ -241,7 +247,7 @@ class Player:
                     self.miles+=math.floor(self.avg[rarity]*self.c["sell_bag"])
                 else: self.rack.append((rarity,gate))
             self.fill()
-        else: self.miles+=gates*self.c["gate_pay"]*self.c["faint_share"]
+        else: self.miles+=math.floor(gate_reward*self.c["faint_share"])
         self.advance(30)
         self.release()
         self.shopping()

@@ -266,10 +266,15 @@ function RunTester.Init()
 				require(Services.Parent.Util.PerkEvents).Fire(player)
 				return reset
 			end
+		elseif command == "dailySet" then
+			-- The daily reward: id = streak (claims in a row), n = seconds since the last claim (-1: never).
+			local player = Players:GetPlayers()[1]
+			return player ~= nil and require(Services:WaitForChild("RetentionService") :: ModuleScript).DebugSet(player, id :: number, n or -1)
 		elseif command == "faint" then
 			local player = Players:GetPlayers()[1]
 			if player then
-				ExitService.Faint(player, "fainted through RunTester")
+				-- An optional reason (id) exercises a real cause, e.g. the one-time faint card.
+				ExitService.Faint(player, if type(id) == "string" then id else "fainted through RunTester")
 				return true
 			end
 		end

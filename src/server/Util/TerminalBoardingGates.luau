@@ -87,7 +87,7 @@ function BoardingGates.Build(departure: any,tier: number,origin: CFrame): Model
 	local nameplate=part("Nameplate",Vector3.new(23,1.25,0.4),Vector3.new(0,20,0.65),A.Ink)
 	A.Text(nameplate,departure.Name,A.White,"TerminalName")
 	local status=part("DepartureStatus",Vector3.new(22.5,1.2,0.4),Vector3.new(0,14.5,0.65),A.Ink)
-	A.Text(status,if tier==1 then "BOARD NOW" else `EXTRACT AT GATE {departure.UnlockGate}+ TO UNLOCK`,accent,"Status")
+	A.Text(status,if tier==1 then "BOARD NOW" else `REACH GATE {departure.UnlockGate} TO UNLOCK`,accent,"Status")
 	for _,side in {-1,1} do
 		local leaf=Instance.new("Model")
 		leaf.Name=if side<0 then "LeftBoardingDoor" else "RightBoardingDoor"

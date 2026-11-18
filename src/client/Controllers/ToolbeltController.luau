@@ -562,6 +562,8 @@ function ToolbeltController.Start()
 		end
 	end)
 	useButton = TouchButtons.Add("USE", 1, useSelected)
+	-- Named USE (other controllers look it up by that name); it reads "Use" like the other buttons.
+	useButton.Text = "Use"
 
 	for _, id in { "Upgrade_Sensor", "Upgrade_Delay", "Upgrade_Adrenaline" } do
 		player:GetAttributeChangedSignal(id):Connect(rebuild)

@@ -73,22 +73,51 @@ local Config = {
 		ArrivalHeight = 3,
 		-- Every run pays this many Miles per gate reached: all of it through EXIT, this share after
 		-- fainting, so no run is wasted.
-		MilesPerGate = 40,
+		-- Base cash per gate, scaled by each terminal's RunRewardMultiplier.
+		MilesPerGate = 1000,
 		FaintMilesShare = 0.5,
 		-- Every this many gates, a run says how deep it has got.
 		MilestoneEvery = 5,
 	},
 	Terminals = {
-		-- Persistent access is earned by extracting, never merely by reaching a gate.
+		-- Persistent access is earned by reaching a terminal's UnlockGate in any run (BestGate), extracted or not.
 		ArrivalSafeRooms = 2,
 		MinDoorsBeforeExit = 6,
 		Departures = {
-			{ StartGate = 1, UnlockGate = 0, Name = "MAIN TERMINAL", Rarity = "Rare", Color = Color3.fromRGB(105, 175, 230) },
-			{ StartGate = 11, UnlockGate = 20, Name = "BAGGAGE HALLS", Rarity = "Epic", Color = Color3.fromRGB(255, 170, 70) },
-			{ StartGate = 26, UnlockGate = 35, Name = "RESTRICTED TERMINAL", Rarity = "Legendary", Color = Color3.fromRGB(90, 245, 218) },
-			{ StartGate = 51, UnlockGate = 60, Name = "NIGHT TERMINAL", Rarity = "Mythic", Color = Color3.fromRGB(255, 205, 85) },
-			{ StartGate = 81, UnlockGate = 90, Name = "FORBIDDEN TERMINAL", Rarity = "Secret", Color = Color3.fromRGB(118, 255, 210) },
+			{ StartGate = 1, UnlockGate = 0, Name = "MAIN TERMINAL", Rarity = "Rare", RunRewardMultiplier = 1, Color = Color3.fromRGB(105, 175, 230) },
+			{ StartGate = 11, UnlockGate = 20, Name = "BAGGAGE HALLS", Rarity = "Epic", RunRewardMultiplier = 10, Color = Color3.fromRGB(255, 170, 70) },
+			{ StartGate = 26, UnlockGate = 35, Name = "RESTRICTED TERMINAL", Rarity = "Legendary", RunRewardMultiplier = 100, Color = Color3.fromRGB(90, 245, 218) },
+			{ StartGate = 51, UnlockGate = 60, Name = "NIGHT TERMINAL", Rarity = "Mythic", RunRewardMultiplier = 1000, Color = Color3.fromRGB(255, 205, 85) },
+			{ StartGate = 81, UnlockGate = 90, Name = "FORBIDDEN TERMINAL", Rarity = "Secret", RunRewardMultiplier = 10000, Color = Color3.fromRGB(118, 255, 210) },
 		},
+		-- Client: floor arrows to the deepest unlocked terminal after trying a locked one.
+		Guide = { Seconds = 20, ArriveDistance = 8, Spacing = 3.5, Start = 3.5, MaxArrows = 40, PathInterval = 0.8 },
+		-- DEPARTURES EXPRESS kiosks (DeparturePads), a few steps from every cell: one in front of the back
+		-- row, one in each back corner (also serving cells 3 and 6), and one in front of each other side
+		-- cell (1, 2, 4, 5). Their prompt lands you this far in front of your deepest unlocked terminal;
+		-- once per Cooldown seconds.
+		Pads = {
+			Spots = {
+				Vector3.new(0, 0, 70), Vector3.new(-54, 0, 55), Vector3.new(54, 0, 55),
+				Vector3.new(-56, 0, 0), Vector3.new(56, 0, 0), Vector3.new(-56, 0, -40), Vector3.new(56, 0, -40),
+			},
+			Landing = 8,
+			Cooldown = 2,
+		},
+	},
+	-- Hangar nudges (LobbyNudgesController): only in the lobby, never over a menu or a cut scene, one at a
+	-- time and at least MinGap seconds apart. Seconds throughout.
+	LobbyNudges = {
+		MinGap = 60,
+		-- "Play with friends": soon after the tutorial ends (or is skipped), then now and then; not in a party.
+		Friends = { AfterTutorial = 5, FirstDelay = 180, Interval = 480, Duration = 12 },
+		-- "You can afford ...": each upgrade level once per session, at least Cooldown apart.
+		Upgrade = { FirstDelay = 20, Cooldown = 180, Duration = 10 },
+		-- A shop offer: rare.
+		Offer = { FirstDelay = 900, IntervalMin = 1500, IntervalMax = 1800, Duration = 12,
+			Products = { "MilesS", "MilesM", "MilesL", "SecondWind", "Revives3", "DoubleMilesHour", "StarterPack" } },
+		-- Server: how often GO may teleport a player to the Upgrade Desk.
+		TeleportCooldown = 3,
 	},
 	Hangar = {
 		-- Server-side limit for the terminal gate, above the prompt's own range to tolerate latency.
@@ -115,6 +144,59 @@ local Config = {
 		-- The storm only reaches the hangar through the roof.
 		RainVolume = 0.08,
 		ThunderVolume = 0.35,
+	},
+	-- Daily reward (RetentionService, DailyRewardController): one claim every AvailableEvery seconds; more
+	-- than BreakAfter seconds since the last claim and the streak starts again at day 1. Days repeat
+	-- every 7; every MythicEvery-th claim in a row (day 7 of the 4th week) gives a Mythic suitcase
+	-- instead of the Legendary. Cash is minutes of the player's own income (as the cash packs), with a
+	-- floor so a new player still gets something. Suitcases go to the rack (RACK FULL if it is full).
+	Daily = {
+		AvailableEvery = 20 * 3600,
+		BreakAfter = 48 * 3600,
+		MythicEvery = 28,
+		-- A short happy chime on a claim ("Reward Chime", Creator Store, measured in Studio).
+		SoundId = "rbxassetid://117904822279498", SoundVolume = 0.8,
+		Days = {
+			{ Kind = "Cash", Minutes = 10, Min = 5000 },
+			{ Kind = "Revive", Count = 1 },
+			{ Kind = "Suitcase", Rarity = "Epic" },
+			{ Kind = "Cash", Minutes = 30, Min = 20000 },
+			{ Kind = "Revive", Count = 1 },
+			{ Kind = "Cash", Minutes = 60, Min = 40000 },
+			{ Kind = "Suitcase", Rarity = "Legendary" },
+		},
+	},
+	-- The favorite prompt (RetentionService, FavoritePromptController): once per player, after their
+	-- first extraction with a suitcase outside the tutorial, or else once they have played this long.
+	Favorite = { AfterPlaySeconds = 20 * 60 },
+	-- The card after every faint for good (FaintCardController, ReviveService): what got you,
+	-- why and how to beat it (shared/FaintCauses), over a slow cinematic shot of where it happened.
+	-- The run waits for CONTINUE, at most MaxSeconds; CONTINUE works after
+	-- MinSeconds, so a tap meant for GIVE UP does not dismiss it unread.
+	FaintCard = {
+		MaxSeconds = 40, MinSeconds = 1.5,
+		-- Creator Store audio, loaded and measured in Studio (2026-11-18). Music: "Ethereal Pad2"
+		-- (DistroKid, 146 s), looped and faded in. Measured alternatives: APM "Mercury Lake 2"
+		-- 9039651194 (61 s), APM "Tender Lament - Sting 1" 9038681001 (18 s, no loop).
+		MusicId = "rbxassetid://98560610633776", MusicVolume = 0.55, MusicFadeIn = 2,
+		-- A low hit as the card opens: APM "BOOM-Sub Boom 01" (4.3 s).
+		HitId = "rbxassetid://1837830050", HitVolume = 0.7,
+	},
+	-- Hangar auras (AuraController, client only): the deeper a player has been (BestGate), the more their
+	-- character glows in the lobby. Tiers follow the terminal unlocks and take their colours. Cheap by
+	-- design: few particles, no lights, only within CullDistance of the camera and never in a run.
+	Aura = {
+		CullDistance = 90,
+		Refresh = 0.5,
+		-- Per tier (1-4): rising sparkles per second (AuraController lists what each tier adds).
+		MoteRate = { 2.5, 3.5, 4.5, 6 },
+		-- Besides your own, only this many of the nearest players' auras are shown in full; the rest
+		-- show only their sparkles (and crown).
+		FullAuras = 4,
+		-- Phones, and graphics quality at or below this level: particle rates times LowRateScale and
+		-- no orb trails.
+		LowQualityLevel = 3,
+		LowRateScale = 0.5,
 	},
 	Movement = {
 		-- In the hangar.
@@ -298,7 +380,8 @@ local Config = {
 				Id = "Battery",
 				Name = "BIGGER BATTERY",
 				Effect = "The flashlight lasts %d%% longer",
-				PerLevel = 0.2,
+				-- 12.5% of the 40-second base: +5 seconds per level, 90 seconds at level 10.
+				PerLevel = 0.125,
 				Prices = { 3000, 20000, 130000, 820000, 5400000, 35000000, 230000000, 1500000000, 10000000000, 90000000000 },
 			},
 			{
@@ -326,9 +409,9 @@ local Config = {
 				Id = "Adrenaline",
 				UnlockGate = 25,
 				Name = "ADRENALINE",
-				Effect = "Speed boost lasts %d seconds longer",
-				PerLevel = 3,
-				Hint = "2x movement speed for a short burst. Longer duration and faster recharge each level.",
+				Effect = "Speed boost lasts %s seconds longer",
+				PerLevel = 2.5,
+				Hint = "1.5x movement speed for a short burst. Longer duration and faster recharge each level.",
 				Prices = { 5000000, 100000000, 1000000000, 10000000000, 100000000000 },
 			},
 			{
@@ -359,7 +442,7 @@ local Config = {
 				Id = "Sensor",
 				UnlockGate = 50,
 				Name = "HEARTBEAT SENSOR",
-				Effect = "Senses The Blind Spot %d studs further",
+				Effect = "Senses the Entity %d studs further",
 				PerLevel = 10,
 				Hint = "Hold it with R · more precise every level · Lv 5: warns when it comes",
 				Prices = { 25000000, 300000000, 3000000000, 30000000000, 300000000000 },
@@ -600,9 +683,9 @@ local Config = {
 		SwaySpeed = 0.9,
 	},
 	Adrenaline = {
-		SpeedMultiplier = 2,
+		SpeedMultiplier = 1.5,
 		-- Recharge starts when the burst ends.
-		Durations = { 10, 13, 16, 19, 22 },
+		Durations = { 10, 12.5, 15, 17.5, 20 },
 		Cooldowns = { 90, 80, 70, 60, 50 },
 		-- The view widens with the speed; the shot itself jolts it in first.
 		WidenDegrees = 10,
@@ -730,6 +813,13 @@ local Config = {
 		FogTransparency = 0.3,
 		FogVolumePerParticle = 1100,
 		FogMaxRate = 60,
+		-- The fog is a grid of cells about this wide, so the flashlight can thin out the ones it hits.
+		FogCellSize = 10,
+		-- Client: inside the flashlight beam the fog fades towards this transparency (FogTransparency
+		-- elsewhere), at this speed (share per second). The beam is widened a little for soft edges.
+		BeamClearTransparency = 0.9,
+		BeamFadeSpeed = 3,
+		BeamExtraAngle = 8,
 		Tick = 0.25,
 		-- ProSoundEffects: "Hiss Clunk Air Releases Mechanical 2", then a constant dull hiss.
 		BurstSoundId = "rbxassetid://9114808682",
@@ -985,8 +1075,8 @@ local Config = {
 	},
 	Flashlight = {
 		MaxBattery = 100,
-		-- A full battery lasts 20 seconds of use.
-		DrainPerSecond = 100 / 20,
+		-- A full battery lasts 40 seconds before shop upgrades.
+		DrainPerSecond = 100 / 40,
 		DrainTick = 0.25,
 		LowBattery = 15,
 		ToggleCooldown = 0.2,

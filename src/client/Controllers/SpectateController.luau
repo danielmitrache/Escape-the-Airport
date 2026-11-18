@@ -96,8 +96,8 @@ function SpectateController.Start()
 	reason.TextColor3, reason.Parent = Color3.fromRGB(235, 215, 210), controls
 	local row, revive, giveUp, priceLabel = SecondWind.CreateButtons(controls)
 	row.Position, row.Size = UDim2.fromOffset(0, 50), UDim2.new(1, 0, 0, 70)
-	priceLabel.Text = if price then tostring(price) else "—"
-	revive.BackgroundTransparency = if price then 0 else 0.5
+	revive:SetAttribute("PriceText", if price then tostring(price) else "—")
+	revive:SetAttribute("Available", price ~= nil)
 	local previous = textButton("Previous", "◀", UDim2.new(0.05, 0, 1, -76), UDim2.fromOffset(54, 46))
 	local nextButton = textButton("Next", "▶", UDim2.new(0.95, -54, 1, -76), UDim2.fromOffset(54, 46))
 	local name = Instance.new("TextLabel")
@@ -124,7 +124,13 @@ function SpectateController.Start()
 	previous.Activated:Connect(function() cycle(-1) end)
 	nextButton.Activated:Connect(function() cycle(1) end)
 	revive.Activated:Connect(function()
-		if gui.Enabled and revive.Visible and price then buyRemote:FireServer() end
+		if not gui.Enabled or not revive.Visible then return end
+		-- A saved revive first; Robux only when there is none.
+		if ((player:GetAttribute("ReviveTokens") :: number?) or 0) > 0 then
+			(remotes:WaitForChild("UseRevive") :: RemoteEvent):FireServer()
+		elseif price then
+			buyRemote:FireServer()
+		end
 	end)
 	giveUp.Activated:Connect(function() if gui.Enabled then giveUpRemote:FireServer() end end)
 	UserInputService.InputBegan:Connect(function(input, processed)

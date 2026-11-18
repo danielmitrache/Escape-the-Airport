@@ -14,6 +14,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = (require(Shared:WaitForChild("Config") :: ModuleScript) :: any).Shop
 local AllConfig = require(Shared:WaitForChild("Config") :: ModuleScript) :: any
 local PerkEvents = require(script.Parent.Parent.Util.PerkEvents) :: any
+local Teleport = require(script.Parent.Parent.Util.Teleport)
 local Movement = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("Movement") :: ModuleScript) :: any
 local RunService = require(script.Parent:WaitForChild("RunService") :: ModuleScript) :: any
 local Feedback = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("Feedback") :: ModuleScript) :: any
@@ -164,13 +165,31 @@ local function setupDebugCommand()
 		local value = string.match(message, "^%S+%s+(%d+)%s*$")
 		local gate = if value then tonumber(value) else nil
 		if not gate or gate > 1000000 then
-			warn("[ShopService] Usage: /setgate <gate>, e.g. /setgate 0, 25 or 50")
+			warn("[ShopService] Usage: /setgate <gate>, e.g. /setgate 0, 20, 35, 60 or 90 (also sets terminal access)")
 			return
 		end
+		-- Terminal access follows BestGate too.
 		player:SetAttribute("BestGate", gate)
-		print(`[ShopService] {player.Name}: testing BestGate = {gate}`)
+		player:SetAttribute("BestExtractionGate", gate)
+		print(`[ShopService] {player.Name}: testing BestGate = {gate} (terminal access follows it)`)
 	end)
 	gateCommand.Parent = TextChatService
+
+	-- Preview a hangar nudge right now (LobbyNudgesController): /nudge upgrade | friends | offer [productId]
+	local nudge = Instance.new("TextChatCommand")
+	nudge.Name = "NudgeCommand"
+	nudge.PrimaryAlias = "/nudge"
+	nudge.Triggered:Connect(function(source: TextSource, message: string)
+		local player = Players:GetPlayerByUserId(source.UserId)
+		if not player then return end
+		local kind, id = string.match(message, "^%S+%s+(%a+)%s*(%S*)")
+		if kind ~= "upgrade" and kind ~= "friends" and kind ~= "offer" then
+			warn("[ShopService] Usage: /nudge upgrade | friends | offer [productId, e.g. MilesL, Revives3, NightVision]")
+			return
+		end
+		Feedback.Send(player, "DebugNudge", { kind = kind, id = if id ~= "" then id else nil })
+	end)
+	nudge.Parent = TextChatService
 end
 
 -- Saving (DataService): Miles and upgrade levels as a plain table, and back.
@@ -205,6 +224,28 @@ function ShopService.Init()
 	end
 	local remote = (ReplicatedStorage:WaitForChild("Remotes") :: Folder):WaitForChild("BuyUpgrade") :: RemoteEvent
 	remote.OnServerEvent:Connect(onBuy)
+	-- GO on the "you can afford" nudge (LobbyNudgesController): only from the hangar, alive, out of
+	-- the tutorial and not boarding; lands the player in front of the Upgrade Desk's counter.
+	local lastGo: { [Player]: number } = {}
+	local go = (ReplicatedStorage:WaitForChild("Remotes") :: Folder):WaitForChild("GoToUpgradeDesk") :: RemoteEvent
+	go.OnServerEvent:Connect(function(player: Player)
+		local now = os.clock()
+		if now - (lastGo[player] or 0) < AllConfig.LobbyNudges.TeleportCooldown then return end
+		lastGo[player] = now
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local hangar = workspace:FindFirstChild("Hangar")
+		local shop = hangar and hangar:FindFirstChild("Shop") :: Model?
+		local counter = shop and shop.PrimaryPart
+		if not character or not humanoid or humanoid.Health <= 0 or not counter
+			or player:GetAttribute("DataLoaded") ~= true or player:GetAttribute("RunId") ~= nil
+			or player:GetAttribute("BoardingTerminal") ~= nil or player:GetAttribute("TutorialStep") ~= "Done" then
+			return
+		end
+		local front = counter.Position + counter.CFrame.LookVector * 6 + Vector3.new(0, 3, 0)
+		Teleport.To(character, CFrame.lookAt(front, Vector3.new(counter.Position.X, front.Y, counter.Position.Z)))
+	end)
+	Players.PlayerRemoving:Connect(function(player: Player) lastGo[player] = nil end)
 	local function onPlayerAdded(player: Player)
 		player:SetAttribute("Miles", 0)
 		for id in products do

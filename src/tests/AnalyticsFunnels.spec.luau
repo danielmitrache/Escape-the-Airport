@@ -65,6 +65,22 @@ return function(funnelSource: string, serviceSource: string, config: any): any
 	check(runs[6][2] ~= runs[1][2], "Separate runs reused their session ID")
 	left(nextRun, first, "Fainted")
 	check(#runs == 6, "Fainting completed the extraction funnel")
+	-- The first real run after the tutorial: once per player ever; the onboarding step only after a
+	-- completed tutorial (a skipper's step 21 would mark every tutorial step done).
+	local finished, skipper = player(), player()
+	finished:SetAttribute("DataLoaded", true); finished:SetAttribute("TutorialOutcome", "completed")
+	skipper:SetAttribute("DataLoaded", true); skipper:SetAttribute("TutorialOutcome", "skipped")
+	local onboardingBefore, customBefore = #onboarding, #custom
+	local partyRun = { tutorial = false, data = { CoopGroupSize = 2 }, players = {} }
+	membership[finished], membership[skipper] = partyRun, partyRun
+	entered(partyRun, finished); entered(partyRun, skipper)
+	check(#onboarding == onboardingBefore + 1 and onboarding[#onboarding][2] == 21, "First real run missing from onboarding, or logged after a skip")
+	check(#custom == customBefore + 2 and custom[customBefore + 1][3].CustomField01 == "completed"
+		and custom[customBefore + 2][3].CustomField01 == "skipped" and custom[customBefore + 2][3].CustomField02 == "party",
+		"First real run custom event has the wrong breakdown")
+	local soloRun = { tutorial = false, data = { CoopGroupSize = 1 }, players = {} }
+	membership[finished] = soloRun; entered(soloRun, finished)
+	check(#custom == customBefore + 2 and #onboarding == onboardingBefore + 1, "First real run reported twice")
 	local before = #onboarding
 	studio = true; funnels.Onboarding(player(), "Terminal")
 	check(#onboarding == before, "Studio sent production analytics")

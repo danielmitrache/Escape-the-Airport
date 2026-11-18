@@ -45,6 +45,21 @@
         "BuyUpgrade": {
           "$className": "RemoteEvent"
         },
+        "GoToUpgradeDesk": {
+          "$className": "RemoteEvent"
+        },
+        "FaintCardDone": {
+          "$className": "RemoteEvent"
+        },
+        "ClaimDaily": {
+          "$className": "RemoteEvent"
+        },
+        "UseRevive": {
+          "$className": "RemoteEvent"
+        },
+        "FavoriteResult": {
+          "$className": "RemoteEvent"
+        },
         "ClaimOfflineMiles": {
           "$className": "RemoteEvent"
         },

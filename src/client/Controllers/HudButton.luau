@@ -100,7 +100,8 @@ function HudButton.Place(button: TextButton, side: string, order: number)
 		local top = if compact then math.clamp((gui.AbsoluteSize.Y - stackHeight) / 2, 62, math.max(62, gui.AbsoluteSize.Y - stackHeight - 20)) else math.max(112, (gui.AbsoluteSize.Y - 370) / 2)
 		if side == "Right" then
 			button.AnchorPoint = Vector2.new(1, 0.5)
-			button.Position = UDim2.new(1, if compact then -10 else -16, 0.43, 0)
+			-- Stacked downwards from the first one (order 1 stays where it always was).
+			button.Position = UDim2.new(1, if compact then -10 else -16, 0.43, (order - 1) * 128 * size)
 		else
 			button.AnchorPoint = Vector2.zero
 			button.Position = UDim2.fromOffset(if compact then 10 else 16, top + (order - 1) * 128 * size)
@@ -110,7 +111,7 @@ function HudButton.Place(button: TextButton, side: string, order: number)
 	-- Menus own the screen, especially on phones. Their close button brings the HUD back.
 	local player = game:GetService("Players").LocalPlayer
 	local playerGui = player:WaitForChild("PlayerGui")
-	local menuNames = {ItemShopHUD = true, RegistryHUD = true, GhostsHUD = true, InventoryHUD = true, ShopHUD = true, BaseUpgradeHUD = true, GhostBuyerHUD = true, OfflineMilesHUD = true}
+	local menuNames = {ItemShopHUD = true, RegistryHUD = true, GhostsHUD = true, InventoryHUD = true, ShopHUD = true, BaseUpgradeHUD = true, GhostBuyerHUD = true, OfflineMilesHUD = true, DailyRewardHUD = true}
 	local function visibility()
 		local open = false
 		for name in menuNames do

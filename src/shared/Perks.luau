@@ -42,7 +42,7 @@ local function now(): number
 end
 
 -- Every effects table that applies to the player right now.
-local function sources(player: Player): { any }
+local function sources(player: Player, includeBoosts: boolean?): { any }
 	local list = {}
 	for id, pass in passes do
 		-- A pass the player turned off in the inventory (PassOff_<Id>) does nothing.
@@ -50,6 +50,7 @@ local function sources(player: Player): { any }
 			table.insert(list, pass.Effects)
 		end
 	end
+	if includeBoosts == false then return list end
 	local time = now()
 	for id, boost in Config.Monetization.Boosts do
 		local ends = player:GetAttribute(`Boost_{id}`) :: number?
@@ -60,11 +61,11 @@ local function sources(player: Player): { any }
 	return list
 end
 
-function Perks.Get(player: Player, key: string): number
+function Perks.Get(player: Player, key: string, includeBoosts: boolean?): number
 	local kind = KIND[key]
 	assert(kind and kind ~= "flag", `Perks.Get: unknown or on/off effect {key}`)
 	local value = if kind == "mult" then 1 else 0
-	for _, effects in sources(player) do
+	for _, effects in sources(player, includeBoosts) do
 		local add = effects[key]
 		if type(add) == "number" then
 			value = if kind == "mult" then value * add else value + add

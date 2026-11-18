@@ -201,7 +201,7 @@ end
 local function canEnter(player: Player, startGate: number): boolean
 	return player.Parent ~= nil and player:GetAttribute("DataLoaded") == true and not playerRuns[player]
 		and not inTransition[player] and getAliveRoot(player) ~= nil
-		and Progression.IsUnlocked((player:GetAttribute("BestExtractionGate") :: number?) or 0, startGate)
+		and Progression.IsUnlocked((player:GetAttribute("BestGate") :: number?) or 0, startGate)
 end
 
 -- Side by side in room 1: a pair across the room, the next pair a step further in.
@@ -270,6 +270,16 @@ function RunService.Enter(player: Player, requestedGate: number?): boolean
 	return #RunService.EnterGroup({ player }, requestedGate) > 0
 end
 
+-- Shared payout for extraction, fainting and character death.
+local function payRun(player: Player, run: Run, kind: EndKind, gate: number): number
+	local share = if kind == "Extracted" then 1 elseif kind == "Fainted" then Config.FaintMilesShare else 0
+	local earned = math.floor(Progression.RewardCash(run.startGate, gate) * share * Perks.Get(player, "MilesMult"))
+	if earned > 0 then
+		player:SetAttribute("Miles", ((player:GetAttribute("Miles") :: number?) or 0) + earned)
+	end
+	return earned
+end
+
 -- Out of the run and back to the hangar: through EXIT ("Extracted") or after fainting ("Fainted").
 -- The gate reached goes on the player for the message in the hangar.
 function RunService.End(player: Player, kind: EndKind, reason: string)
@@ -288,11 +298,7 @@ function RunService.End(player: Player, kind: EndKind, reason: string)
 	print(`[RunService] {player.Name} {reason} at gate {gate} ({kind})`)
 	-- Every run pays: Miles for each gate reached, all of them through EXIT, a share after fainting.
 	-- Nothing for leaving the game.
-	local share = if kind == "Extracted" then 1 elseif kind == "Fainted" then Config.FaintMilesShare else 0
-	local earned = math.floor(Progression.RewardGates(run.startGate, gate) * Config.MilesPerGate * share * Perks.Get(player, "MilesMult"))
-	if earned > 0 then
-		player:SetAttribute("Miles", ((player:GetAttribute("Miles") :: number?) or 0) + earned)
-	end
+	local earned = payRun(player, run, kind, gate)
 	Feedback.Send(player, "RunEnd", { kind = kind, gate = gate, miles = earned })
 	withBlackout(player, function()
 		local character = player.Character
@@ -394,9 +400,12 @@ function RunService.Init()
 		-- Dying in a run (a reset, a fall) ends it like fainting; the new character starts in the hangar.
 		humanoid.Died:Connect(function()
 			if playerRuns[player] and not inTransition[player] then
-				local gate = RoomService.GetReachedGate(playerRuns[player], player)
+				local run = playerRuns[player]
+				local gate = RoomService.GetReachedGate(run, player)
+				local earned = payRun(player, run, "Fainted", gate)
 				print(`[RunService] {player.Name} died at gate {gate} (Fainted)`)
-				Feedback.Send(player, "RunEnd", { kind = "Fainted", gate = gate })
+				Feedback.Send(player, "RunEnd", { kind = "Fainted", gate = gate, miles = earned })
+				player:SetAttribute("LastRunMiles", earned)
 				player:SetAttribute("LastRunResult", "Fainted")
 				player:SetAttribute("LastRunGate", gate)
 				detach(player, "Fainted")

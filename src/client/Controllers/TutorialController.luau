@@ -5,6 +5,8 @@
 -- is drawn again every frame from where the player stands. Instructions, key prompts and UI/world
 -- outlines explain the current lesson. The server owns progress and validates Continue requests.
 
+local ContextActionService = game:GetService("ContextActionService")
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local PathfindingService = game:GetService("PathfindingService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -68,13 +70,13 @@ local MESSAGES = {
 	FirstDoor = { "THIS IS WHERE YOU FIND GHOSTS", "Enter this terminal, find suitcases and extract to bring new ghosts home." },
 	Income = { "GHOSTS PRODUCE CASH", "Active ghosts in your cell earn cash automatically. Better ghosts produce more." },
 	UpgradeShop = { "UPGRADE TO GO FURTHER", "Buy upgrades at this desk to survive longer and reach deeper rooms." },
-	OtherDoors = { "GO DEEPER FOR RARER GHOSTS", "Reach and extract from deeper rooms to unlock these terminals and find rarer ghosts." },
+	OtherDoors = { "GO DEEPER FOR RARER GHOSTS", "Reach deeper gates to unlock these terminals and find rarer ghosts." },
 	Collection = { "COLLECT EVERY GHOST", "Open the Index to see your collection. Find them all!" },
 }
 local MOBILE_MESSAGES = {
 	Terminal = { "YOUR FIRST RUN", "Enter the first terminal to find suitcases." },
 	Door1 = { "OPEN THE DOOR", "Follow the arrows to the next door." },
-	Flashlight = { "USE YOUR FLASHLIGHT", "Select FLASHLIGHT, then tap USE." },
+	Flashlight = { "USE YOUR FLASHLIGHT", "Tap Use to turn on your flashlight." },
 	PizzaPickup = { "PICK UP THE PIZZA", "Tap TAKE on the slice to pick it up." },
 	PizzaEat = { "EAT PIZZA", "Tap EAT to reduce Malaise." },
 	Door2 = { "KEEP GOING", "Pizza lowers Malaise. Open the next door." },
@@ -364,10 +366,39 @@ local function refreshWorldFocus(step: string, active: boolean)
 	end
 end
 
+-- SKIP TUTORIAL takes two presses (a click, a tap, or the controller's Select / View / Create), so
+-- it is never skipped by accident.
+local skipArmed = false
+local function skipLabel(): string
+	local gamepad = InputHints.UsingGamepad() and not WindowUtil.IsMobile()
+	if skipArmed then
+		return if gamepad then "SURE? PRESS AGAIN" else "SURE? CLICK AGAIN"
+	end
+	return if gamepad then `SKIP TUTORIAL [{InputHints.ButtonName(Enum.KeyCode.ButtonSelect)}]` else "SKIP TUTORIAL"
+end
+local function pressSkip()
+	if skipArmed then
+		(ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("TutorialSkip") :: RemoteEvent):FireServer()
+		return
+	end
+	skipArmed = true
+	skipButton.Text = skipLabel()
+	task.delay(3, function()
+		skipArmed = false
+		skipButton.Text = skipLabel()
+	end)
+end
+
 local function refreshUi()
 	local active = isActive() and not ReleaseCinematic.IsPlaying() and player:GetAttribute("ExitBlackout") ~= true
 	local step = player:GetAttribute("TutorialStep") or ""
 	gui.Enabled = active
+	-- On a controller, Select skips the tutorial (above) instead of Roblox's own "select a button";
+	-- GamepadController picks the buttons of open windows itself. Back to Roblox's default after.
+	if GuiService.AutoSelectGuiEnabled == active then GuiService.AutoSelectGuiEnabled = not active end
+	local gamepad = InputHints.UsingGamepad() and not WindowUtil.IsMobile()
+	skipButton.Text = skipLabel()
+	nextButton.Text = if gamepad then `[{InputHints.ButtonName(Enum.KeyCode.ButtonA)}] CONTINUE` else "CONTINUE"
 	local flashlightStep = active and step == "Flashlight"
 	local eatStep = active and step == "PizzaEat"
 	local touch = WindowUtil.IsMobile()
@@ -395,6 +426,10 @@ local function refreshUi()
 				instructionBody.Text = `Press {name(Enum.KeyCode.ButtonY)} near the slice to pick it up. Then eat it to lower Malaise.`
 			elseif step == "PizzaEat" then
 				instructionBody.Text = `Press {name(Enum.KeyCode.ButtonB)} to eat the slice you are carrying.`
+			elseif step == "Collection" then
+				instructionBody.Text = `Press {name(Enum.KeyCode.DPadLeft)} to open the Index. Find them all!`
+			elseif step == "UpgradeBattery" or step == "UpgradeMalaise" then
+				instructionBody.Text = message[2] .. ` Press {name(Enum.KeyCode.ButtonX)} at the desk, then {name(Enum.KeyCode.ButtonA)} to buy.`
 			end
 		elseif step == "PizzaPickup" and not touch then
 			instructionBody.Text = "Press R near the slice to pick it up. Then eat it to lower Malaise."
@@ -403,6 +438,12 @@ local function refreshUi()
 	nextButton.Visible = active and INFO_STEPS[step] == true
 	fitInstructions()
 	focusTarget = if active then getUiTarget(step) else nil
+	-- On a controller the upgrade to buy is the selected button as soon as the desk window is open,
+	-- not whichever card happens to be first.
+	if gamepad and focusTarget and focusTarget:IsA("GuiButton") and (step == "UpgradeBattery" or step == "UpgradeMalaise")
+		and GuiService.SelectedObject ~= focusTarget then
+		GuiService.SelectedObject = focusTarget
+	end
 	refreshWorldFocus(step, active)
 	local target = getTarget()
 	targetArrow.Visible = active and target ~= nil and focusTarget == nil
@@ -467,18 +508,72 @@ local function buildUi()
 		local size = gui.AbsoluteSize
 		local mobile = WindowUtil.IsMobile()
 		local portrait = size.X < size.Y
-		local width = if mobile then math.min(if portrait then 390 else 460, if portrait then size.X - 32 else size.X * 0.54) else math.min(650, size.X - 32)
-		instruction.Size = UDim2.fromOffset(math.max(240, width), if mobile then (if nextButton.Visible then 116 else 84) else 126)
-		instructionTitle.Position = UDim2.fromOffset(12, if mobile then 4 else 8)
-		instructionTitle.Size = UDim2.new(1, -24, 0, if mobile then 26 else 28)
-		instructionBody.Position = UDim2.fromOffset(12, if mobile then 32 else 40)
-		instructionBody.Size = UDim2.new(1, -24, 0, if mobile then 40 else 37)
-		-- Compact the panel and its copy, while keeping the text at the desktop sizes.
-		instructionTitle.TextSize, instructionBody.TextSize = 23, 17
-		nextButton.Size = UDim2.fromOffset(if mobile then 138 else 150, if mobile then 28 else 32)
+		if mobile then
+			-- Phones: a compact panel (tested and fine as it is).
+			local width = math.min(if portrait then 390 else 460, if portrait then size.X - 32 else size.X * 0.54)
+			instruction.Size = UDim2.fromOffset(math.max(240, width), if nextButton.Visible then 116 else 84)
+			instructionTitle.Position, instructionTitle.Size = UDim2.fromOffset(12, 4), UDim2.new(1, -24, 0, 26)
+			instructionBody.Position, instructionBody.Size = UDim2.fromOffset(12, 32), UDim2.new(1, -24, 0, 40)
+			instructionTitle.TextSize, instructionBody.TextSize = 23, 17
+			nextButton.Size = UDim2.fromOffset(138, 28)
+			nextButton.TextSize = 18
+		else
+			-- Desktop: larger copy filling the panel, the panel only as tall as its content, and the whole
+			-- thing growing with taller screens (k = 1 at 900 px, up to 1.5).
+			local k = math.clamp(size.Y / 900, 1, 1.5)
+			instruction.Size = UDim2.fromOffset(math.min(760 * k, size.X - 32), math.floor((if nextButton.Visible then 156 else 116) * k))
+			instructionTitle.Position, instructionTitle.Size = UDim2.fromOffset(16 * k, 10 * k), UDim2.new(1, -32 * k, 0, 38 * k)
+			instructionBody.Position, instructionBody.Size = UDim2.fromOffset(16 * k, 50 * k), UDim2.new(1, -32 * k, 0, 58 * k)
+			instructionTitle.TextSize, instructionBody.TextSize = math.floor(32 * k), math.floor(24 * k)
+			-- Wider on a controller, for its "[A] CONTINUE" / "[CROSS] CONTINUE".
+			nextButton.Size = UDim2.fromOffset((if InputHints.UsingGamepad() then 240 else 160) * k, 36 * k)
+			nextButton.TextSize = math.floor(20 * k)
+		end
+		-- The title's size constraint caps TextSize too: keep its ceiling at the size chosen above.
+		titleLimit.MaxTextSize = instructionTitle.TextSize
 		local bottom = if mobile then 12 else 16
-		if mobile and player:GetAttribute("RunId") ~= nil then bottom = if portrait then 178 else 90 end
+		local inRun = player:GetAttribute("RunId") ~= nil
+		-- Portrait phones: the full-width panel would cover the stick and the action buttons in a run,
+		-- so it rises above them. Everywhere else it keeps the bottom centre.
+		if mobile and portrait and inRun then bottom = 178 end
 		instruction.AnchorPoint, instruction.Position = Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, -bottom)
+		-- While the tutorial is on in a run, the toolbelt (flashlight, pizza...) moves to the panel's left
+		-- instead of sitting under it. Everything goes back once the tutorial is over.
+		local playerGui = player:FindFirstChildOfClass("PlayerGui")
+		local beltGui = playerGui and playerGui:FindFirstChild("ToolbeltHUD")
+		local belt = beltGui and beltGui:FindFirstChild("Row") :: Frame?
+		if belt then
+			local tutorialRun = inRun and gui.Enabled
+			local beltWidth = belt.AbsoluteSize.X
+			if tutorialRun and mobile and not portrait then
+				-- Landscape phones, left to right: the movement stick, the toolbelt, the panel, then the
+				-- action buttons (the panel ends just before Use).
+				local useButton = TouchButtons.GetButton("USE")
+				local right = size.X * 0.77
+				if useButton and useButton.AbsoluteSize.X > 0 then right = math.min(right, useButton.AbsolutePosition.X - 8) end
+				local beltLeft = size.X * 0.2
+				local panelLeft = beltLeft + beltWidth + 10
+				instruction.AnchorPoint = Vector2.new(0, 1)
+				instruction.Position = UDim2.new(0, panelLeft, 1, -bottom)
+				instruction.Size = UDim2.fromOffset(math.max(240, right - panelLeft), instruction.Size.Y.Offset)
+				belt.Visible, belt.AnchorPoint = true, Vector2.new(0, 1)
+				belt.Position = UDim2.new(0, beltLeft, 1, -bottom)
+			elseif tutorialRun and not mobile then
+				-- Desktop: beside the centred panel, or hidden on a window too narrow for it.
+				local room = (size.X - instruction.Size.X.Offset) / 2 - 12 - beltWidth >= 8
+				belt.Visible, belt.AnchorPoint = room, Vector2.new(1, 1)
+				belt.Position = UDim2.new(0.5, -(instruction.Size.X.Offset / 2 + 12), 1, -bottom)
+			else
+				-- Portrait phones (the panel rises above the belt) and outside the tutorial: as usual.
+				belt.Visible = true
+				belt.AnchorPoint, belt.Position = Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, -14)
+			end
+		end
+		-- The big key hint (F / G) floats just above the panel, wherever the panel is.
+		if keyHint then
+			keyHint.AnchorPoint = Vector2.new(0.5, 1)
+			keyHint.Position = UDim2.new(0.5, 0, 1, -(bottom + instruction.Size.Y.Offset + 24))
+		end
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitInstructions)
 
@@ -535,20 +630,14 @@ local function buildUi()
 	skipPadding.PaddingTop = UDim.new(0, 6)
 	skipPadding.PaddingBottom = UDim.new(0, 6)
 	skipPadding.Parent = skipButton
-	-- Two clicks, so it is not skipped by accident.
-	local armed = false
-	skipButton.Activated:Connect(function()
-		if armed then
-			(ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("TutorialSkip") :: RemoteEvent):FireServer()
-			return
+	skipButton.Activated:Connect(pressSkip)
+	ContextActionService:BindActionAtPriority("TutorialSkipGamepad", function(_, state: Enum.UserInputState)
+		if state ~= Enum.UserInputState.Begin or not gui.Enabled then
+			return Enum.ContextActionResult.Pass
 		end
-		armed = true
-		skipButton.Text = "SURE? CLICK AGAIN"
-		task.delay(3, function()
-			armed = false
-			skipButton.Text = "SKIP TUTORIAL"
-		end)
-	end)
+		pressSkip()
+		return Enum.ContextActionResult.Sink
+	end, false, Enum.ContextActionPriority.High.Value, Enum.KeyCode.ButtonSelect)
 	gui.Parent = player:WaitForChild("PlayerGui")
 	fitInstructions()
 

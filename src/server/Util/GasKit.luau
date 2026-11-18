@@ -2,6 +2,7 @@
 -- The ward's purge gas, as parts: ceiling vents with a downward jet and a room-filling fog volume.
 -- Shared by PurgeService (rooms) and the Sealed Lab wing (Rooms/SealedLab, LabService). Everything
 -- is built switched off; turning the emitters on (and playing the sounds) is the purge.
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = (require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config") :: ModuleScript) :: any).Purge
@@ -13,6 +14,16 @@ local GasKit = {}
 GasKit.Color = Color3.fromRGB(140, 136, 114)
 local STEEL = Color3.fromRGB(86, 96, 100)
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
+
+-- The fog puffs' fade: in over the first 15% of their life, out over the last 15%, `middle` between.
+function GasKit.FogTransparency(middle: number): NumberSequence
+	return NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.15, middle),
+		NumberSequenceKeypoint.new(0.85, middle),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+end
 
 local function part(parent: Instance, name: string, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material): Part
 	local p = Instance.new("Part")
@@ -65,29 +76,38 @@ end
 function GasKit.Fog(folder: Instance, cf: CFrame, size: Vector3): BasePart
 	local volume = part(folder, "PurgeFog", size, cf, GasKit.Color, Enum.Material.SmoothPlastic)
 	volume.Transparency = 1
-	local fog = Instance.new("ParticleEmitter")
-	fog.Name = "Fog"
-	fog.Texture = SMOKE
-	fog.Color = ColorSequence.new(GasKit.Color)
-	fog.LightInfluence = 1
-	fog.Shape = Enum.ParticleEmitterShape.Box
-	fog.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
-	fog.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 11), NumberSequenceKeypoint.new(1, 17) })
-	fog.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.15, Config.FogTransparency),
-		NumberSequenceKeypoint.new(0.85, Config.FogTransparency),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	fog.Lifetime = NumberRange.new(9, 13)
-	fog.Speed = NumberRange.new(0.2, 0.7)
-	fog.SpreadAngle = Vector2.new(180, 180)
-	fog.RotSpeed = NumberRange.new(-8, 8)
-	fog.Rotation = NumberRange.new(0, 360)
-	fog.Rate = math.clamp(size.X * size.Y * size.Z / Config.FogVolumePerParticle, 10, Config.FogMaxRate)
-	fog:SetAttribute("FullRate", fog.Rate)
-	fog.Enabled = false
-	fog.Parent = volume
+	-- Split into a grid of cells, each with its own emitter, so a client can thin out the cells
+	-- inside its flashlight beam (GasBeamController). Same density and total rate as one big box.
+	local nx = math.max(1, math.round(size.X / Config.FogCellSize))
+	local nz = math.max(1, math.round(size.Z / Config.FogCellSize))
+	local cellSize = Vector3.new(size.X / nx, size.Y, size.Z / nz)
+	local totalRate = math.clamp(size.X * size.Y * size.Z / Config.FogVolumePerParticle, 10, Config.FogMaxRate)
+	for ix = 1, nx do
+		for iz = 1, nz do
+			local offset = Vector3.new((ix - 0.5) * cellSize.X - size.X / 2, 0, (iz - 0.5) * cellSize.Z - size.Z / 2)
+			local cell = part(volume, "FogCell", cellSize, cf * CFrame.new(offset), GasKit.Color, Enum.Material.SmoothPlastic)
+			cell.Transparency = 1
+			CollectionService:AddTag(cell, "PurgeFogCell")
+			local fog = Instance.new("ParticleEmitter")
+			fog.Name = "Fog"
+			fog.Texture = SMOKE
+			fog.Color = ColorSequence.new(GasKit.Color)
+			fog.LightInfluence = 1
+			fog.Shape = Enum.ParticleEmitterShape.Box
+			fog.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+			fog.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 11), NumberSequenceKeypoint.new(1, 17) })
+			fog.Transparency = GasKit.FogTransparency(Config.FogTransparency)
+			fog.Lifetime = NumberRange.new(9, 13)
+			fog.Speed = NumberRange.new(0.2, 0.7)
+			fog.SpreadAngle = Vector2.new(180, 180)
+			fog.RotSpeed = NumberRange.new(-8, 8)
+			fog.Rotation = NumberRange.new(0, 360)
+			fog.Rate = totalRate / (nx * nz)
+			fog:SetAttribute("FullRate", fog.Rate)
+			fog.Enabled = false
+			fog.Parent = cell
+		end
+	end
 	local hiss = Instance.new("Sound")
 	hiss.Name = "PurgeHiss"
 	hiss.SoundId = Config.LoopSoundId

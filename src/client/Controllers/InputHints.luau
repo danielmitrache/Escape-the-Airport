@@ -21,10 +21,14 @@ InputHints.GAMEPAD = {
 local XBOX = {
 	ButtonA = "A", ButtonB = "B", ButtonX = "X", ButtonY = "Y",
 	ButtonL1 = "LB", ButtonR1 = "RB", ButtonL2 = "LT", ButtonR2 = "RT",
+	ButtonSelect = "VIEW", ButtonStart = "MENU",
 }
+-- PlayStation's face buttons by name: the game's font has no ✕ ○ □ △ glyphs (they render blank or
+-- as empty boxes).
 local PLAYSTATION = {
-	ButtonA = "✕", ButtonB = "○", ButtonX = "□", ButtonY = "△",
+	ButtonA = "CROSS", ButtonB = "CIRCLE", ButtonX = "SQUARE", ButtonY = "TRIANGLE",
 	ButtonL1 = "L1", ButtonR1 = "R1", ButtonL2 = "L2", ButtonR2 = "R2",
+	ButtonSelect = "CREATE", ButtonStart = "OPTIONS",
 }
 local DPAD = { DPadUp = "↑", DPadDown = "↓", DPadLeft = "←", DPadRight = "→" }
 

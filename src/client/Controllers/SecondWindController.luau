@@ -140,11 +140,30 @@ function SecondWindController.CreateButtons(parent: Instance): (Frame, TextButto
 	rowList.Parent = row
 	local revive = button(row, "Revive", Color3.fromRGB(70, 14, 18), Color3.fromRGB(200, 60, 64), 1)
 	icon(revive, UIAssets.Revive, 34, 1)
-	inline(revive, "REVIVE", FONT, INK, 28, 2)
-	icon(revive, UIAssets.Robux, 22, 3)
+	local reviveLabel = inline(revive, "REVIVE", FONT, INK, 28, 2)
+	reviveLabel.Name = "Label"
+	local robuxIcon = icon(revive, UIAssets.Robux, 22, 3)
+	robuxIcon.Name = "Robux"
 	local priceLabel = inline(revive, "", FONT, INK, 26, 4)
 	priceLabel.Name = "Price"
 	revive.Modal = true
+	-- Saved revives (ReviveTokens): the button uses one, "USE REVIVE (2 LEFT)", instead of selling
+	-- one for Robux. The screens give the price through the PriceText / Available attributes.
+	local localPlayer = Players.LocalPlayer
+	local function applyTokens()
+		local tokens = (localPlayer:GetAttribute("ReviveTokens") :: number?) or 0
+		if tokens > 0 then
+			reviveLabel.Text, robuxIcon.Visible, priceLabel.Text = "USE REVIVE", false, `({tokens} LEFT)`
+		else
+			reviveLabel.Text, robuxIcon.Visible = "REVIVE", true
+			priceLabel.Text = (revive:GetAttribute("PriceText") :: string?) or ""
+		end
+		revive.BackgroundTransparency = if tokens > 0 or revive:GetAttribute("Available") ~= false then 0 else 0.5
+	end
+	revive:GetAttributeChangedSignal("PriceText"):Connect(applyTokens)
+	revive:GetAttributeChangedSignal("Available"):Connect(applyTokens)
+	localPlayer:GetAttributeChangedSignal("ReviveTokens"):Connect(applyTokens)
+	applyTokens()
 	local giveUp = button(row, "GiveUp", Color3.fromRGB(26, 24, 26), Color3.fromRGB(110, 104, 104), 2)
 	inline(giveUp, "GIVE UP", FONT, DIM, 28, 1)
 	return row, revive, giveUp, priceLabel
@@ -226,10 +245,19 @@ local function build()
 	reviveButton, price = revive, priceLabel
 
 	reviveButton.Activated:Connect(function()
-		if paused or not product or (product.ProductId or 0) <= 0 then
+		if paused then
 			return
 		end
-		((ReplicatedStorage:WaitForChild("Remotes") :: Folder):WaitForChild("BuySecondWind") :: RemoteEvent):FireServer()
+		local remotes = ReplicatedStorage:WaitForChild("Remotes") :: Folder
+		-- A saved revive first; Robux only when there is none.
+		if ((player:GetAttribute("ReviveTokens") :: number?) or 0) > 0 then
+			(remotes:WaitForChild("UseRevive") :: RemoteEvent):FireServer()
+			return
+		end
+		if not product or (product.ProductId or 0) <= 0 then
+			return
+		end
+		(remotes:WaitForChild("BuySecondWind") :: RemoteEvent):FireServer()
 	end)
 	giveUp.Activated:Connect(function()
 		((ReplicatedStorage:WaitForChild("Remotes") :: Folder):WaitForChild("GiveUp") :: RemoteEvent):FireServer()
@@ -282,8 +310,8 @@ local function open(endsAt: number, reason: string?, seconds: number?, teammate:
 	duration = seconds or (player:GetAttribute("DownedDuration") :: number?) or Config.DownedSeconds
 	status.Text = if teammate then `A teammate can hold REVIVE nearby for {AllConfig.Coop.ReviveHoldSeconds} seconds` else ""
 	local available = product ~= nil and (product.ProductId or 0) > 0
-	price.Text = if available then tostring(product.Price) else "—"
-	reviveButton.BackgroundTransparency = if available then 0 else 0.5
+	reviveButton:SetAttribute("PriceText", if available then tostring(product.Price) else "—")
+	reviveButton:SetAttribute("Available", available)
 	if reason and reason ~= "" then
 		reasonLabel.Text = string.upper(string.sub(reason, 1, 1)) .. string.sub(reason, 2)
 	end

@@ -1023,19 +1023,22 @@ end
 -- is full; nothing yields before that (receipts). Then, in the hangar, it moves onto a free pad if
 -- there is one, and the release cut scene plays (ending on SENT TO STORAGE when there is no room).
 -- During a run there is no scene, only the ghost waiting in storage.
-function HatchService.GrantStarterGhost(player: Player)
+function HatchService.GrantStarterGhost(player: Player, receiptId: string?)
 	local data = GhostService.Starter()
 	storedGhosts[player] = storedGhosts[player] or {}
-	local key = HttpService:GenerateGUID(false)
+	local key = if receiptId then `Robux_{receiptId}` else HttpService:GenerateGUID(false)
+	if storedGhosts[player][key] then return end
 	storedGhosts[player][key] = data
 	local cell = getCell(player)
-	if cell then HatchService.RefreshRate(cell) end
-	print(`[HatchService] {player.Name} got the starter {data.type} ({data.era}, {data.mutation}, → {data.destination})`)
-	if not cell or player:GetAttribute("RunId") ~= nil then
-		for _, callback in releasedCallbacks do callback(player, data, nil, nil, "StarterPack") end
-		return
-	end
-	task.spawn(function()
+	-- Presentation is deferred so an error in a display/callback cannot interrupt payment delivery.
+	task.defer(function()
+		if not player.Parent then return end
+		if cell then HatchService.RefreshRate(cell) end
+		print(`[HatchService] {player.Name} got the starter {data.type} ({data.era}, {data.mutation}, → {data.destination})`)
+		if not cell or player:GetAttribute("RunId") ~= nil then
+			for _, callback in releasedCallbacks do callback(player, data, nil, nil, "StarterPack") end
+			return
+		end
 		local placed: BasePart? = nil
 		changeGhosts(player, function()
 			local stored = storedGhosts[player]

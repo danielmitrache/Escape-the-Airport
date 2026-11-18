@@ -1,6 +1,7 @@
 --!strict
 local Shared = game:GetService("ReplicatedStorage").Shared
-local Config = require(Shared.Config).Data
+local AllConfig = require(Shared.Config)
+local Config = AllConfig.Data
 local Perks = require(Shared.Perks)
 local OfflineMiles = {}
 
@@ -25,7 +26,25 @@ function OfflineMiles.Accrue(player: Player, data: any, cell: Model, joinedAt: n
 	if away > 0 then
 		local seconds = math.min(away, Config.OfflineProductionHours * 3600)
 		local rate = (cell:GetAttribute("MilesRate") :: number?) or 0
-		local earned = rate * seconds * Perks.Get(player, "MilesMult")
+		-- A paid boost earns its bonus only during the part of the absence before it expired.
+		-- Use the first capped hours after departure, including boost time already paid for.
+		local from, untilTime = data.LastSeen, data.LastSeen + seconds
+		local cuts = { from, untilTime }
+		for id, ends in data.Boosts or {} do
+			local boost = AllConfig.Monetization.Boosts[id]
+			if boost and boost.Effects.MilesMult and ends > from and ends < untilTime then table.insert(cuts, ends) end
+		end
+		table.sort(cuts)
+		local earned = 0
+		local passMultiplier = Perks.Get(player, "MilesMult", false)
+		for i = 2, #cuts do
+			local multiplier = passMultiplier
+			for id, ends in data.Boosts or {} do
+				local boost = AllConfig.Monetization.Boosts[id]
+				if boost and boost.Effects.MilesMult and ends > cuts[i - 1] then multiplier *= boost.Effects.MilesMult end
+			end
+			earned += rate * (cuts[i] - cuts[i - 1]) * multiplier
+		end
 		if showClaim then
 			data.OfflineMiles += earned
 		else

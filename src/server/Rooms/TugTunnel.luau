@@ -91,7 +91,6 @@ function Room.Build(): Model
 	-- Signs.
 	r:Sign(Vector3.new(W - 0.1, 7, -12), Vector3.new(-1, 0, 0), Vector2.new(7, 1.6), "TUG ROUTE  B2  ·  SORTING >", P.SignDark, P.Sodium)
 	r:Sign(Vector3.new(W - 0.1, 3.2, -30), Vector3.new(-1, 0, 0), Vector2.new(4, 1.2), "WALK ON THE KERB", P.Hazard, P.Dark)
-	r:Sign(Vector3.new(0, 12.4, -L + 1.15), Vector3.new(0, 0, 1), Vector2.new(6, 1.2), "SORTING HALL", P.SignDark, P.SignText)
 
 	-- The break nook: x -16..-10, z -36..-48.
 	local n0, n1 = -36, -48

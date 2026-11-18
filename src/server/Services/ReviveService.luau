@@ -1,7 +1,8 @@
 --!strict
 -- Getting back up after fainting, where it happened, with everything carried. Two ways:
 --   GUARDIAN ANGEL (pass): Perks Revives free revives per run, used at once;
---   SECOND WIND (product): a revive token, bought ahead or on the spot.
+--   SECOND WIND (product): a revive token, bought ahead or on the spot. A saved one is never used by
+--   itself: the faint screen offers USE REVIVE (n LEFT) in place of the Robux price.
 -- Solo waits 8 s. Co-op spectates immediately with a visible fallen body and 60 s for rescue.
 -- After that minute only spectating remains, until GIVE UP or the last active teammate leaves.
 -- Getting up: Malaise to ReviveMalaise and ReviveShieldSeconds in which nothing makes them faint.
@@ -22,6 +23,8 @@ local MalaiseService = require(Services:WaitForChild("MalaiseService") :: Module
 local MonetizationService = require(Services:WaitForChild("MonetizationService") :: ModuleScript) :: any
 local Feedback = require(Services.Parent:WaitForChild("Util"):WaitForChild("Feedback") :: ModuleScript) :: any
 
+local FaintCauses = require(Shared:WaitForChild("FaintCauses") :: ModuleScript) :: any
+local CardConfig = AllConfig.FaintCard
 local SpectatorBody = require(Services.Parent.Util.SpectatorBody)
 local DownedBody = require(Services.Parent.Util.DownedBody)
 local Rooms = require(Services.RoomService) :: any
@@ -37,8 +40,23 @@ local teammateUsed: { [Player]: boolean } = {}
 local HOLD_EVENT_GRACE = 0.2
 type HelpHold = { since: number, ended: boolean?, completed: boolean? }
 type Down = { run: any, prompt: ProximityPrompt?, holds: { [Player]: HelpHold }, deadline: number,
-	spectating: boolean?, restoreBody: (() -> ())?, restorePose: (() -> ())?, reason: string? }
+	spectating: boolean?, restoreBody: (() -> ())?, restorePose: (() -> ())?, reason: string?, where: Vector3? }
 local down: { [Player]: Down } = {}
+
+-- Every time a player faints for good (no revive), the client shows what got them, why and how
+-- to beat it, over a shot of where they fell (FaintCardController), including repeated causes.
+-- The run ends only once they press CONTINUE, or after CardConfig.MaxSeconds.
+local cardDone: { [Player]: () -> () } = {}
+local function explain(player: Player, reason: string?, where: Vector3?)
+	local cause = FaintCauses.FromReason(reason)
+	if not cause or not player.Parent then return end
+	local done = false
+	cardDone[player] = function() done = true end
+	Feedback.Send(player, "FaintCard", { cause = cause, at = where })
+	local untilTime = os.clock() + CardConfig.MaxSeconds
+	while not done and player.Parent and os.clock() < untilTime do task.wait(0.1) end
+	cardDone[player] = nil
+end
 
 local function clearDown(player: Player)
 	local state = down[player]
@@ -147,6 +165,8 @@ local function selectTarget(player: Player, userId: unknown): boolean
 end
 
 local function endSpectator(player: Player, state: Down)
+	if down[player] ~= state or RunService.GetRun(player) ~= state.run then return end
+	explain(player, state.reason, state.where)
 	if down[player] ~= state or RunService.GetRun(player) ~= state.run then return end
 	-- Bypass interception and debug invulnerability: this is the final end, not another hazard.
 	RunService.End(player, "Fainted", state.reason or "could not return to the group")
@@ -344,16 +364,16 @@ local function intercept(player: Player, reason: string): boolean
 		getUp(player, "GuardianAngel")
 		return true
 	end
-	if MonetizationService.UseReviveToken(player) then
-		getUp(player, "SecondWind")
-		return true
-	end
+	-- Saved revives (SECOND WIND tokens) are no longer used by themselves: the player goes down and
+	-- chooses USE REVIVE on the faint screen (useRevive below). Only GUARDIAN ANGEL is automatic.
 	-- Group identity is fixed at boarding, even after other members extract.
 	player:SetAttribute("Downed", true)
 	local group = (run.data.CoopGroupSize or 1) > 1
 	local duration = if group then Coop.DownedSeconds else Config.DownedSeconds
 	local deadline = workspace:GetServerTimeNow() + duration
-	local state: Down = { run = run, prompt = nil, holds = {}, deadline = deadline, reason = reason }
+	local fallenAt = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local state: Down = { run = run, prompt = nil, holds = {}, deadline = deadline, reason = reason,
+		where = fallenAt and fallenAt.Position }
 	down[player] = state
 	player:SetAttribute("DownedDuration", duration)
 	player:SetAttribute("DownedReason", reason)
@@ -388,6 +408,9 @@ local function intercept(player: Player, reason: string): boolean
 			task.wait(0.2)
 		end
 		if down[player] ~= state then return end
+		-- Still down and frozen where they fell while the card is up.
+		explain(player, reason, state.where)
+		if down[player] ~= state then return end
 		clearDown(player)
 		player:SetAttribute("CoopDowned", nil)
 		gaveUp[player] = nil
@@ -402,14 +425,31 @@ local function intercept(player: Player, reason: string): boolean
 	return true
 end
 
+-- USE REVIVE on the faint screen (solo) or while spectating (co-op): spends one saved revive.
+local function useRevive(player: Player)
+	if player:GetAttribute("Spectating") == true then reviveSpectator(player); return end
+	local state = down[player]
+	if not state or gaveUp[player] or checkouts[player] or RunService.IsInTransition(player)
+		or workspace:GetServerTimeNow() >= state.deadline then return end
+	if player:GetAttribute("Downed") == true and RunService.GetRun(player) and MonetizationService.UseReviveToken(player) then
+		getUp(player, "SecondWind")
+	end
+end
+
 -- A token bought while down gets the player up at once; bought any other time, it waits for the
 -- next faint.
 local function onReviveBought(player: Player)
 	if player:GetAttribute("Spectating") == true then reviveSpectator(player); return end
 	local state = down[player]
+	local now = workspace:GetServerTimeNow()
+	local checkout = checkouts[player]
+	-- Checkout pauses solo's deadline immediately, even between the downed loop's timer ticks.
+	local paused = checkout and now - checkout.since <= CHECKOUT_MAX
+		and (not checkout.receiptBy or now <= checkout.receiptBy)
 	if not state or gaveUp[player] or RunService.IsInTransition(player)
-		or workspace:GetServerTimeNow() >= state.deadline then return end
-	if player:GetAttribute("Downed") == true and RunService.GetRun(player) and MonetizationService.UseReviveToken(player) then
+		or RunService.GetRun(player) ~= state.run or state.run.ended or not rootOf(player)
+		or (now >= state.deadline and not paused) then return end
+	if player:GetAttribute("Downed") == true and MonetizationService.UseReviveToken(player) then
 		getUp(player, "SecondWind")
 	end
 end
@@ -426,6 +466,32 @@ function ReviveService.Init()
 			gaveUp[player] = true
 		end
 	end)
+	local cardRemote = ReplicatedStorage.Remotes:WaitForChild("FaintCardDone") :: RemoteEvent
+	cardRemote.OnServerEvent:Connect(function(player: Player)
+		local finish = cardDone[player]
+		if finish then finish() end
+	end)
+	-- Studio: /faintcard <cause> shows a cause's card here and now (nothing waits on it).
+	if game:GetService("RunService"):IsStudio() then
+		local command = Instance.new("TextChatCommand")
+		command.Name, command.PrimaryAlias = "FaintCardCommand", "/faintcard"
+		command.Triggered:Connect(function(source: TextSource, message: string)
+			local player = Players:GetPlayerByUserId(source.UserId)
+			local cause = string.match(message, "^%S+%s+(%a+)")
+			if not player or not cause or not FaintCauses.Causes[cause] then
+				local names = {}
+				for key in FaintCauses.Causes do table.insert(names, key) end
+				table.sort(names)
+				warn(`[ReviveService] Usage: /faintcard <{table.concat(names, " | ")}>`)
+				return
+			end
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			Feedback.Send(player, "FaintCard", { cause = cause, at = root and root.Position, preview = true })
+		end)
+		command.Parent = game:GetService("TextChatService")
+	end
+	local useRemote = ReplicatedStorage.Remotes:WaitForChild("UseRevive") :: RemoteEvent
+	useRemote.OnServerEvent:Connect(useRevive)
 	-- REVIVE on the faint screen: the server opens the purchase window, and stops the clock meanwhile.
 	local buy = (ReplicatedStorage:WaitForChild("Remotes") :: Folder):WaitForChild("BuySecondWind") :: RemoteEvent
 	buy.OnServerEvent:Connect(function(player: Player)
@@ -495,6 +561,7 @@ function ReviveService.Init()
 		end)
 	end)
 	Players.PlayerRemoving:Connect(function(player: Player)
+		cardDone[player] = nil
 		clearDown(player)
 		teammateUsed[player] = nil
 		used[player], gaveUp[player], checkouts[player] = nil, nil, nil

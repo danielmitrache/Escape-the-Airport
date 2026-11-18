@@ -34,7 +34,6 @@ local player: Player
 local face: Frame
 local list: ScrollingFrame
 local heading: TextLabel
-local balance: TextLabel
 local rail: Frame
 local header: Frame
 local close: any
@@ -76,7 +75,6 @@ end
 
 local function refresh()
 	if not gui then return end
-	balance.Text = Economy.FormatCash((player:GetAttribute("Miles") :: number?) or 0)
 	local production = CashPacks.Rate(player)
 	for _, card in cards do
 		if card.Quantity and card.Entry.Data.Grant.ProductionCash then
@@ -362,9 +360,6 @@ local function layout()
 	end
 	list.Size = UDim2.new(1, if compact then -28 else -146, 1, if small then -102 else -114)
 	heading.TextSize = if small then 46 else 56
-	balance.Position = UDim2.new(1, if compact then -282 else -450, 0, if small then 15 else 20)
-	balance.Size = UDim2.fromOffset(if compact then 180 else 340, 52)
-	balance.TextSize = if compact then 26 else 32
 	local y = 12
 	local inRun = RunUtil.GetMyRunId() ~= nil
 	for _, name in ORDER do
@@ -429,6 +424,35 @@ function Shop.OpenMilesPacks()
 	jump("Miles", true)
 end
 
+-- Opens on one section ("Featured", "Passes", "Revives" or "Miles"); used by hangar offers.
+function Shop.OpenSection(name: string)
+	Shop.SetOpen(true)
+	jump(name, true)
+end
+
+-- Which section a catalog product sits in, and its art (nil for products not in the catalog).
+function Shop.Describe(id: string): (string?, string?, Color3?)
+	for _, data in Config.Passes do
+		local art = PASS_ART[data.Id]
+		if data.Id == id and not data.Hidden and art then return "Passes", art[2], art[3] end
+	end
+	for _, data in Config.Products do
+		if data.Id == id and not data.ContextOnly then
+			if data.Once then return "Featured", Art.Miles, PURPLE end
+			if data.Grant.Revive then return "Revives", Art.Revive, PINK end
+			if data.Grant.Miles or data.Grant.ProductionCash then return "Miles", Art.Miles, GREEN end
+			return "Featured", Art.Miles, BLUE
+		end
+	end
+	return nil, nil, nil
+end
+
+-- Whether the player already owns a pass or a one-time product (nothing else is ever "owned").
+function Shop.Owns(id: string): boolean
+	if player:GetAttribute(`Pass_{id}`) == true then return true end
+	return table.find(string.split(player:GetAttribute("Bought") or "", ","), id) ~= nil
+end
+
 function Shop.IsOpen(): boolean return gui ~= nil and gui.Enabled end
 
 function Shop.Start()
@@ -457,8 +481,6 @@ function Shop.Start()
 	V.Texture(header, Art.ShopDiagonal, 0.60, 600)
 	heading = V.Text(header, "Title", "Shop", UDim2.fromOffset(300, 82), UDim2.fromOffset(24, 3), 56, nil, true)
 	heading.ZIndex = 8
-	balance = V.Text(header, "Balance", "", UDim2.fromOffset(340, 52), UDim2.new(1, -450, 0, 20), 32)
-	balance.ZIndex = 8
 	close = V.Button(header, "Close", UDim2.fromOffset(76, 72), UDim2.new(1, -88, 0, 8), 44)
 	close.Root.Modal, close.Robux.Visible, close.Price.Text = true, false, "X"
 	close.Gradient.Color = ColorSequence.new(Color3.fromRGB(255, 93, 122), Color3.fromRGB(223, 5, 44))
@@ -467,6 +489,8 @@ function Shop.Start()
 	list.Name, list.BackgroundTransparency, list.BorderSizePixel = "Catalog", 1, 0
 	list.Position, list.Size = UDim2.fromOffset(14, 104), UDim2.new(1, -146, 1, -114)
 	list.ScrollBarThickness, list.ScrollBarImageColor3 = 8, Color3.fromRGB(158, 169, 183)
+	-- The canvas stops short of the scroll bar, so the right-hand cards are never cut by it.
+	list.VerticalScrollBarInset = Enum.ScrollBarInset.Always
 	list.ScrollingDirection, list.ElasticBehavior = Enum.ScrollingDirection.Y, Enum.ElasticBehavior.WhenScrollable
 	list.ZIndex, list.Parent = 3, face
 	rail = V.Frame(face, "SectionShortcuts", UDim2.new(0, 110, 1, -120), UDim2.new(1, -120, 0, 119), nil, 4)

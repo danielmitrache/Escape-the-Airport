@@ -76,7 +76,7 @@ return function(packsSource: string, perksSource: string, moneySource: string, c
 			script = { Parent = shared },
 			require = function(key) return assert(modules[key], key) end,
 			workspace = { FindFirstChild = function(_, name) return world:FindFirstChild(name) end, GetServerTimeNow = function() return now end },
-			os = { clock = function() return now end }, task = { wait = function(seconds) now += seconds; return seconds end, spawn = function() end },
+			os = { clock = function() return now end }, task = { wait = function(seconds) now += seconds; return seconds end, spawn = function() end, defer = function() end },
 			print = function() end,
 		}, { __index = getfenv() })
 		local function load(source)

@@ -275,6 +275,8 @@ function TutorialService.Finish(player: Player, reason: string)
 	if isActive(player) then
 		local oldStep = getStep(player) or "Unknown"
 		if reason == "skipped" then Funnels.Skipped(player, oldStep) end
+		-- Kept in the profile: the first real run is reported differently after a skip (FunnelService).
+		player:SetAttribute("TutorialOutcome", if reason == "skipped" then "skipped" else "completed")
 		setStep(player, "Done", reason ~= "skipped")
 		player:SetAttribute("TutorialTarget", nil)
 		print(`[TutorialService] {player.Name}: tutorial over ({reason})`)

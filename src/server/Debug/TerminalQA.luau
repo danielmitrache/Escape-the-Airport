@@ -60,17 +60,17 @@ function QA.Integration(): any
 	local paid=0
 	local report={}
 	local ok,result=pcall(function()
-		player:SetAttribute("BestExtractionGate",0)
+		player:SetAttribute("BestGate",0)
 		player:SetAttribute("TutorialStep","Done")
 		assert(not Runs.Enter(player,81),"Locked departure admitted a player")
 		assert(not Runs.Enter(player,12),"Unknown departure admitted a player")
 		player:SetAttribute("DataLoaded",false)
 		assert(not Runs.Enter(player,1),"Unloaded profile admitted a player")
 		player:SetAttribute("DataLoaded",true)
-		player:SetAttribute("BestExtractionGate",90)
+		player:SetAttribute("BestGate",90)
 		player:SetAttribute("TutorialStep","Terminal")
 		assert(not Runs.Enter(player,11),"Tutorial escaped into an advanced terminal")
-		player:SetAttribute("BestExtractionGate",0)
+		player:SetAttribute("BestGate",0)
 		player:SetAttribute("TutorialStep","Done")
 		for _,test in {{1,20},{11,35},{26,60},{51,90},{81,95}} do
 			local start,depth=test[1],test[2]
@@ -85,15 +85,14 @@ function QA.Integration(): any
 			run.state:SetAttribute("Gate",depth)
 			player:SetAttribute("ReachedGate",depth)
 			local kind=if start==81 then "Fainted" else "Extracted"
-			local before=(player:GetAttribute("BestExtractionGate") :: number?) or 0
 			local multiplier=require(game.ReplicatedStorage.Shared.Perks).Get(player,"MilesMult")
-			local expected=math.floor(Rules.RewardGates(start,depth)*require(game.ReplicatedStorage.Shared.Config).Runs.MilesPerGate*(if kind=="Fainted" then 0.5 else 1)*multiplier)
+			local expected=math.floor(Rules.RewardCash(start,depth)*(if kind=="Fainted" then require(game.ReplicatedStorage.Shared.Config).Runs.FaintMilesShare else 1)*multiplier)
 			Runs.End(player,kind,"terminal integration QA")
 			paid+=expected
 			assert(player:GetAttribute("LastRunMiles")==expected,"Wrong end-of-run payment")
 			assert(not Runs.GetRun(player),"Run survived extraction")
-			assert(player:GetAttribute("BestExtractionGate")== (if kind=="Extracted" then depth else before),"Extraction progression mismatch")
-			assert(Rules.IsUnlocked(player:GetAttribute("BestExtractionGate") :: number, start),"Death revoked terminal access")
+			assert(((player:GetAttribute("BestGate") :: number?) or 0)>=depth,"Reached depth did not count towards access")
+			assert(Rules.IsUnlocked(player:GetAttribute("BestGate") :: number, start),"Death revoked terminal access")
 			table.insert(report,{Start=start,Depth=depth,Result=kind,Reward=expected})
 		end
 		return {Security="PASS",ArrivalsAndExtractions=report,DeathPreservesUnlocks="PASS"}

@@ -22,10 +22,10 @@ local ART: {[string]: any} = {
 local DESCRIPTIONS: {[string]: string} = {
 	Battery = "Keep your flashlight on longer.",
 	Malaise = "Base Malaise gain per second. Lower is better.",
-	Respirator = "Filers Purge Gas and reduces its slowdown.",
+	Respirator = "Filters Purge Gas and reduces its slowdown.",
 	Sensor = "Detects nearby entities.",
 	Delay = "Delays The Announcement. Has to recharge after each use.",
-	Adrenaline = "Move 2x faster for a short burst. Recharges after the boost ends.",
+	Adrenaline = "Move 1.5x faster for a short burst. Recharges after the boost ends.",
 	PackedLunch = "Start every run with pizza slices in your pocket.",
 	GhostSpace = "Place more ghosts to earn more cash.",
 	Incubators = "Hatch more suitcases at the same time.",
@@ -33,6 +33,12 @@ local DESCRIPTIONS: {[string]: string} = {
 }
 -- A product without its own art still gets a card rather than breaking the whole desk.
 local FALLBACK_ART = {Art.Energy, Color3.fromRGB(120, 130, 150), "UPGRADE"}
+
+-- An upgrade's card art and colour, for other screens (the hangar's "you can afford" nudge).
+function View.Art(id: string): (string, Color3)
+	local art = ART[id] or FALLBACK_ART
+	return art[1], art[2]
+end
 
 function View.New(gui: ScreenGui, products: {any}, buy: (string) -> (), title: string): any
 	local window = gui:WaitForChild("Window") :: Frame

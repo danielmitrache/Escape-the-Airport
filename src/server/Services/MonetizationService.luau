@@ -122,6 +122,11 @@ local function publishCredits(player: Player, data: any)
 end
 
 local function setPass(player: Player, pass: any, owned: boolean)
+	local profile = DataService.GetProfile(player)
+	if profile then
+		profile.Data.OwnedPasses = profile.Data.OwnedPasses or {}
+		profile.Data.OwnedPasses[pass.Id] = if owned then true else nil
+	end
 	if (player:GetAttribute(`Pass_{pass.Id}`) == true) ~= owned then
 		player:SetAttribute(`Pass_{pass.Id}`, if owned then true else nil)
 		PerkEvents.Fire(player)
@@ -143,9 +148,12 @@ local function addBoost(player: Player, data: any, id: string)
 end
 
 -- What a product gives. data is the profile's data, so it is saved with the receipt.
-local function grant(player: Player, data: any, product: any, quiet: boolean?): boolean?
-	if product.Once and data.Bought[product.Id] then return end
+local function grant(player: Player, data: any, product: any, quiet: boolean?, receiptId: string?): boolean?
+	-- Once hides the shop offer; every distinct paid receipt must still deliver its purchase.
+	if product.Once and data.Bought[product.Id] and not receiptId then return end
 	local what = product.Grant
+	-- Prepare the ghost before awarding currency; a failed delivery can then retry safely.
+	if what.StarterGhost then HatchService.GrantStarterGhost(player, receiptId) end
 	if what.ProductionCash then
 		local quote = data.CashPackQuotes and data.CashPackQuotes[product.Id]
 		local amount = if quote then quote.Amount else CashPacks.Amount(product, CashPacks.Rate(player))
@@ -179,7 +187,6 @@ local function grant(player: Player, data: any, product: any, quiet: boolean?): 
 			data.Credits.FinishHatch = (data.Credits.FinishHatch or 0) + 1
 		end
 	end
-	if what.StarterGhost then HatchService.GrantStarterGhost(player) end
 	if what.Revive then
 		data.Credits.Revive = (data.Credits.Revive or 0) + what.Revive
 	end
@@ -192,17 +199,19 @@ local function grant(player: Player, data: any, product: any, quiet: boolean?): 
 	end
 	publishCredits(player, data)
 	if quiet then return end
-	-- The STARTER PACK has a celebration of its own, with its ghost (StarterPackCelebration).
-	if not what.StarterGhost then
-		-- A rescue should have the short Revived confirmation, without a purchase fanfare over it.
-		Feedback.Send(player, "RobuxPurchase", { name = product.Name, revive = what.Revive ~= nil and player:GetAttribute("Downed") == true })
-	end
-	print(`[MonetizationService] {player.Name} got {product.Id}`)
-	if what.Revive then
-		for _, callback in reviveCallbacks do
-			task.spawn(callback, player)
+	-- Notifications and rescue callbacks cannot interrupt the receipt's durable grant.
+	task.defer(function()
+		-- The STARTER PACK has its own celebration (StarterPackCelebration).
+		if not what.StarterGhost then
+			Feedback.Send(player, "RobuxPurchase", { name = product.Name, revive = what.Revive ~= nil and player:GetAttribute("Downed") == true })
 		end
-	end
+		print(`[MonetizationService] {player.Name} got {product.Id}`)
+		if what.Revive then
+			for _, callback in reviveCallbacks do
+				task.spawn(callback, player)
+			end
+		end
+	end)
 end
 
 local function processReceipt(info: any): Enum.ProductPurchaseDecision
@@ -217,8 +226,10 @@ local function processReceipt(info: any): Enum.ProductPurchaseDecision
 	end
 	local data = profile.Data
 	local id = info.PurchaseId
-	if not table.find(data.Purchases, id) then
-		if grant(player, data, product) == false then
+	-- Keep durable deduplication separate from the bounded, recent purchase history.
+	data.ReceiptLedger = data.ReceiptLedger or {}
+	if not data.ReceiptLedger[id] and not table.find(data.Purchases, id) then
+		if grant(player, data, product, false, id) == false then
 			return Enum.ProductPurchaseDecision.NotProcessedYet
 		end
 		table.insert(data.Purchases, id)
@@ -226,11 +237,12 @@ local function processReceipt(info: any): Enum.ProductPurchaseDecision
 			table.remove(data.Purchases, 1)
 		end
 	end
+	data.ReceiptLedger[id] = true
 	-- Granted only once a save holds the receipt.
 	profile:Save()
 	local deadline = os.clock() + 20
 	while os.clock() < deadline and profile:IsActive() do
-		if table.find(profile.LastSavedData.Purchases or {}, id) then
+		if (profile.LastSavedData.ReceiptLedger or {})[id] or table.find(profile.LastSavedData.Purchases or {}, id) then
 			return Enum.ProductPurchaseDecision.PurchaseGranted
 		end
 		task.wait(0.5)
@@ -291,9 +303,11 @@ local function checkPasses(player: Player)
 	ownership.Refresh(player)
 end
 
--- From the profile, as it loads (no yielding: DataService adds the offline Miles right after).
+-- Restore entitlements before DataService calculates offline earnings.
 local function onLoaded(player: Player, profile: any)
 	local data = profile.Data
+	data.ReceiptLedger = data.ReceiptLedger or {}
+	for _, id in data.Purchases do data.ReceiptLedger[id] = true end
 	publishCashQuotes(player, data)
 	-- An abandoned purchase dialog must not lock the hatcher on the next session.
 	-- A delayed receipt without a target becomes a saved finish credit.
@@ -302,9 +316,17 @@ local function onLoaded(player: Player, profile: any)
 	for id, ends in data.Boosts do
 		if Config.Boosts[id] and ends > time then
 			player:SetAttribute(`Boost_{id}`, ends)
-		else
-			data.Boosts[id] = nil
 		end
+	end
+	-- Known permanent entitlements are available before offline income is calculated.
+	for _, pass in Config.Passes do
+		if (data.OwnedPasses or {})[pass.Id] or player:GetAttribute(`Pass_{pass.Id}`) == true then setPass(player, pass, true) end
+	end
+	-- On the first visit with a cash pass, the join-time ownership request may still be in flight.
+	-- Do not calculate a lower offline payout just because that request finished after the profile.
+	if ownership.Check and player:GetAttribute("Pass_DoubleMiles") ~= true then
+		while player.Parent and player:GetAttribute("PassChecking_DoubleMiles") == true do task.wait(0.1) end
+		if player.Parent and player:GetAttribute("PassChecked_DoubleMiles") ~= true then ownership.Check(player, "DoubleMiles") end
 	end
 	for id in data.Unlocks do
 		if passesById[id] then
@@ -323,6 +345,19 @@ local function onLoaded(player: Player, profile: any)
 end
 
 -- A revive token is spent (ReviveService); false when there is none.
+-- A free reward (RetentionService's daily reward): Miles, saved revives and/or a boost, granted and
+-- published like a purchase's. Saved with the profile like everything else in it.
+function MonetizationService.GrantReward(player: Player, reward: { Miles: number?, Revive: number?, Boost: string? }): boolean
+	local profile = DataService.GetProfile(player)
+	if not profile then return false end
+	local data = profile.Data
+	if reward.Miles and reward.Miles > 0 then addMiles(player, math.floor(reward.Miles)) end
+	if reward.Revive and reward.Revive > 0 then data.Credits.Revive = (data.Credits.Revive or 0) + reward.Revive end
+	if reward.Boost then addBoost(player, data, reward.Boost) end
+	publishCredits(player, data)
+	return true
+end
+
 function MonetizationService.UseReviveToken(player: Player): boolean
 	local profile = DataService.GetProfile(player)
 	local credits = profile and profile.Data.Credits

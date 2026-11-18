@@ -44,6 +44,15 @@ local TEMPLATE = {
 	-- The first-time tutorial's step (TutorialService); "" until decided, "Done" once over.
 	Tutorial = "",
 	TutorialRewards = { ExtractionCash = false },
+	-- How the tutorial ended ("completed" / "skipped"; "" for profiles from before this was kept), and
+	-- whether the first run after it has been logged for analytics (FunnelService).
+	TutorialOutcome = "",
+	FirstRealRun = false,
+	-- Retention (RetentionService): the daily reward's streak and last claim (os.time), whether the
+	-- favorite prompt has been shown, and total seconds played (for that prompt's fallback).
+	Daily = { Streak = 0, LastClaim = 0 },
+	FavoritePrompted = false,
+	PlaySeconds = 0,
 	LastSeen = 0,
 	OfflineMiles = 0,
 	OfflineDouble = {},
@@ -51,6 +60,9 @@ local TEMPLATE = {
 	-- Robux (MonetizationService): receipt ids already granted (newest last), boosts as the server
 	-- time they end, revive tokens bought ahead, products bought once, and passes granted in Studio.
 	Purchases = {},
+	-- Full deduplication history; Purchases above is only the most recent receipts.
+	ReceiptLedger = {},
+	OwnedPasses = {},
 	Boosts = {},
 	Credits = { Revive = 0, FinishHatch = 0 },
 	PendingFinishHatch = {},
@@ -93,6 +105,8 @@ local function snapshot(player: Player)
 	if step then
 		profile.Data.Tutorial = step
 	end
+	profile.Data.TutorialOutcome = (player:GetAttribute("TutorialOutcome") :: string?) or profile.Data.TutorialOutcome or ""
+	profile.Data.FirstRealRun = profile.Data.FirstRealRun == true or player:GetAttribute("FirstRealRun") == true
 	profile.Data.LastSeen = os.time()
 end
 
@@ -300,13 +314,20 @@ local function onPlayerAdded(player: Player)
 		data.Tutorial = if played then "Done" else "Terminal"
 	end
 	player:SetAttribute("TutorialStep", data.Tutorial)
-	-- Passes, boosts and gear back on the player (these must not yield), before the Miles made away.
+	player:SetAttribute("TutorialOutcome", data.TutorialOutcome or "")
+	player:SetAttribute("FirstRealRun", data.FirstRealRun == true)
+	-- Restore passes, boosts and gear before offline income. Ownership verification may yield.
 	for _, callback in loadedCallbacks do
 		callback(player, profile)
 	end
+	if player.Parent ~= Players or not profile:IsActive() then return end
 	local index = player:GetAttribute("CellIndex") :: number
 	local cell = workspace.Hangar.Cells:FindFirstChild(`Cell_{index}`) :: Model
 	OfflineMiles.Accrue(player, data, cell, joinedAt)
+	-- Accrual needs expired boost deadlines to pay for the time before they ran out.
+	for id, ends in data.Boosts do
+		if ends <= workspace:GetServerTimeNow() then data.Boosts[id] = nil end
+	end
 	data.LastSeen = os.time()
 	publishRegistry(player)
 	player:SetAttribute("DataLoaded", true)
@@ -342,8 +363,7 @@ function DataService.WaitForProfile(player: Player, timeout: number): any
 	return nil
 end
 
--- Called once a player's profile has loaded (and the cell is back), with the profile. Must not
--- yield: it runs before the offline Miles are added.
+-- Called once a player's profile has loaded (and the cell is back), before offline income.
 function DataService.OnLoaded(callback: (player: Player, profile: any) -> ())
 	table.insert(loadedCallbacks, callback)
 end
