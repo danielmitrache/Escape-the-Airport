@@ -39,13 +39,22 @@ local function isExposed(player: Player, run: any): boolean
 	return humanoid.SeatPart == nil and (not index or not protectedGate(run, index))
 end
 
--- Everyone in the run already out of the wave's reach: the announcement need not drag on.
+-- Actually on a seat, or not in the wave at all (on the way out, down, gone).
+local function isSeatedOrOut(player: Player): boolean
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	return not humanoid or humanoid.Health <= 0 or humanoid.SeatPart ~= nil
+		or player:GetAttribute("ExitBlackout") == true or player:GetAttribute("CoopDowned") == true
+end
+
+-- Everyone in the run seated (or out of it): the announcement need not drag on. Standing in a
+-- protected room does not count here: that player could walk out of it into a wave brought forward.
 local function everyoneSafe(run): boolean
 	if #run.players == 0 then
 		return false
 	end
 	for _, player in run.players do
-		if isExposed(player, run) then
+		if not isSeatedOrOut(player) then
 			return false
 		end
 	end
@@ -99,17 +108,50 @@ local function waitWhileRunning(run, seconds: number)
 	end
 end
 
+-- From the warning until the wave has passed, whoever sits down stays down: standing up puts them
+-- straight back on the same seat (the client also stops the jump; this is the authority). Leaving
+-- through a black screen (fainting, EXIT) or going down is not held back.
+local function keepSeated(run): { stop: boolean }
+	local keeper = { stop = false }
+	local seatOf: { [Player]: Seat } = {}
+	task.spawn(function()
+		while not keeper.stop and not run.ended do
+			for _, player in table.clone(run.players) do
+				local character = player.Character
+				local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+				if not humanoid or humanoid.Health <= 0 or player:GetAttribute("ExitBlackout") == true
+					or player:GetAttribute("CoopDowned") == true then
+					seatOf[player] = nil
+				elseif humanoid.SeatPart and humanoid.SeatPart:IsA("Seat") then
+					seatOf[player] = humanoid.SeatPart :: Seat
+				else
+					local seat = seatOf[player]
+					if seat and seat.Parent and seat.Occupant == nil and not seat.Disabled then
+						seat:Sit(humanoid)
+					else
+						seatOf[player] = nil
+					end
+				end
+			end
+			task.wait(0.05)
+		end
+	end)
+	return keeper
+end
+
 -- Returns false when the warning was called off (the announcement comes later instead).
 local function announce(run): boolean
 	local delay = getDelay(run)
 	delay.cancelWarning = false
 	setPhase(run, "Warning")
+	local keeper = keepSeated(run)
 	local deadline = os.clock() + Config.WarningSeconds
 	local hurried = false
 	while os.clock() < deadline and not run.ended do
 		task.wait(0.1)
 		if delay.cancelWarning then
 			delay.cancelWarning = false
+			keeper.stop = true
 			run.state:SetAttribute("AnnouncementHurry", nil)
 			setPhase(run, "None")
 			return false
@@ -126,7 +168,15 @@ local function announce(run): boolean
 	if not run.ended and not protectedGate(run, RoomService.GetCurrentDoor(run)) then
 		setPhase(run, "Wave")
 		runWave(run)
+		-- Whoever sat it out has learnt it: no more help on screen the next time
+		-- (AnnouncementTeachController; saved by DataService).
+		for _, player in run.players do
+			if player.Parent and isSeatedOrOut(player) and player:GetAttribute("ExitBlackout") ~= true then
+				player:SetAttribute("AnnouncementTaught", true)
+			end
+		end
 	end
+	keeper.stop = true
 	setPhase(run, "None")
 	return true
 end

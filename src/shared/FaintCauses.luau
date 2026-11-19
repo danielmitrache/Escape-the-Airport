@@ -9,15 +9,15 @@ export type Cause = { Name: string, Color: Color3, Why: string, Counter: string 
 
 FaintCauses.Causes = {
 	Malaise = {
-		Name = "MALAISE",
+		Name = "TOO SCARED",
 		Color = Color3.fromRGB(190, 120, 255),
-		Why = "Malaise builds up the whole run, and faster in the dark. When it reaches 100, you faint.",
-		Counter = "Search the rooms for pizza and eat it to bring Malaise down. Stay in the light when you can, and upgrade Malaise Resistance at the Upgrade Desk.",
+		Why = "Your fear goes up all the time, and faster in the dark. At 100, you faint.",
+		Counter = "Eat pizza to feel less scared. Stay in the light. Buy BRAVERY at the Upgrade Desk.",
 	},
 	Gas = {
 		Name = "PURGE GAS",
 		Color = Color3.fromRGB(205, 215, 110),
-		Why = "Opening the door set off the decontamination vents. The gas slows you down and makes Malaise climb fast.",
+		Why = "Opening the door let out gas. The gas slows you down and makes you scared fast.",
 		Counter = "Do not stop in a gassed room: get through to the next door quickly. Eat pizza before you go in, and upgrade the Respirator Mask at the Upgrade Desk. In the Sealed Lab, turn the valves in the order the light blinks to clear the gas.",
 	},
 	Separated = {

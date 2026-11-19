@@ -107,6 +107,12 @@ local function snapshot(player: Player)
 	end
 	profile.Data.TutorialOutcome = (player:GetAttribute("TutorialOutcome") :: string?) or profile.Data.TutorialOutcome or ""
 	profile.Data.FirstRealRun = profile.Data.FirstRealRun == true or player:GetAttribute("FirstRealRun") == true
+	profile.Data.AnnouncementTaught = profile.Data.AnnouncementTaught == true or player:GetAttribute("AnnouncementTaught") == true
+	profile.Data.GroupRewardClaimed = profile.Data.GroupRewardClaimed == true or player:GetAttribute("GroupRewardClaimed") == true
+	local realRuns = player:GetAttribute("RealRuns") :: number?
+	if realRuns then
+		profile.Data.RealRuns = math.max(profile.Data.RealRuns or 0, realRuns)
+	end
 	profile.Data.LastSeen = os.time()
 end
 
@@ -288,7 +294,8 @@ local function onPlayerAdded(player: Player)
 	migrate(profile.Data)
 	profile.OnSessionEnd:Connect(function()
 		profiles[player] = nil
-		if player.Parent == Players then
+		-- Closed on purpose (leaving, or ReplaceAndKick with its own message): not "opened elsewhere".
+		if player.Parent == Players and not leaving[player] then
 			player:Kick("Your data was opened somewhere else. Please rejoin.")
 		end
 	end)
@@ -316,6 +323,16 @@ local function onPlayerAdded(player: Player)
 	player:SetAttribute("TutorialStep", data.Tutorial)
 	player:SetAttribute("TutorialOutcome", data.TutorialOutcome or "")
 	player:SetAttribute("FirstRealRun", data.FirstRealRun == true)
+	-- Real runs started (NewPlayerAssistService). Not in the template on purpose: a profile from before
+	-- it was kept counts as past the assisted runs once it has had a real run.
+	if typeof(data.RealRuns) ~= "number" then
+		data.RealRuns = if data.FirstRealRun == true then AllConfig.NewPlayerAssist.Runs else 0
+	end
+	player:SetAttribute("RealRuns", data.RealRuns)
+	-- Sat out an Announcement once already: no more help on screen for it.
+	player:SetAttribute("AnnouncementTaught", data.AnnouncementTaught == true)
+	-- The community group's free suitcase, once per player (GroupRewardService).
+	player:SetAttribute("GroupRewardClaimed", data.GroupRewardClaimed == true)
 	-- Restore passes, boosts and gear before offline income. Ownership verification may yield.
 	for _, callback in loadedCallbacks do
 		callback(player, profile)
@@ -345,6 +362,40 @@ local function onPlayerRemoving(player: Player)
 	end
 	HatchService.ClearCell(player)
 	leaving[player] = nil
+end
+
+local function deepCopy(value: any): any
+	if type(value) ~= "table" then return value end
+	local copy = {}
+	for key, item in value do copy[key] = deepCopy(item) end
+	return copy
+end
+
+-- The live game state (cash, upgrades, cell, tutorial...) written into the profile now, as before a save.
+function DataService.Snapshot(player: Player)
+	snapshot(player)
+end
+
+-- A fresh profile (a copy of the template), as a player joining for the first time has.
+function DataService.NewProfileData(): any
+	return deepCopy(TEMPLATE)
+end
+
+-- Puts this data in the player's profile, saves it and closes the session, then kicks them with
+-- the message: on their next join they start from it. Nothing of the current session is written
+-- over it (no snapshot of the live attributes). For the /newplayer test command. Returns false
+-- when the profile is not open.
+function DataService.ReplaceAndKick(player: Player, data: any, message: string): boolean
+	local profile = profiles[player]
+	if not profile or player:GetAttribute("DataLoaded") ~= true then return false end
+	leaving[player] = true
+	profiles[player] = nil
+	for key in profile.Data do profile.Data[key] = nil end
+	for key, item in deepCopy(data) do profile.Data[key] = item end
+	profile:EndSession()
+	print(`[DataService] {player.Name}: profile replaced ({message})`)
+	player:Kick(message)
+	return true
 end
 
 -- The player's open profile, nil while it loads or after they left.

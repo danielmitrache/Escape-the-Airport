@@ -1,6 +1,9 @@
 --!strict
--- One continuous image-led catalog: Featured -> Passes -> Revives -> Miles.
+-- One continuous image-led catalog: Featured -> Passes -> Revives -> Miles. Featured opens with the
+-- community group's free suitcase (Config.Group; GroupRewardService checks and gives it) until it is
+-- claimed, kept shorter than the STARTER PACK under it so that stays on the first screen.
 -- The side rail scrolls to anchors; it never filters or replaces products.
+local GroupService = game:GetService("GroupService")
 local Market = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
@@ -9,6 +12,7 @@ local TweenService = game:GetService("TweenService")
 local Lighting = game:GetService("Lighting")
 local Config = (require(RS.Shared.Config) :: any).Monetization
 local GhostsConfig = (require(RS.Shared.Config) :: any).Ghosts
+local GroupConfig = (require(RS.Shared.Config) :: any).Group
 local Economy = require(RS.Shared.Economy) :: any
 local CashPacks = require(RS.Shared.CashPacks)
 local Perks = require(RS.Shared.Perks) :: any
@@ -45,6 +49,16 @@ local portraits: { any } = {}
 local nav: { [string]: any } = {}
 local compact = false
 local scrollTween: Tween? = nil
+-- The group offer at the top of Featured (nil while Config.Group.Id is 0), its texts and button.
+local groupCard: Frame? = nil
+local groupButton: any = nil
+local groupTitle: TextLabel? = nil
+local groupBody: TextLabel? = nil
+local GROUP_CARD_HEIGHT = 150
+-- Already in the group when the game started (checked here, only to hide the offer; the reward
+-- itself is the server's call): they are not shown it.
+local alreadyMember = false
+local GROUP_COLOR = Color3.fromRGB(139, 46, 250)
 
 local PASS_ART: { [string]: any } = {
 	DoubleMiles = { "2x Cash", Art.Miles, BLUE, "Double your cash, forever!", "x2" },
@@ -370,6 +384,20 @@ local function layout()
 			local columns = if name == "Featured" then 1 elseif name == "Passes" then (if compact then 1 else 2) else (if compact then 2 else 4)
 			local bodyY = 0
 			if name == "Featured" then
+				local offer = groupCard
+				if offer then
+					offer.Visible = player:GetAttribute("GroupRewardClaimed") ~= true and not alreadyMember
+					if offer.Visible then
+						offer.Size, offer.Position = UDim2.new(1, -10, 0, GROUP_CARD_HEIGHT), UDim2.fromOffset(5, 0)
+						if groupTitle then groupTitle.TextSize = if compact then 32 else 46 end
+						if groupBody then groupBody.TextSize = if compact then 22 else 30 end
+						if groupButton then
+							groupButton.Root.Size = UDim2.fromOffset(if compact then 150 else 220, 84)
+							groupButton.Root.Position = UDim2.new(1, if compact then -166 else -244, 0.5, -42)
+						end
+						bodyY += GROUP_CARD_HEIGHT + 24
+					end
+				end
 				for _, card in section.Cards do
 					card.Frame.Size, card.Frame.Position = UDim2.new(1, -10, 0, card.Height), UDim2.fromOffset(5, bodyY)
 					if card.Title then card.Title.TextSize = if compact then 35 else 48 end
@@ -540,6 +568,83 @@ function Shop.Start()
 		end
 	end
 	for _, data in Config.Passes do if not data.Hidden then pass({ Data = data, Section = "Passes", Pass = true }) end end
+	if GroupConfig.Id ~= 0 then
+		-- JOIN OUR GROUP: Roblox's own join prompt, then the server checks membership and gives the
+		-- suitcase. Players already in the group when the game starts are not shown it.
+		local root, f = V.Panel(sections.Featured.Body, "GroupOffer", GROUP_COLOR)
+		root.ZIndex = 3
+		local burst = V.Burst(f, UDim2.fromOffset(150, 150), UDim2.new(0, 88, 0.5, 0))
+		burst.ImageTransparency = 0.1
+		-- The real Epic suitcase (ReplicatedStorage.SuitcasePreviews, as the daily reward shows it),
+		-- turning slowly; the hatch icon when there is no model.
+		local previews = RS:FindFirstChild("SuitcasePreviews")
+		local source = previews and previews:FindFirstChild(GroupConfig.RewardRarity)
+		if source and source:IsA("Model") then
+			local view = Instance.new("ViewportFrame")
+			view.Name, view.BackgroundTransparency, view.ZIndex = "Suitcase", 1, 12
+			view.Size, view.Position = UDim2.fromOffset(130, 130), UDim2.new(0, 23, 0.5, -65)
+			view.Ambient, view.LightColor, view.LightDirection = Color3.fromRGB(205, 205, 215), Color3.new(1, 1, 1), Vector3.new(-0.4, -1, -0.6)
+			view.Parent = f
+			local world = Instance.new("WorldModel")
+			world.Parent = view
+			local model = source:Clone()
+			for _, node in model:GetDescendants() do
+				if node:IsA("Script") or node:IsA("LocalScript") or node:IsA("ProximityPrompt") or node:IsA("BillboardGui") then
+					node:Destroy()
+				elseif node:IsA("BasePart") then
+					node.Anchored = true
+				end
+			end
+			model:PivotTo(CFrame.new())
+			model.Parent = world
+			local _, size = model:GetBoundingBox()
+			local reach = math.max(size.X, size.Y, size.Z)
+			local camera = Instance.new("Camera")
+			camera.FieldOfView = 30
+			camera.CFrame = CFrame.lookAt(Vector3.new(0, reach * 0.35, reach * 2.6), Vector3.zero)
+			camera.Parent = view
+			view.CurrentCamera = camera
+			V.Animate(view, function(t: number) model:PivotTo(CFrame.Angles(0, t * 0.8, 0)) end)
+		else
+			local icon = V.Image(f, "Suitcase", Art.Hatch, UDim2.fromOffset(100, 100), UDim2.new(0, 38, 0.5, -50), 12)
+			V.Float(icon, 3, 7)
+		end
+		local title = V.Text(f, "Title", "JOIN OUR GROUP", UDim2.new(1, -420, 0, 52), UDim2.fromOffset(165, 22), 46, nil, true)
+		title.ZIndex = 12
+		local body = V.Text(f, "Body", `Get a FREE {string.upper(GroupConfig.RewardRarity)} SUITCASE!`, UDim2.new(1, -420, 0, 40), UDim2.fromOffset(165, 80), 30, Color3.fromRGB(255, 225, 90), true)
+		body.ZIndex = 12
+		groupTitle, groupBody = title, body
+		groupButton = V.Button(f, "Join", UDim2.fromOffset(220, 84), UDim2.new(1, -244, 0.5, -42), 40)
+		V.SetButton(groupButton, "JOIN", true, false)
+		groupButton.Robux.Visible = false
+		local asking = false
+		groupButton.Root.Activated:Connect(function()
+			if asking or player:GetAttribute("GroupRewardClaimed") == true then return end
+			asking = true
+			V.SetButton(groupButton, "...", false, false)
+			task.spawn(function()
+				local ok, status = pcall(GroupService.PromptJoinAsync, GroupService, GroupConfig.Id)
+				local result = if ok and typeof(status) == "EnumItem" then status.Name else "None"
+				local remote = RS:WaitForChild("Remotes"):FindFirstChild("ClaimGroupReward") :: RemoteEvent?
+				if remote and result ~= "None" then remote:FireServer(result) elseif remote then remote:FireServer("None") end
+				task.wait(1)
+				asking = false
+				if groupButton then
+					V.SetButton(groupButton, "JOIN", true, false)
+					groupButton.Robux.Visible = false
+				end
+			end)
+		end)
+		groupCard = root
+		player:GetAttributeChangedSignal("GroupRewardClaimed"):Connect(layout)
+		task.spawn(function()
+			local ok, member = pcall(player.IsInGroupAsync, player, GroupConfig.Id)
+			if ok and member then
+				alreadyMember = true
+				layout()
+			end
+		end)
+	end
 	-- A copy left in the place (saved from a Studio preview) would blur the world for good.
 	for _, stale in Lighting:GetChildren() do
 		if stale.Name == "ShopGlassBlur" and stale:IsA("BlurEffect") then stale:Destroy() end

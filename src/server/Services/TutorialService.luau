@@ -1,13 +1,15 @@
 --!strict
--- The first-time tutorial. A new player's first trip into the terminal is a fixed run
--- (Config.Tutorial): an empty corridor, a waiting room whose lights go out (the flashlight), a
--- STAFF ONLY room with its keycard and a rare suitcase, and a corridor with EXIT. Back in the
--- hangar: buy the first upgrades, hatch a ghost, then learn the terminal and income loop.
+-- The first-time tutorial. A new player starts straight in a fixed run (Config.Tutorial), without
+-- seeing the hangar first (the client's LoadingScreen stays up until then): an empty corridor, a
+-- waiting room whose lights go out (the flashlight), a STAFF ONLY room with its keycard and a rare
+-- suitcase, and a corridor with EXIT. Back in the hangar: hatch and release a ghost, then one
+-- "ready for your next run?" whose CONTINUE puts the player in front of the first terminal.
+-- Upgrades are left to the "you can afford" nudge after the tutorial (LobbyNudgesController).
 --
 -- The server owns the step (TutorialStep on the Player, saved by DataService) and where it points
 -- (TutorialTarget, a position, or nil). Clients only draw the arrows. A step moves on when what it
 -- asks for is true, checked often, so doing things out of order (the suitcase before the keycard)
--- is fine. Fainting or leaving mid-run starts again from the terminal.
+-- is fine. Leaving mid-run starts the tutorial's run again.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -28,13 +30,18 @@ local ItemService = require(Services:WaitForChild("ItemService") :: ModuleScript
 local MalaiseService = require(Services:WaitForChild("MalaiseService") :: ModuleScript) :: any
 local DataService = require(Services:WaitForChild("DataService") :: ModuleScript) :: any
 local Funnels = require(Services.Parent.Util.AnalyticsFunnels)
+local Teleport = require(Services.Parent.Util.Teleport)
 
 local TutorialService = {}
 
 -- In order. The run's steps (Door1 to Exit) only make sense inside the tutorial's run.
 local RUN_STEPS = { Door1 = true, Flashlight = true, PizzaPickup = true, PizzaEat = true, Door2 = true, Keycard = true, Suitcase = true, Door3 = true, Exit = true }
-local INFO_STEPS = { FirstDoor = "Income", Income = "UpgradeShop", UpgradeShop = "OtherDoors", OtherDoors = "Collection", Collection = "Done" }
+-- Saves from the older, longer tutorial: its upgrade lessons and hangar explanations.
+local LEGACY_STEPS = { UpgradeBattery = "Hatch", UpgradeMalaise = "Hatch", FirstDoor = "NextRun", Income = "NextRun",
+	UpgradeShop = "NextRun", OtherDoors = "NextRun", Collection = "NextRun" }
 local stepStarted: { [Player]: number } = {}
+-- A start of the tutorial's run under way (RunService.Enter yields while the rooms are built).
+local entering: { [Player]: boolean } = {}
 
 local function getStep(player: Player): string?
 	return player:GetAttribute("TutorialStep") :: string?
@@ -58,10 +65,24 @@ local function getGate(first: boolean): Model?
 	return hangar and hangar:FindFirstChild("TerminalGate") :: Model?
 end
 
-local function shopPosition(): Vector3?
+-- In front of the first terminal, facing it: on the side towards the hangar's red carpet (where
+-- players walk up to the gates), or along the gate's own front when there is no carpet.
+local function frontOfFirstGate(): CFrame?
+	local gate = getGate(true)
+	local root = gate and gate.PrimaryPart
+	if not root then return nil end
 	local hangar = workspace:FindFirstChild("Hangar")
-	local shop = hangar and hangar:FindFirstChild("Shop") :: Model?
-	return shop and shop.PrimaryPart and shop.PrimaryPart.Position
+	local decor = hangar and hangar:FindFirstChild("Decor")
+	local carpet = decor and decor:FindFirstChild("Carpet")
+	local away = root.CFrame.LookVector
+	if carpet and carpet:IsA("BasePart") then
+		local flat = Vector3.new(carpet.Position.X - root.Position.X, 0, carpet.Position.Z - root.Position.Z)
+		if flat.Magnitude > 0.1 then away = flat.Unit end
+	end
+	away = Vector3.new(away.X, 0, away.Z)
+	away = if away.Magnitude > 0.1 then away.Unit else Vector3.new(0, 0, 1)
+	local spot = Vector3.new(root.Position.X, root.Position.Y - root.Size.Y / 2 + 3, root.Position.Z) + away * Config.NextRunDistance
+	return CFrame.lookAt(spot, Vector3.new(root.Position.X, spot.Y, root.Position.Z))
 end
 
 local function awardExtractionCash(player: Player)
@@ -122,6 +143,7 @@ local function check(player: Player, step: string): (boolean, Vector3?)
 	local run = RunService.GetRun(player)
 	local tutorialRun = run and run.tutorial
 	if step == "Terminal" then
+		-- Normally entered at once (refresh); the arrows to the gate only if that could not happen.
 		local gate = getGate(true)
 		return tutorialRun == true, if run then nil else gate and gate.PrimaryPart and gate.PrimaryPart.Position
 	end
@@ -190,18 +212,8 @@ local function check(player: Player, step: string): (boolean, Vector3?)
 		-- Moves on when the ghost is out (OnGhostReleased).
 		local machine = getBusyMachine(cell)
 		return false, machine and machine.Position
-	elseif step == "UpgradeBattery" or step == "UpgradeMalaise" then
-		local upgrade = if step == "UpgradeBattery" then Config.UpgradeOrder[1] else Config.UpgradeOrder[2]
-		return (player:GetAttribute(`Upgrade_{upgrade}`) or 0) >= 1, shopPosition()
-	elseif step == "FirstDoor" then
-		local gate = getGate(true)
-		return false, gate and gate.PrimaryPart and gate.PrimaryPart.Position
-	elseif step == "UpgradeShop" then
-		return false, shopPosition()
-	elseif step == "OtherDoors" then
-		local gate = getGate(false)
-		return false, gate and gate.PrimaryPart and gate.PrimaryPart.Position
 	end
+	-- NextRun moves on with its CONTINUE (TutorialContinue).
 	return false, nil
 end
 
@@ -216,9 +228,18 @@ local NEXT = {
 	Suitcase = "Door3",
 	Door3 = "Exit",
 	Hatch = "Release",
-	UpgradeBattery = "UpgradeMalaise",
-	UpgradeMalaise = "Hatch",
 }
+
+-- The tutorial's run, straight away: a new player never waits in the hangar first.
+local function enterTutorialRun(player: Player)
+	if entering[player] or RunService.GetRun(player) or RunService.IsInTransition(player) then return end
+	entering[player] = true
+	task.spawn(function()
+		local ok, failure = pcall(RunService.Enter, player)
+		if not ok then warn(`[TutorialService] {player.Name}: could not start the tutorial run: {failure}`) end
+		entering[player] = nil
+	end)
+end
 
 local function refresh(player: Player)
 	if player:GetAttribute("DataLoaded") ~= true or player:GetAttribute("ExitBlackout") == true then return end
@@ -226,6 +247,9 @@ local function refresh(player: Player)
 	if step and step ~= "Done" then
 		Funnels.Onboarding(player, step)
 		stepStarted[player] = stepStarted[player] or os.clock()
+	end
+	if step == "Terminal" then
+		enterTutorialRun(player)
 	end
 	-- A few at once when several asks are already met (the suitcase was taken first).
 	for _ = 1, 10 do
@@ -250,24 +274,26 @@ local function repair(player: Player)
 	if not step or step == "Done" then
 		return
 	end
+	if LEGACY_STEPS[step] then
+		step = LEGACY_STEPS[step]
+		setStep(player, step, false)
+	end
 	if RUN_STEPS[step] and not RunService.GetRun(player) then
 		setStep(player, "Terminal")
 		return
 	end
 	local cell = getCell(player)
-	-- Resume older saves that had already extracted before the upgrade lesson existed.
+	-- Older saves that had already extracted before the extraction cash existed still get it.
 	if cell and (step == "Hatch" or step == "Release") and (getRackSuitcase(cell) or getBusyMachine(cell)) then
 		local profile = DataService.GetProfile(player)
 		local rewards = profile and profile.Data.TutorialRewards
 		if profile and (not rewards or not rewards.ExtractionCash) then
 			awardExtractionCash(player)
-			setStep(player, "UpgradeBattery")
 			profile:Save()
-			return
 		end
 	end
 	if cell and (step == "Hatch" or step == "Release") and not getRackSuitcase(cell) and not getBusyMachine(cell) then
-		setStep(player, if (cell:GetAttribute("MilesRate") or 0) > 0 then "FirstDoor" else "Terminal")
+		setStep(player, if (cell:GetAttribute("MilesRate") or 0) > 0 then "NextRun" else "Terminal")
 	end
 end
 
@@ -324,46 +350,7 @@ local function setupDebugCommand()
 	command.Parent = TextChatService
 end
 
--- A new player's first character, moved from the hangar's SpawnLocation onto the red carpet
--- in front of the gates, so the walk to the first door is short. Waits for the save (the step).
-local function carpetArrival(): CFrame?
-	local hangar = workspace:FindFirstChild("Hangar")
-	local decor = hangar and hangar:FindFirstChild("Decor")
-	local carpet = decor and decor:FindFirstChild("Carpet")
-	if not carpet or not carpet:IsA("BasePart") then return nil end
-	local spot = carpet.Position + Vector3.new(0, carpet.Size.Y / 2 + 3, -Config.CarpetSpawnAhead)
-	return CFrame.lookAt(spot, spot + Vector3.new(0, 0, -1))
-end
-
-local function moveFirstSpawn(player: Player, character: Model)
-	while player.Parent and character.Parent and player:GetAttribute("DataLoaded") ~= true do
-		task.wait(0.1)
-	end
-	if not player.Parent or not character.Parent or getStep(player) ~= "Terminal" or RunService.GetRun(player) then return end
-	local root = character:WaitForChild("HumanoidRootPart", 5) :: BasePart?
-	local spawnLocation = workspace:FindFirstChildWhichIsA("SpawnLocation", true)
-	local arrival = carpetArrival()
-	if not root or not arrival or not character.Parent then return end
-	if spawnLocation and (root.Position - spawnLocation.Position).Magnitude > Config.SpawnMoveRadius then return end
-	character:PivotTo(arrival)
-	print(`[TutorialService] {player.Name}: first spawn on the carpet`)
-end
-
-local function watchFirstSpawn(player: Player)
-	if player.Character then
-		task.spawn(moveFirstSpawn, player, player.Character)
-		return
-	end
-	local connection: RBXScriptConnection
-	connection = player.CharacterAdded:Connect(function(character: Model)
-		connection:Disconnect()
-		moveFirstSpawn(player, character)
-	end)
-end
-
 function TutorialService.Init()
-	Players.PlayerAdded:Connect(watchFirstSpawn)
-	for _, player in Players:GetPlayers() do task.spawn(watchFirstSpawn, player) end
 	RunService.SetTutorialProvider(function(player: Player): boolean
 		return getStep(player) == "Terminal"
 	end)
@@ -376,7 +363,7 @@ function TutorialService.Init()
 		local delivered = (player:GetAttribute("LastRunSuitcases") :: number?) or 0
 		if kind == "Extracted" and delivered > 0 then
 			awardExtractionCash(player)
-			setStep(player, "UpgradeBattery")
+			setStep(player, "Hatch")
 			local profile = DataService.GetProfile(player)
 			if profile then profile:Save() end
 		else
@@ -385,7 +372,7 @@ function TutorialService.Init()
 	end)
 	HatchService.OnGhostReleased(function(player: Player)
 		if getStep(player) == "Release" then
-			setStep(player, "FirstDoor")
+			setStep(player, "NextRun")
 		end
 	end)
 	ItemService.OnPizzaTaken(function(player: Player, slice: Model)
@@ -402,16 +389,20 @@ function TutorialService.Init()
 		end
 	end)
 	local continueRemote = (ReplicatedStorage:WaitForChild("Remotes") :: Folder):WaitForChild("TutorialContinue") :: RemoteEvent
+	-- "Ready for your next run?" CONTINUE: in front of the first terminal, and the tutorial is over.
 	continueRemote.OnServerEvent:Connect(function(player: Player, requested: unknown)
-		local step = getStep(player)
-		if typeof(requested) ~= "string" or requested ~= step or not INFO_STEPS[requested]
-			or RunService.GetRun(player) or player:GetAttribute("ExitBlackout") == true
+		if typeof(requested) ~= "string" or requested ~= "NextRun" or getStep(player) ~= "NextRun"
+			or RunService.GetRun(player) or RunService.IsInTransition(player) or player:GetAttribute("ExitBlackout") == true
 			or os.clock() - (stepStarted[player] or os.clock()) < Config.InfoReadSeconds then return end
-		local nextStep = INFO_STEPS[requested]
-		if nextStep == "Done" then TutorialService.Finish(player, "completed") else setStep(player, nextStep) end
-		refresh(player)
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local front = frontOfFirstGate()
+		if character and humanoid and humanoid.Health > 0 and front then
+			task.spawn(Teleport.To, character, front)
+		end
+		TutorialService.Finish(player, "completed")
 	end)
-	Players.PlayerRemoving:Connect(function(player) stepStarted[player] = nil end)
+	Players.PlayerRemoving:Connect(function(player) stepStarted[player] = nil; entering[player] = nil end)
 	local skip = (ReplicatedStorage:WaitForChild("Remotes") :: Folder):WaitForChild("TutorialSkip") :: RemoteEvent
 	skip.OnServerEvent:Connect(function(player: Player)
 		if not isActive(player) then

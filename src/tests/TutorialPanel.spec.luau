@@ -16,7 +16,7 @@ return function(source: string, parent: Instance): any
 	local title = Instance.new("TextLabel"); title.Font = Enum.Font.FredokaOne; title.Parent = panel
 	local body = Instance.new("TextLabel"); body.Font = Enum.Font.GothamMedium; body.TextWrapped = true; body.Parent = panel
 	local button = Instance.new("TextButton"); button.Parent = panel
-	local info = { FirstDoor = true, Income = true, UpgradeShop = true, OtherDoors = true, Collection = true }
+	local info = { NextRun = true }
 	local checks, failures = 0, {}
 	for _, size in { Vector2.new(320, 568), Vector2.new(390, 844), Vector2.new(667, 375), Vector2.new(844, 390) } do
 		viewport.Size = UDim2.fromOffset(size.X, size.Y)

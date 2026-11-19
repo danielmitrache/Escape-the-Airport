@@ -21,6 +21,8 @@ local SeatAvailability = require(script.Parent.Parent.Util.SeatAvailability)
 local RoomLayout = require(script.Parent.Parent.Util.RoomLayout)
 local PropPlacement = require(script.Parent.Parent.Util.PropPlacement)
 local SeatConfig = (require(Shared.Config) :: any).Seat
+local Assist = require(script.Parent.Parent.Util.NewPlayerAssist)
+local MainTerminalDressing = require(script.Parent.Parent.Util.MainTerminalDressing)
 
 -- RunService's Run; kept loose here, as RunService requires this module.
 type Run = any
@@ -256,6 +258,16 @@ local function spawnRugs(run: Run, room: Model, index: number)
 		return
 	end
 	local top = floor.CFrame * CFrame.new(0, floor.Size.Y / 2, 0)
+	-- Rugs are not queryable, so isFloorClear cannot see the one already laid: kept apart by hand
+	-- (two on top of each other flickered).
+	local laid: { Part } = {}
+	local function apart(cframe: CFrame, size: Vector3): boolean
+		for _, other in laid do
+			local gap = Vector3.new(other.Position.X - cframe.Position.X, 0, other.Position.Z - cframe.Position.Z).Magnitude
+			if gap < (size.Magnitude + other.Size.Magnitude) / 2 + 1 then return false end
+		end
+		return true
+	end
 	for _ = 1, rng:NextInteger(1, Config.RugMaxPerRoom) do
 		local rug = Instance.new("Part")
 		rug.Name = "Rug"
@@ -278,9 +290,10 @@ local function spawnRugs(run: Run, room: Model, index: number)
 			local area = top
 				* CFrame.new(rng:NextNumber(-reachX, reachX), 0.035, rng:NextNumber(-reachZ, reachZ))
 				* CFrame.Angles(0, yaw, 0)
-			if isFloorClear(room, area, size) then
+			if apart(area, size) and isFloorClear(room, area, size) then
 				rug.CFrame = area
 				rug.Parent = room
+				table.insert(laid, rug)
 				break
 			end
 		end
@@ -447,7 +460,9 @@ local function generateNext(run: Run): boolean
 	local fixed = if fixedName then templatesByName[fixedName] else nil
 	-- If none of the due recording gaps fit, use an ordinary room and keep the gap due.
 	for pass = 1, 3 do
-		local candidates = if fixed then { fixed } else getCandidates(run, state, index, pass == 1, Progression.RequiresExit(run, index), pass == 3)
+		-- A new player's first runs prefer rooms that can hold an EXIT (dropped on the last pass).
+		local needsExit = Progression.RequiresExit(run, index) or (pass < 3 and Assist.DenseExits(run, index))
+		local candidates = if fixed then { fixed } else getCandidates(run, state, index, pass == 1, needsExit, pass == 3)
 		-- Balanced selection may try several less-used large rooms before a smaller one fits.
 		-- Exhaust the eligible alternatives once before relaxing variety or failing generation.
 		for _ = 1, math.max(Config.MaxPlacementAttempts, #candidates) do
@@ -479,7 +494,10 @@ local function generateNext(run: Run): boolean
 					state.gimmicks[district] = (state.gimmicks[district] or 0) + 1
 				end
 				state.usedCount[template.Name] = (state.usedCount[template.Name] or 0) + 1
-				if not run.tutorial then RoomArt.Apply(room, index, run.seed) end
+				if not run.tutorial then
+					RoomArt.Apply(room, index, run.seed)
+					MainTerminalDressing.Strip(room)
+				end
 				if previous and not run.tutorial then RoomArt.SetDestination(previous, room) end
 				-- Belts carry players along their own axis, which turned with the room.
 				for _, belt in room:GetDescendants() do
@@ -492,6 +510,9 @@ local function generateNext(run: Run): boolean
 				-- No line of sight: on phones the camera sits behind the player, and its ray to the door's
 				-- centre hits the frame, so the prompt never showed. Only the current door's is on anyway.
 				prompt.RequiresLineOfSight = false
+				-- Doors open on their own as players come up to them (Start); the prompt stays (others
+				-- read it as "the current door") but is not drawn.
+				prompt.Style = Enum.ProximityPromptStyle.Custom
 				prompt.Enabled = index == state.currentDoor and not isDeadEnd(run, index)
 				local openSound = Instance.new("Sound")
 				openSound.Name = "OpenSound"
@@ -522,8 +543,15 @@ local function generateNext(run: Run): boolean
 				end
 				room:SetAttribute("UsableSeatCount", SeatAvailability.Count(room))
 				room.Parent = run.rooms
+				-- Now that everything added on generation is there and the room stands in the world.
+				MainTerminalDressing.ResolveOverlaps(room)
 				spawnRugs(run, room, index)
-				ensureTarmac(run, target.Position)
+				-- Only the terminal above ground has windows onto the tarmac. Below it (the baggage halls
+				-- and on) the rooms go down through the tarmac's level: a run that starts there would
+				-- show it as a black floor floating across the room (players saw it at gate 11).
+				if Revamp.DistrictIndex(index) == 1 then
+					ensureTarmac(run, target.Position)
+				end
 
 				state.rooms[index] = room
 				local center, size = room:GetBoundingBox()
@@ -898,10 +926,39 @@ function RoomService.Init()
 	startOffset = Config.StartCFrame * CFrame.new(0, (templates[1].PrimaryPart :: BasePart).Size.Y / 2, 0)
 end
 
+-- The current door of a run opens by itself for a player who comes up to it (onDoorTriggered does
+-- every check, as for its prompt).
+local function autoOpenDoors()
+	for run in activeRuns do
+		if run.ended or not run.data.Rooms then continue end
+		local state = getState(run)
+		local index = state.currentDoor
+		local room = state.rooms[index]
+		if not room or state.doorsLocked or isDeadEnd(run, index) then continue end
+		local panel = getPanel(room)
+		for _, player in table.clone(run.players) do
+			local character = player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if root and player:GetAttribute("Spectating") ~= true and player:GetAttribute("Hidden") ~= true
+				and (root.Position - panel.Position).Magnitude <= Config.DoorAutoOpenDistance then
+				onDoorTriggered(run, index, player)
+				if state.currentDoor ~= index then break end
+			end
+		end
+	end
+end
+
 function RoomService.Start()
 	Players.PlayerRemoving:Connect(function(player: Player)
 		for run in activeRuns do
 			getState(run).lastKnownRoom[player] = nil
+		end
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(Config.DoorAutoOpenInterval)
+			local ok, failure = pcall(autoOpenDoors)
+			if not ok then warn(`[RoomService] auto-open: {failure}`) end
 		end
 	end)
 	task.spawn(function()

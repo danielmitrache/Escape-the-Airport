@@ -51,48 +51,37 @@ local fitInstructions: () -> ()
 local focusTarget: GuiObject? = nil
 local stepBegan = 0
 local worldMarks: { [Instance]: Highlight } = {}
-local INFO_STEPS = { FirstDoor = true, Income = true, UpgradeShop = true, OtherDoors = true, Collection = true }
+-- Steps that move on with CONTINUE instead of something done in the world.
+local INFO_STEPS = { NextRun = true }
 local MESSAGES = {
 	Terminal = { "YOUR FIRST RUN", "Enter the first terminal to search for lost suitcases." },
 	Door1 = { "OPEN THE DOOR", "Follow the arrows and open the next door." },
 	Flashlight = { "IT'S DARK IN HERE", "Turn on your flashlight to see where you are going." },
-	PizzaPickup = { "EAT PIZZA TO REDUCE MALAISE", "Take the pizza slice on the floor. Save it for when you need it." },
-	PizzaEat = { "EAT PIZZA TO REDUCE MALAISE", "Press G to eat the slice you are carrying." },
-	Door2 = { "FEELING BETTER? KEEP GOING", "Pizza lowers Malaise. Follow the arrows to the next door." },
+	PizzaPickup = { "PIZZA MAKES YOU LESS SCARED", "Pick up the pizza on the floor." },
+	PizzaEat = { "EAT THE PIZZA", "Press G to eat it. Your fear goes down." },
+	Door2 = { "FEELING BETTER? KEEP GOING", "Follow the arrows to the next door." },
 	Keycard = { "FIND THE KEYCARD", "The STAFF ONLY door is locked. Find its keycard." },
 	Suitcase = { "TAKE THE SUITCASE", "Bring suitcases home to hatch your own ghosts." },
 	Door3 = { "UNLOCK THE DOOR", "Use the keycard to open the way to EXIT." },
 	Exit = { "EXTRACT WITH YOUR LOOT", "Use EXIT to bring your suitcase safely back to the hangar." },
-	UpgradeBattery = { "YOUR FIRST UPGRADE", "You have $6,000 for upgrades. Buy Bigger Battery for $3,000." },
-	UpgradeMalaise = { "PREPARE FOR LONGER RUNS", "Buy Malaise Resistance for $3,000." },
 	Hatch = { "HATCH YOUR FIRST GHOST", "Follow the arrows to your suitcase and place it in an incubator." },
-	Release = { "RELEASE YOUR GHOST", "Your first hatch takes only 10 seconds. Release it when it is ready." },
-	FirstDoor = { "THIS IS WHERE YOU FIND GHOSTS", "Enter this terminal, find suitcases and extract to bring new ghosts home." },
-	Income = { "GHOSTS PRODUCE CASH", "Active ghosts in your cell earn cash automatically. Better ghosts produce more." },
-	UpgradeShop = { "UPGRADE TO GO FURTHER", "Buy upgrades at this desk to survive longer and reach deeper rooms." },
-	OtherDoors = { "GO DEEPER FOR RARER GHOSTS", "Reach deeper gates to unlock these terminals and find rarer ghosts." },
-	Collection = { "COLLECT EVERY GHOST", "Open the Index to see your collection. Find them all!" },
+	Release = { "RELEASE YOUR GHOST", "Wait 5 seconds, then release it." },
+	NextRun = { "READY FOR YOUR NEXT RUN?", "Find more suitcases and bring them home to hatch more ghosts." },
 }
 local MOBILE_MESSAGES = {
 	Terminal = { "YOUR FIRST RUN", "Enter the first terminal to find suitcases." },
 	Door1 = { "OPEN THE DOOR", "Follow the arrows to the next door." },
 	Flashlight = { "USE YOUR FLASHLIGHT", "Tap Use to turn on your flashlight." },
 	PizzaPickup = { "PICK UP THE PIZZA", "Tap TAKE on the slice to pick it up." },
-	PizzaEat = { "EAT PIZZA", "Tap EAT to reduce Malaise." },
-	Door2 = { "KEEP GOING", "Pizza lowers Malaise. Open the next door." },
+	PizzaEat = { "EAT PIZZA", "Tap EAT. Your fear goes down." },
+	Door2 = { "KEEP GOING", "Open the next door." },
 	Keycard = { "FIND THE KEYCARD", "Use it to unlock the STAFF ONLY door." },
 	Suitcase = { "TAKE THE SUITCASE", "Extract with it to hatch a ghost." },
 	Door3 = { "UNLOCK THE DOOR", "Use the keycard and head to EXIT." },
 	Exit = { "EXTRACT YOUR LOOT", "Use EXIT to bring the suitcase home." },
-	UpgradeBattery = { "BUY BIGGER BATTERY", "Buy the highlighted $3,000 upgrade." },
-	UpgradeMalaise = { "BUY MALAISE RESISTANCE", "Spend your remaining $3,000 here." },
 	Hatch = { "HATCH YOUR GHOST", "Put your suitcase in an incubator." },
-	Release = { "RELEASE YOUR GHOST", "Wait 10 seconds, then release it." },
-	FirstDoor = { "FIND MORE GHOSTS", "Enter here. Find suitcases and extract." },
-	Income = { "GHOSTS EARN CASH", "Active ghosts earn cash automatically." },
-	UpgradeShop = { "GO FURTHER", "Buy upgrades here to survive longer." },
-	OtherDoors = { "FIND RARER GHOSTS", "Go deeper to unlock rarer ghosts and terminals." },
-	Collection = { "COLLECT THEM ALL", "Check the Index and find every ghost." },
+	Release = { "RELEASE YOUR GHOST", "Wait 5 seconds, then release it." },
+	NextRun = { "READY FOR YOUR NEXT RUN?", "Find more suitcases to hatch more ghosts." },
 }
 -- The last path worked out (PathfindingService), for which target, and whether a new one is due.
 local cachedPath: { Vector3 }? = nil
@@ -313,35 +302,12 @@ local function getUiTarget(step: string): GuiObject?
 		local belt = playerGui:FindFirstChild("ToolbeltHUD")
 		local row = belt and belt:FindFirstChild("Row")
 		return row and row:FindFirstChild("Flashlight") :: GuiObject?
-	elseif step == "Income" then
-		local hud = playerGui:FindFirstChild("MilesHUD")
-		return hud and hud:FindFirstChild("Wallet") :: GuiObject?
-	elseif step == "Collection" then
-		local hud = playerGui:FindFirstChild("HangarMenuHUD")
-		return hud and hud:FindFirstChild("IndexButton") :: GuiObject?
-	elseif step == "UpgradeBattery" or step == "UpgradeMalaise" then
-		local shop = playerGui:FindFirstChild("ShopHUD") :: ScreenGui?
-		local window = shop and shop.Enabled and shop:FindFirstChild("Window")
-		local list = window and window:FindFirstChild("List")
-		local card = list and list:FindFirstChild(if step == "UpgradeBattery" then "Card_Battery" else "Card_Malaise")
-		return card and card:FindFirstChild("Buy") :: GuiObject?
 	end
 	return nil
 end
 
 local function refreshWorldFocus(step: string, active: boolean)
 	local found: { [Instance]: boolean } = {}
-	local hangar = workspace:FindFirstChild("Hangar")
-	if active and hangar then
-		for _, model in hangar:GetChildren() do
-			local start = model:GetAttribute("TerminalStartGate")
-			if model:IsA("Model") and ((step == "FirstDoor" and start == 1)
-				or (step == "OtherDoors" and typeof(start) == "number" and start > 1)
-				or ((step == "UpgradeShop" or step == "UpgradeBattery" or step == "UpgradeMalaise") and model.Name == "Shop")) then
-				found[model] = true
-			end
-		end
-	end
 	if active and step == "PizzaPickup" then
 		local runs = workspace:FindFirstChild("Runs")
 		local id = player:GetAttribute("RunId")
@@ -423,30 +389,21 @@ local function refreshUi()
 			if step == "Flashlight" then
 				instructionBody.Text = `Press {name(Enum.KeyCode.ButtonL2)} to turn on your flashlight.`
 			elseif step == "PizzaPickup" then
-				instructionBody.Text = `Press {name(Enum.KeyCode.ButtonY)} near the slice to pick it up. Then eat it to lower Malaise.`
+				instructionBody.Text = `Press {name(Enum.KeyCode.ButtonY)} near the pizza to pick it up.`
 			elseif step == "PizzaEat" then
 				instructionBody.Text = `Press {name(Enum.KeyCode.ButtonB)} to eat the slice you are carrying.`
-			elseif step == "Collection" then
-				instructionBody.Text = `Press {name(Enum.KeyCode.DPadLeft)} to open the Index. Find them all!`
-			elseif step == "UpgradeBattery" or step == "UpgradeMalaise" then
-				instructionBody.Text = message[2] .. ` Press {name(Enum.KeyCode.ButtonX)} at the desk, then {name(Enum.KeyCode.ButtonA)} to buy.`
 			end
 		elseif step == "PizzaPickup" and not touch then
-			instructionBody.Text = "Press R near the slice to pick it up. Then eat it to lower Malaise."
+			instructionBody.Text = "Press R near the pizza to pick it up."
 		end
 	end
 	nextButton.Visible = active and INFO_STEPS[step] == true
 	fitInstructions()
 	focusTarget = if active then getUiTarget(step) else nil
-	-- On a controller the upgrade to buy is the selected button as soon as the desk window is open,
-	-- not whichever card happens to be first.
-	if gamepad and focusTarget and focusTarget:IsA("GuiButton") and (step == "UpgradeBattery" or step == "UpgradeMalaise")
-		and GuiService.SelectedObject ~= focusTarget then
-		GuiService.SelectedObject = focusTarget
-	end
 	refreshWorldFocus(step, active)
 	local target = getTarget()
-	targetArrow.Visible = active and target ~= nil and focusTarget == nil
+	-- At the suitcase its own yellow marker (NewPlayerAssistController) points at it: not both.
+	targetArrow.Visible = active and target ~= nil and focusTarget == nil and step ~= "Suitcase"
 	if not active then uiFocus.Clear() end
 	if not active or not target then hideArrows() end
 end
@@ -664,14 +621,14 @@ function TutorialController.Start()
 	player:GetAttributeChangedSignal("TutorialStep"):Connect(function()
 		local step = player:GetAttribute("TutorialStep")
 		stepBegan = os.clock()
-		if step == "Done" and lastStep == "Collection" then
+		if step == "Done" and lastStep == "NextRun" then
 			task.spawn(function()
 				while ReleaseCinematic.IsPlaying() do
 					task.wait(0.1)
 				end
 				task.wait(0.4)
 				Feedback.PlaySound(AllConfig.Feedback.RecordSoundId, 0.8)
-				Feedback.Banner("TUTORIAL COMPLETE", "Go deeper. Find rarer ghosts. Complete your collection!", Config.ArrowColor, 1.3)
+				Feedback.Banner("TUTORIAL COMPLETE", "Enter the terminal. Go deeper to find rarer ghosts!", Config.ArrowColor, 1.3)
 			end)
 		elseif step ~= lastStep and step ~= "Done" and lastStep ~= nil then
 			-- Each step done: a small tick.
@@ -715,7 +672,7 @@ function TutorialController.Start()
 		local target = getTarget()
 		if target and not focusTarget then
 			local point, onScreen = workspace.CurrentCamera:WorldToScreenPoint(target + Vector3.new(0, 0.6 + math.abs(math.sin(t * 3)) * 0.15, 0))
-			targetArrow.Visible = onScreen and point.Z > 0
+			targetArrow.Visible = onScreen and point.Z > 0 and player:GetAttribute("TutorialStep") ~= "Suitcase"
 			targetArrow.Position = UDim2.fromOffset(point.X, point.Y)
 		else targetArrow.Visible = false end
 	end)

@@ -272,11 +272,17 @@ local function watchRun(run: Instance?)
 	task.spawn(function()
 		local exterior = run:WaitForChild("Exterior", 10)
 		if exterior then
-			exterior.ChildAdded:Connect(function(part)
+			local function apply(part: Instance)
 				if part:IsA("BasePart") and part.Name == "Tarmac" then
 					part.LocalTransparencyModifier = if tier >= 2 then 1 else 0
 				end
-			end)
+			end
+			exterior.ChildAdded:Connect(apply)
+			-- The folder can arrive after the tier was set, already holding its tarmac (ChildAdded
+			-- does not fire for those): they were left showing, a black floor across the room.
+			for _, part in exterior:GetChildren() do
+				apply(part)
+			end
 		end
 	end)
 	local state = run:WaitForChild("State", 10)

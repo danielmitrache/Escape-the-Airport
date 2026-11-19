@@ -126,7 +126,7 @@ function Controller.Start()
 				local unlocked=Progression.IsUnlocked(best,departure.StartGate)
 				setLocked(gate,loaded and not unlocked)
 				if unlocked and (not markedGate or markedGate.Departure.StartGate<departure.StartGate) then markedGate=gate end
-				gate.Status.Text=if not loaded then "LOADING YOUR DEPARTURES..." elseif unlocked and gate.Model:GetAttribute("BoardingOpen")==true then "BOARDING  /  PLEASE STAND CLEAR" elseif unlocked then "ENTER  /  ACCESS PERMANENT" else `REACH GATE {departure.UnlockGate} TO UNLOCK`
+				gate.Status.Text=if not loaded then "LOADING YOUR DEPARTURES..." elseif unlocked and gate.Model:GetAttribute("BoardingOpen")==true then "BOARDING  /  PLEASE STAND CLEAR" elseif unlocked then "WALK IN TO BOARD  /  ACCESS PERMANENT" else `REACH GATE {departure.UnlockGate} TO UNLOCK`
 				gate.Status.TextColor3=if unlocked then departure.Color else Color3.fromRGB(205,210,224)
 				if gate.Prompt then
 					gate.Prompt.ActionText=if not unlocked then "LOCKED" elseif follower then "LEADER DEPARTS" elseif size>1 then `ENTER WITH PARTY ({size})` else "ENTER"

@@ -140,10 +140,19 @@ local function destroy(run: Run)
 	print(`[RunService] run {run.id} ended`)
 end
 
--- Into the room from its Entrance, above its floor, facing the way through.
+-- Into the room from its Entrance, above its floor, facing the room's door (the way on), level.
 local function getRoomArrival(room: Model): CFrame
 	local entrance = room.PrimaryPart :: BasePart
-	return entrance.CFrame * CFrame.new(0, Config.ArrivalHeight - entrance.Size.Y / 2, -Config.ArrivalDepth)
+	local arrival = entrance.CFrame * CFrame.new(0, Config.ArrivalHeight - entrance.Size.Y / 2, -Config.ArrivalDepth)
+	local door = room:FindFirstChild("Door")
+	local panel = door and door:IsA("Model") and door.PrimaryPart
+	if panel then
+		local target = Vector3.new(panel.Position.X, arrival.Position.Y, panel.Position.Z)
+		if (target - arrival.Position).Magnitude > 1 then
+			return CFrame.lookAt(arrival.Position, target)
+		end
+	end
+	return arrival
 end
 
 local function getHangarArrival(player: Player): CFrame?
@@ -296,6 +305,9 @@ function RunService.End(player: Player, kind: EndKind, reason: string)
 		player:SetAttribute("BestExtractionGate", math.max((player:GetAttribute("BestExtractionGate") :: number?) or 0, clearedGate))
 	end
 	print(`[RunService] {player.Name} {reason} at gate {gate} ({kind})`)
+	-- Why it ended, for analytics when the player leaves the run (FunnelService's RunEnded).
+	run.data.EndReasons = run.data.EndReasons or {}
+	run.data.EndReasons[player] = reason
 	-- Every run pays: Miles for each gate reached, all of them through EXIT, a share after fainting.
 	-- Nothing for leaving the game.
 	local earned = payRun(player, run, kind, gate)

@@ -21,7 +21,7 @@ local ART: {[string]: any} = {
 }
 local DESCRIPTIONS: {[string]: string} = {
 	Battery = "Keep your flashlight on longer.",
-	Malaise = "Base Malaise gain per second. Lower is better.",
+	Malaise = "How fast your fear goes up. Lower is better.",
 	Respirator = "Filters Purge Gas and reduces its slowdown.",
 	Sensor = "Detects nearby entities.",
 	Delay = "Delays The Announcement. Has to recharge after each use.",

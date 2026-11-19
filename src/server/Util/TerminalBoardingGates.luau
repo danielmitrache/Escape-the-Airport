@@ -200,12 +200,7 @@ function BoardingGates.Build(departure: any,tier: number,origin: CFrame): Model
 	local panel=part("Panel",Vector3.new(15.7,11.8,0.7),Vector3.new(0,6.6,0.7),A.Ink)
 	panel.Transparency,panel.CanQuery=1,true
 	model.PrimaryPart=panel
-	local prompt=Instance.new("ProximityPrompt")
-	prompt.Name,prompt.ActionText,prompt.ObjectText="BoardTerminal","ENTER",`{departure.Name} - GATE {departure.StartGate}`
-	prompt.MaxActivationDistance,prompt.RequiresLineOfSight,prompt.HoldDuration=10,false,0.4
-	prompt.Parent=panel
-	local click=Instance.new("ClickDetector")
-	click.MaxActivationDistance,click.Parent=12,panel
+	-- No prompt: the doors open as players walk up and boarding starts in the passage (TerminalService).
 	return model
 end
 

@@ -150,8 +150,57 @@ end
 
 local spawnCard: (lock: Lock, cframe: CFrame, parent: Instance, actionText: string, holdSeconds: number) -> ()
 
+-- In the first rooms (Config.EasyThroughGate) a STAFF ONLY room's keycard lies in plain sight: on
+-- the floor on the way from the entrance to the locked door, beside the line, clear of everything,
+-- with a small glow. Found once the room stands in the world (raycasts); nil when nowhere fits.
+local function findOpenSpot(lock: Lock): CFrame?
+	local room = lock.room
+	local entrance = room:FindFirstChild("Entrance") :: BasePart?
+	local door = room:FindFirstChild("Door") :: Model?
+	local panel = door and door.PrimaryPart
+	if not entrance or not panel or not room:IsDescendantOf(workspace) then return nil end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { room }
+	local overlap = OverlapParams.new()
+	overlap.FilterType = Enum.RaycastFilterType.Include
+	overlap.FilterDescendantsInstances = { room }
+	local from = Vector3.new(entrance.Position.X, panel.Position.Y, entrance.Position.Z)
+	local way = Vector3.new(panel.Position.X - from.X, 0, panel.Position.Z - from.Z)
+	if way.Magnitude < 4 then return nil end
+	local side = way.Unit:Cross(Vector3.yAxis)
+	for _, along in Config.EasyAlong do
+		for _, lateral in Config.EasyLateral do
+			local above = from + way * along + side * lateral
+			local hit = workspace:Raycast(above + Vector3.new(0, 6, 0), Vector3.new(0, -16, 0), params)
+			if hit and hit.Normal.Y > 0.9 then
+				local spot = hit.Position + Vector3.new(0, 0.07, 0)
+				local clear = workspace:GetPartBoundsInBox(CFrame.new(spot + Vector3.new(0, 1.2, 0)), Vector3.new(2.4, 2.2, 2.4), overlap)
+				if #clear == 0 then
+					return CFrame.lookAt(spot, spot + way.Unit) * CFrame.Angles(0, math.rad(25), 0)
+				end
+			end
+		end
+	end
+	return nil
+end
+
 local function spawnHiddenCard(lock: Lock)
 	spawnCard(lock, getHiddenCFrame(lock.point), lock.room, "Search", Config.SearchSeconds)
+	if lock.index > Config.EasyThroughGate then return end
+	-- Moved into the open once the room is in the world (it is placed right after generation).
+	task.defer(function()
+		local card = lock.card
+		local spot = card and findOpenSpot(lock)
+		if not card or not spot or lock.card ~= card then return end
+		card:PivotTo(spot)
+		local part = card.PrimaryPart :: BasePart
+		local prompt = part:FindFirstChildOfClass("ProximityPrompt")
+		if prompt then
+			prompt.ActionText = "Pick up"
+			prompt.HoldDuration = 0
+		end
+	end)
 end
 
 local function takeCard(lock: Lock, player: Player)
@@ -171,10 +220,35 @@ local function takeCard(lock: Lock, player: Player)
 	print(`[KeycardService] {player.Name} took the keycard of room {lock.index}`)
 end
 
+-- Every keycard looks a little enchanted: a very small glow and a few sparkles drifting up.
+local function enchant(card: Model)
+	local part = card.PrimaryPart :: BasePart
+	local glow = Instance.new("PointLight")
+	glow.Name = "CardGlow"
+	glow.Color, glow.Range, glow.Brightness, glow.Shadows = Config.GlowColor, Config.GlowRange, Config.GlowBrightness, false
+	glow.Parent = part
+	local sparkles = Instance.new("ParticleEmitter")
+	sparkles.Name = "CardSparkles"
+	sparkles.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	sparkles.Color = ColorSequence.new(Config.GlowColor, Color3.new(1, 1, 1))
+	sparkles.LightEmission = 1
+	sparkles.LightInfluence = 0
+	sparkles.Rate = Config.SparkleRate
+	sparkles.Lifetime = NumberRange.new(1.2, 2)
+	sparkles.Speed = NumberRange.new(0.3, 0.7)
+	sparkles.SpreadAngle = Vector2.new(25, 25)
+	sparkles.EmissionDirection = Enum.NormalId.Top
+	sparkles.Acceleration = Vector3.new(0, 0.35, 0)
+	sparkles.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.3, 0.18), NumberSequenceKeypoint.new(1, 0) })
+	sparkles.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+	sparkles.Parent = part
+end
+
 spawnCard = function(lock: Lock, cframe: CFrame, parent: Instance, actionText: string, holdSeconds: number)
 	local card = cardPrefab:Clone()
 	card:SetAttribute("KeycardDoorIndex", lock.index)
 	card:PivotTo(cframe)
+	enchant(card)
 	setupPrompt(card, actionText, holdSeconds).Triggered:Connect(function(player: Player)
 		takeCard(lock, player)
 	end)
@@ -403,13 +477,34 @@ local function onRoomGenerated(room: Model, index: number, run)
 	end
 end
 
+-- Someone in the run (the party) carries this lock's keycard: anyone of them can open the door.
+local function partyHolds(run, lock: Lock): boolean
+	for _, member in run.players do
+		if heldLock[member] == lock then return true end
+	end
+	return false
+end
+
+-- Said once in a while to whoever stands at a STAFF ONLY door nobody can open yet.
+local lastLockedNotice: { [Player]: number } = {}
+local function noticeLocked(player: Player)
+	local now = os.clock()
+	if now - (lastLockedNotice[player] or -math.huge) < Config.LockedNoticeSeconds then return end
+	lastLockedNotice[player] = now
+	Feedback.Send(player, "PurchaseFailed", { reason = "FIND THE KEYCARD FIRST" })
+end
+
 local function canOpenDoor(index: number, player: Player, run): boolean
 	if run.tutorial and index >= 2 then
 		local step = player:GetAttribute("TutorialStep")
 		if step == "Door1" or step == "Flashlight" or step == "PizzaPickup" or step == "PizzaEat" then return false end
 	end
 	local lock = run.data.Keycards.locks[index]
-	return not lock or not lock.locked or heldLock[player] == lock or hasMasterKey(player)
+	if not lock or not lock.locked or partyHolds(run, lock) or hasMasterKey(player) then
+		return true
+	end
+	noticeLocked(player)
+	return false
 end
 
 local function onDoorOpened(index: number, player: Player, run)
@@ -422,9 +517,10 @@ local function onDoorOpened(index: number, player: Player, run)
 	local led = lock.kit:FindFirstChild("LED") :: BasePart
 	led.Color = LED_OPEN
 
-	-- The room's own keycard goes first; the master key only when it was the one that opened the door.
+	-- The room's own keycard goes first (whoever in the party carries it); the master key only when
+	-- it was the one that opened the door.
 	local how = "the keycard"
-	if heldLock[player] ~= lock and hasMasterKey(player) then
+	if not partyHolds(run, lock) and hasMasterKey(player) then
 		if not GodMode.IsActive(player) then
 			heldMaster[player] = nil
 		end

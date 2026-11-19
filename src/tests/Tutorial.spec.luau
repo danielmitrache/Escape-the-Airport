@@ -27,6 +27,7 @@ return function(source: string, config: any): any
 		function player:SetAttribute(key, value) attrs[key] = value end
 		local character = instance("Model")
 		local root = instance("Part", "HumanoidRootPart", character)
+		instance("Humanoid", nil, character)
 		root.Position = Vector3.new(0, 3, 0)
 		player.Character = character
 		local cell = instance("Model")
@@ -52,10 +53,11 @@ return function(source: string, config: any): any
 		local left, released, provider
 		local profile = { Data = { TutorialRewards = {} }, Saved = {} }
 		function profile:Save() self.Saved = { Cash = attrs.Miles, Step = attrs.TutorialStep } end
-		local spawnCount, spiked, analytics, skipEvents = 0, 0, {}, {}
+		local spawnCount, spiked, analytics, skipEvents, enters, teleports = 0, 0, {}, {}, 0, {}
 		local modules = {
 			Config = config,
-			RunService = { GetRun = function() return currentRun end,
+			RunService = { GetRun = function() return currentRun end, IsInTransition = function() return false end,
+				Enter = function() enters += 1; return false end,
 				SetTutorialProvider = function(fn) provider = fn end, OnPlayerLeftRun = function(fn) left = fn end },
 			RoomService = { GetRoom = function(_, index) return rooms[index] end, GetCurrentDoor = function() return door end,
 				GetRoomAt = function() return rooms[occupied] end, OnRoomGenerated = function() end, OnDoorOpened = function() end },
@@ -71,9 +73,10 @@ return function(source: string, config: any): any
 				end },
 			Funnels = { Onboarding = function(_, step) table.insert(analytics, step) end,
 				Skipped = function(_, step) table.insert(skipEvents, step) end },
+			Teleport = { To = function(_, destination) table.insert(teleports, destination) end },
 		}
 		local function child(self, key) return assert(self[key], key) end
-		local services: any = { WaitForChild = child, Parent = { Util = { AnalyticsFunnels = "Funnels" } } }
+		local services: any = { WaitForChild = child, Parent = { Util = { AnalyticsFunnels = "Funnels", Teleport = "Teleport" } } }
 		for key in modules do services[key] = key end
 		local shared = { WaitForChild = child, Config = "Config" }
 		local engine = { Players = { PlayerRemoving = signal() }, RunService = { IsStudio = function() return false end },
@@ -83,7 +86,7 @@ return function(source: string, config: any): any
 			"TutorialService._Tick = function(player) repair(player); refresh(player) end\nreturn TutorialService")))
 		setfenv(factory, setmetatable({ game = { GetService = function(_, name) return assert(engine[name], name) end },
 			script = { Parent = services }, require = function(key) return assert(modules[key], key) end,
-			workspace = world, os = { clock = function() return clock end }, task = { spawn = function() end }, print = function() end,
+			workspace = world, os = { clock = function() return clock end }, task = { spawn = function(fn, ...) fn(...) end }, print = function() end,
 		}, { __index = getfenv() }))
 		local service = factory(); service.Init()
 		attrs.CellIndex = 1
@@ -113,13 +116,15 @@ return function(source: string, config: any): any
 		function f.skip() skipped:Fire(player) end
 		function f.fail() currentRun = nil; f.tick() end
 		function f.counts() return spawnCount, spiked end
+		function f.enters() return enters end
+		function f.teleports() return teleports end
 		return f
 	end
 	local ok, failure = pcall(function()
-		check(config.Tutorial.UpgradeOrder[1] == "Battery" and config.Tutorial.UpgradeOrder[2] == "Malaise", "Wrong first upgrades")
-		check(config.Shop.Products[1].Prices[1] + config.Shop.Products[2].Prices[1] == config.Tutorial.ExtractionCash, "Tutorial reward cannot fund the two upgrades")
 		local f = fixture()
+		f.tick(); check(f.enters() == 1, "A new player was not sent straight into the tutorial run")
 		f.enter(); check(f.attrs.TutorialStep == "Door1", "Entry did not advance")
+		check(f.enters() == 1, "Tutorial run started again while already in it")
 		f.door(2); check(f.attrs.TutorialStep == "Flashlight", "First door did not teach flashlight")
 		f.attrs.FlashlightOn = true; f.tick()
 		check(f.attrs.TutorialStep == "PizzaPickup" and f.attrs.Malaise == nil, "Malaise spiked before entering the room")
@@ -139,27 +144,26 @@ return function(source: string, config: any): any
 		f.attrs.SuitcaseCount = 1; f.tick(); check(f.attrs.TutorialStep == "Door3", "Suitcase step missing")
 		f.door(4); check(f.attrs.TutorialStep == "Exit", "Exit step missing")
 		f.extract()
-		check(f.attrs.TutorialStep == "UpgradeBattery" and f.attrs.Miles == 6000, "Extraction did not fund first upgrades")
-		check(f.profile.Saved.Cash == 6000 and f.profile.Saved.Step == "UpgradeBattery", "Cash and tutorial milestone were not saved together")
-		f.continue("Collection", 10)
-		check(f.attrs.TutorialStep == "UpgradeBattery", "Client skipped action steps")
-		f.attrs.Upgrade_Battery, f.attrs.Miles = 1, 3000; f.tick()
-		check(f.attrs.TutorialStep == "UpgradeMalaise", "Battery purchase did not advance")
-		f.attrs.Upgrade_Malaise, f.attrs.Miles = 1, 0; f.tick()
-		check(f.attrs.TutorialStep == "Hatch", "Malaise purchase did not lead to hatch")
+		check(f.attrs.TutorialStep == "Hatch" and f.attrs.Miles == 6000, "Extraction did not lead to the hatch with its cash")
+		check(f.profile.Saved.Cash == 6000 and f.profile.Saved.Step == "Hatch", "Cash and tutorial milestone were not saved together")
+		f.continue("NextRun", 10)
+		check(f.attrs.TutorialStep == "Hatch", "Client skipped action steps")
 		f.machine(); check(f.attrs.TutorialStep == "Release", "Hatching did not lead to release")
-		f.release(); check(f.attrs.TutorialStep == "FirstDoor", "Ghost release ended tutorial too early")
-		f.continue("FirstDoor")
-		check(f.attrs.TutorialStep == "FirstDoor", "Information advanced without reading time")
-		for _, pair in { {"FirstDoor", "Income"}, {"Income", "UpgradeShop"}, {"UpgradeShop", "OtherDoors"}, {"OtherDoors", "Collection"}, {"Collection", "Done"} } do
-			f.continue(pair[1], 3); check(f.attrs.TutorialStep == pair[2], "Missing hangar explanation: " .. pair[2])
-		end
-		check(f.attrs.TutorialTarget == nil and f.attrs.Miles == 0, "Completion left arrows or replayed cash")
+		f.release(); check(f.attrs.TutorialStep == "NextRun", "Ghost release did not ask for the next run")
+		f.continue("NextRun")
+		check(f.attrs.TutorialStep == "NextRun" and #f.teleports() == 0, "Continue worked without reading time")
+		f.continue("Collection", 3)
+		check(f.attrs.TutorialStep == "NextRun", "An old hangar explanation was accepted")
+		f.continue("NextRun", 3)
+		check(f.attrs.TutorialStep == "Done" and f.attrs.TutorialOutcome == "completed", "Continue did not finish the tutorial")
+		check(#f.teleports() == 1, "Continue did not take the player to the first terminal")
+		check(f.attrs.TutorialTarget == nil and f.attrs.Miles == 6000, "Completion left arrows or touched the cash")
+		check(table.find(f.analytics, "NextRun") ~= nil and table.find(f.analytics, "Done") ~= nil, "Onboarding steps missing")
 		local skipped = fixture(); skipped.skip()
 		check(skipped.attrs.TutorialStep == "Done" and skipped.attrs.Miles == 160, "Skip granted the tutorial reward")
 		check(#skipped.skipEvents == 1 and #skipped.analytics == 0, "Skip falsely completed onboarding analytics")
 		local failed = fixture(); failed.enter(); failed.fail()
-		check(failed.attrs.TutorialStep == "Terminal", "Disconnected run could not restart")
+		check(failed.attrs.TutorialStep == "Terminal" and failed.enters() >= 1, "Disconnected run did not start again")
 		local replayed = fixture(); replayed.profile.Data.TutorialRewards.ExtractionCash = true
 		replayed.enter(); replayed.extract()
 		check(replayed.attrs.Miles == 160, "Replaying the tutorial farmed the extraction reward")
@@ -168,7 +172,13 @@ return function(source: string, config: any): any
 		local legacy = fixture(); legacy.enter(); legacy.extract()
 		legacy.profile.Data.TutorialRewards = {}; legacy.attrs.TutorialStep = "Hatch"; legacy.attrs.Miles = 160
 		legacy.tick()
-		check(legacy.attrs.TutorialStep == "UpgradeBattery" and legacy.attrs.Miles == 6000, "Old post-extraction save missed the new upgrade lesson")
+		check(legacy.attrs.TutorialStep == "Hatch" and legacy.attrs.Miles == 6000, "Old post-extraction save missed the extraction cash")
+		local upgrading = fixture(); upgrading.enter(); upgrading.extract(); upgrading.attrs.TutorialStep = "UpgradeMalaise"
+		upgrading.tick()
+		check(upgrading.attrs.TutorialStep == "Hatch", "A save in the old upgrade lesson did not move on to the hatch")
+		local reading = fixture(); reading.enter(); reading.extract(); reading.machine(); reading.release()
+		reading.attrs.TutorialStep = "Collection"; reading.tick()
+		check(reading.attrs.TutorialStep == "NextRun", "A save in the old hangar explanations did not move on to the next run")
 	end)
 	for _, item in owned do item:Destroy() end
 	assert(ok, tostring(failure))

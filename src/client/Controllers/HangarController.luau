@@ -6,6 +6,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -152,8 +153,49 @@ function HangarController.Start()
 	-- of the trip, so the switch is not seen.
 	local savedZoom: number? = nil
 	local defaultMinZoom = player.CameraMinZoomDistance
+	-- Arriving in a run: the view turns to the first room's door (the way on), level, not wherever
+	-- the camera happened to point before the trip. The character owns its turn on this client and
+	-- follows the camera in first person, so the camera is what is turned. Held for a few frames so
+	-- the camera scripts do not turn it back.
+	local function faceAhead()
+		local id = player:GetAttribute("RunId")
+		local runs = workspace:FindFirstChild("Runs")
+		local run = id and runs and runs:FindFirstChild(`Run_{id}`)
+		local state = run and run:FindFirstChild("State")
+		local start = state and state:GetAttribute("StartGate") or 1
+		local rooms = run and run:FindFirstChild("Rooms")
+		local room = rooms and rooms:FindFirstChild(`Room_{start}`)
+		local door = room and room:FindFirstChild("Door")
+		local panel = door and door:IsA("Model") and door.PrimaryPart
+		if not panel then return end
+		local entrance = room and room.PrimaryPart
+		local frames, waited = 0, 0
+		local connection: RBXScriptConnection
+		connection = RunService.RenderStepped:Connect(function()
+			-- Not until the character is really in the room (its new place may arrive a moment later).
+			local character = player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			waited += 1
+			if entrance and root and (root.Position - entrance.Position).Magnitude > 40 and waited < 180 then
+				return
+			end
+			frames += 1
+			local camera = workspace.CurrentCamera
+			if camera then
+				local eye = camera.CFrame.Position
+				local look = Vector3.new(panel.Position.X - eye.X, 0, panel.Position.Z - eye.Z)
+				if look.Magnitude > 0.5 then
+					camera.CFrame = CFrame.lookAt(eye, eye + look.Unit)
+				end
+			end
+			if frames >= 8 or player:GetAttribute("RunId") ~= id then connection:Disconnect() end
+		end)
+	end
 	local function applyCamera()
 		local inRun = player:GetAttribute("RunId") ~= nil
+		if inRun then
+			task.defer(faceAhead)
+		end
 		if inRun and player.CameraMode ~= Enum.CameraMode.LockFirstPerson then
 			local camera = workspace.CurrentCamera
 			savedZoom = (camera.CFrame.Position - camera.Focus.Position).Magnitude

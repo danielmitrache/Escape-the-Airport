@@ -47,11 +47,13 @@ local services = {
 	load("GhostBuyerService"),
 	load("RecordService"),
 	load("TutorialService"),
+	load("NewPlayerAssistService"),
 	load("FunnelService"),
 	load("DataService"),
 	-- Robux and pass toggles, once profiles exist.
 	load("MonetizationService"),
 	load("RetentionService"),
+	load("GroupRewardService"),
 	load("PassToggleService"),
 	load("ReviveService"),
 	load("SpectateViewService"),
@@ -64,12 +66,15 @@ if Config.Queue.Enabled then
 end
 -- Developer command: Studio testers and the experience owner.
 table.insert(services, require(script.Debug.GodCommand))
+-- Developer command: /newplayer makes your profile a first-time player's (backup kept; /newplayer restore).
+table.insert(services, require(script.Debug.NewPlayerCommand))
 -- Studio-only test hook; it does nothing outside Studio.
 table.insert(services, require(script:WaitForChild("Debug"):WaitForChild("RunTester") :: ModuleScript) :: any)
 
 -- Fixes to the authored ward models, before RoomService reads the templates.
 require(script:WaitForChild("Util"):WaitForChild("WardFixes") :: ModuleScript).Apply()
 require(script:WaitForChild("Util"):WaitForChild("WardDressing") :: ModuleScript).Apply()
+require(script:WaitForChild("Util"):WaitForChild("MainTerminalDressing") :: ModuleScript).Apply()
 
 for _, service in services do
 	service.Init()

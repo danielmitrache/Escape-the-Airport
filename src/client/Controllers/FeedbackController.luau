@@ -434,7 +434,7 @@ end
 local PICKUPS: { [string]: { text: string, color: Color3 } } = {
 	Battery = { text = "+ BATTERY", color = Color3.fromRGB(150, 230, 120) },
 	Pizza = { text = "+ PIZZA SLICE", color = Color3.fromRGB(255, 170, 70) },
-	PizzaEaten = { text = "PIZZA — MALAISE EASED", color = Color3.fromRGB(255, 200, 120) },
+	PizzaEaten = { text = "PIZZA — LESS FEAR", color = Color3.fromRGB(255, 200, 120) },
 	Keycard = { text = "+ KEYCARD — find the STAFF ONLY door", color = Color3.fromRGB(120, 200, 255) },
 	MasterKey = { text = "+ MASTER KEY", color = GOLD },
 }

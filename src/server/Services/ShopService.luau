@@ -24,6 +24,9 @@ local PIZZA_MAX: number = (require(game:GetService("ReplicatedStorage"):WaitForC
 local ShopService = {}
 
 local products: { [string]: any } = {}
+local Funnels = require(script.Parent.Parent.Util.AnalyticsFunnels)
+-- When each player last took the "you can afford" nudge's GO to the desk (first-upgrade analytics).
+local lastGo: { [Player]: number } = {}
 local lastBuy: { [Player]: number } = {}
 local cellProducts: { [string]: boolean } = {}
 
@@ -102,8 +105,22 @@ local function onBuy(player: Player, id: unknown)
 		Feedback.Send(player, "PurchaseFailed", { id = id, reason = `NEED ${math.ceil(price - miles)} MORE` })
 		return
 	end
+	-- The player's first upgrade ever (every level still 0): analytics, with what it was, how many
+	-- real runs they had started, and whether the "you can afford" nudge's GO had brought them here.
+	local firstEver = true
+	for otherId in products do
+		if getLevel(player, otherId) > 0 then firstEver = false break end
+	end
 	player:SetAttribute("Miles", miles - price)
 	player:SetAttribute(`Upgrade_{id}`, level + 1)
+	if firstEver then
+		local nudged = os.clock() - (lastGo[player] or -math.huge) < Config.NudgedWithinSeconds
+		Funnels.Event(player, "FirstUpgrade", level + 1, {
+			CustomField01 = id,
+			CustomField02 = `Run{(player:GetAttribute("RealRuns") :: number?) or 0}`,
+			CustomField03 = if nudged then "nudge" else "direct",
+		})
+	end
 	Feedback.Send(player, "Purchase", { id = id, name = product.Name, level = level + 1, max = #product.Prices })
 	applyEffects(player)
 	if cellProducts[id] then PerkEvents.Fire(player) end
@@ -226,7 +243,6 @@ function ShopService.Init()
 	remote.OnServerEvent:Connect(onBuy)
 	-- GO on the "you can afford" nudge (LobbyNudgesController): only from the hangar, alive, out of
 	-- the tutorial and not boarding; lands the player in front of the Upgrade Desk's counter.
-	local lastGo: { [Player]: number } = {}
 	local go = (ReplicatedStorage:WaitForChild("Remotes") :: Folder):WaitForChild("GoToUpgradeDesk") :: RemoteEvent
 	go.OnServerEvent:Connect(function(player: Player)
 		local now = os.clock()

@@ -17,6 +17,7 @@ local WardFixes = require(Services.Parent:WaitForChild("Util"):WaitForChild("War
 
 local ExitService = {}
 local DoorPlacement = require(script.Parent.Parent.Util.DoorPlacement)
+local Assist = require(script.Parent.Parent.Util.NewPlayerAssist)
 
 local prefab: Model
 
@@ -99,7 +100,10 @@ local function placeExitDoor(room: Model, index: number, run, forced: boolean?)
 	-- room that can hold it once the credit passes a slightly random threshold. Whatever share of a
 	-- district's models have an exit point, about Config.Share of its rooms get one, without long gaps.
 	local state = run.data.Exit
-	if not forced then
+	if not forced and Assist.DenseExits(run, index) then
+		-- A new player's first runs: every room of the first section that can hold one.
+		if room:GetAttribute("HasExitDoor") ~= true then return end
+	elseif not forced then
 		-- The first rooms count towards the share too; they just never hold the door themselves.
 		state.credit = math.min(state.credit + Config.Share, Config.MaxCredit)
 		-- Overdue after MaxGap rooms without one (counted from where exits became possible).

@@ -26,6 +26,11 @@ local Config = {
 		OverlapMargin = 0.5,
 		-- Server-side limit, above the prompt's own range to tolerate latency.
 		DoorMaxDistance = 14,
+		-- Doors open by themselves for a player who comes this close to the current one (studs from
+		-- its panel), checked this often; the same checks as pressing its prompt (STAFF ONLY, the
+		-- tutorial's order, a challenge to clear). The prompt is kept but not drawn.
+		DoorAutoOpenDistance = 8,
+		DoorAutoOpenInterval = 0.15,
 		-- Played at the door panel when a room's door opens: an automatic sliding door.
 		DoorOpenSoundId = "rbxassetid://4496280365",
 		DoorOpenVolume = 1,
@@ -101,8 +106,31 @@ local Config = {
 				Vector3.new(0, 0, 70), Vector3.new(-54, 0, 55), Vector3.new(54, 0, 55),
 				Vector3.new(-56, 0, 0), Vector3.new(56, 0, 0), Vector3.new(-56, 0, -40), Vector3.new(56, 0, -40),
 			},
-			Landing = 8,
+			-- Where the doors open on arrival (Boarding.OpenDistance), one step short of boarding.
+			Landing = 9,
 			Cooldown = 2,
+		},
+		-- Walk-up boarding (TerminalService): the glass doors open while someone who may use the
+		-- terminal is within OpenDistance in front of them (OpenHalfWidth to the sides) and close
+		-- CloseDelay seconds after. Coming within BoardDistance (BoardHalfWidth to the sides), or getting
+		-- into the passage behind (from PassageFrom to PassageTo studs back, PassageHalfWidth to the
+		-- sides), puts the whole party in the passage at Spots (the gate's own frame, +Z towards the
+		-- hangar), and the run starts after Countdown seconds. LEAVE puts the player LeaveDistance in
+		-- front of the doors (past BoardDistance, so they are not taken straight back in).
+		Boarding = {
+			Countdown = 5,
+			OpenDistance = 12,
+			OpenHalfWidth = 16,
+			BoardDistance = 6,
+			BoardHalfWidth = 9,
+			CloseDelay = 1.2,
+			PassageFrom = 1.5,
+			PassageTo = 20.5,
+			PassageHalfWidth = 14,
+			LeaveDistance = 9,
+			Spots = { Vector3.new(-4, 0, -10), Vector3.new(4, 0, -10), Vector3.new(-8, 0, -13), Vector3.new(8, 0, -13), Vector3.new(-4, 0, -16), Vector3.new(4, 0, -16) },
+			CheckInterval = 0.15,
+			RefusalCooldown = 4,
 		},
 	},
 	-- Hangar nudges (LobbyNudgesController): only in the lobby, never over a menu or a cut scene, one at a
@@ -199,11 +227,11 @@ local Config = {
 		LowRateScale = 0.5,
 	},
 	Movement = {
-		-- In the hangar.
-		WalkSpeed = 16,
+		-- In the hangar: brisk, so getting around the lobby is quick (was 16; 2026-11-19).
+		WalkSpeed = 22,
 		-- In a run: slower, so the terminal is walked, not sprinted through. Shop SpeedBonus,
 		-- perks and suitcases apply on top of it, as in the hangar.
-		RunWalkSpeed = 14,
+		RunWalkSpeed = 16,
 		-- Jumps in a run reach this share of the hangar's height.
 		RunJumpHeightFactor = 0.5,
 	},
@@ -386,8 +414,8 @@ local Config = {
 			},
 			{
 				Id = "Malaise",
-				Name = "MALAISE RESISTANCE",
-				Effect = "Malaise rises %d%% slower",
+				Name = "BRAVERY",
+				Effect = "Fear goes up %d%% slower",
 				-- 50% slower at level 10.
 				PerLevel = 0.05,
 				Prices = { 3000, 20000, 130000, 820000, 5400000, 35000000, 230000000, 1500000000, 10000000000, 90000000000 },
@@ -430,7 +458,7 @@ local Config = {
 				Id = "Respirator",
 				UnlockGate = 25,
 				Name = "RESPIRATOR MASK",
-				Effect = "Purge gas raises Malaise %d%% slower",
+				Effect = "Gas makes you scared %d%% slower",
 				PerLevel = 0.08,
 				Hint = "Filters gas and reduces its movement penalty",
 				SlowReliefPerLevel = 0.08,
@@ -452,10 +480,13 @@ local Config = {
 		MaxDistance = 20,
 		BaseMaxDistance = 12,
 		BuyCooldown = 0.3,
+		-- A first upgrade bought this soon after the nudge's GO counts as brought by the nudge.
+		NudgedWithinSeconds = 120,
 		-- Studio only: "/miles 1000" in chat gives Miles.
 		DebugCommand = "/miles",
 	},
-	-- The first-time tutorial: one fixed run, then the hatch, guided by arrows on the floor.
+	-- The first-time tutorial: one fixed run (started at once on joining), then the hatch, guided by
+	-- arrows on the floor.
 	Tutorial = {
 		-- The run's rooms, in order: nothing; lights out (flashlight); STAFF ONLY with the keycard
 		-- and a rare suitcase; a short corridor with EXIT. Its last door never opens.
@@ -469,16 +500,13 @@ local Config = {
 		SuitcaseRarity = "Uncommon",
 		ExitRoom = 4,
 		-- The tutorial's hatch, whatever the rarity.
-		HatchSeconds = 10,
+		HatchSeconds = 5,
 		ExtractionCash = 6000,
-		UpgradeOrder = { "Battery", "Malaise" },
+		-- "Ready for your next run?": its CONTINUE works after this long, and puts the player this far
+		-- in front of the first terminal (studs), facing it.
 		InfoReadSeconds = 2,
+		NextRunDistance = 8,
 		CheckInterval = 0.25,
-		-- A player who has not been through the terminal yet first spawns on the hangar's red
-		-- carpet (Hangar/Decor/Carpet), this far along it from its centre towards the gates
-		-- (-Z), facing them. Only within SpawnMoveRadius of the SpawnLocation (not walked off yet).
-		CarpetSpawnAhead = 8,
-		SpawnMoveRadius = 15,
 		-- Arrows (client): spacing along the path, how many at most, and their colour.
 		ArrowSpacing = 3.5,
 		-- How far ahead of the player the trail starts: further in a run, where the camera is at the
@@ -637,7 +665,53 @@ local Config = {
 		-- The departure boards show how deep the run is: the gate of the newest room reached.
 		Format = "GATE %d",
 	},
+	-- A new player's first real runs (after the tutorial), decided per run on the server
+	-- (Util/NewPlayerAssist): a run is assisted when any of its players has started fewer than Runs
+	-- real runs. In an assisted run from gate 1, EXIT doors can be placed from ExitFromRoom and every
+	-- room up to DenseThroughGate that can hold one gets one (room selection prefers those rooms).
+	-- On screen (NewPlayerAssistController), in assisted runs and the tutorial's: suitcases in the
+	-- current room outlined through walls with a marker. ("NEXT EXIT" in every real run, and the
+	-- EXIT doors' look everywhere, are drawn by the same controller: ExitDoor.Look.)
+	NewPlayerAssist = {
+		Enabled = true,
+		Runs = 3,
+		ExitFromRoom = 2,
+		DenseThroughGate = 10,
+		-- Server: how often the room the player is in and the rooms to the nearest EXIT are worked out.
+		UpdateInterval = 0.3,
+		-- How far ahead "EXIT IN" looks (rooms are generated a few ahead anyway).
+		LookAhead = 12,
+		SuitcaseColor = Color3.fromRGB(255, 215, 90),
+	},
+	-- The community group (GroupRewardService, the shop's last card): joining it, from the shop's
+	-- prompt or anywhere else, earns one free suitcase of RewardRarity, once per player. Id = 0 turns
+	-- the offer off (the card is hidden). A claim is checked on the server (Player:IsInGroupAsync).
+	Group = {
+		Id = 741927942,
+		RewardRarity = "Epic",
+		ClaimCooldown = 3,
+	},
 	ExitDoor = {
+		-- How every EXIT door looks, in every run (client, NewPlayerAssistController): the sign keeps
+		-- a steady, brighter green and its "EXIT" is lit (SignTextBrightness), so it always reads; a
+		-- thin neon line runs along the front of the door's frame and the sign's top and bottom edges;
+		-- a green light spills into the room. Lines and light breathe slowly (transparency and
+		-- brightness from the first value to the second, once per PulseSeconds); walking into the room
+		-- makes them flare up Flashes times, one per FlashSeconds (light up to FlashBrightness).
+		Look = {
+			SignColor = Color3.fromRGB(28, 170, 85),
+			SignTextBrightness = 2,
+			LineColor = Color3.fromRGB(90, 255, 150),
+			LineThickness = 0.12,
+			LineTransparency = { 0.45, 0.15 },
+			LightColor = Color3.fromRGB(90, 255, 140),
+			LightRange = 20,
+			LightBrightness = { 0.9, 1.8 },
+			PulseSeconds = 2.6,
+			Flashes = 3,
+			FlashSeconds = 0.5,
+			FlashBrightness = 4,
+		},
 		-- About this share of rooms gets an EXIT, whatever share of a district's models can hold one:
 		-- each room adds Share of credit, and the next room with an exit point gets the door once the
 		-- credit passes 1 ± Jitter (ExitService). MaxCredit keeps a run of exit-less models from
@@ -908,8 +982,9 @@ local Config = {
 		GoneSoundId = "rbxassetid://9114433195",
 		GoneVolume = 0.8,
 		PatrolSpeed = 7,
-		-- A player walks at 14 in a run (Movement.RunWalkSpeed), so it can be outrun for a while but not ignored.
-		ChaseSpeed = 10.5,
+		-- A player walks at 16 in a run (Movement.RunWalkSpeed), so it can be outrun for a while but not
+		-- ignored. Kept at the same share of the player's speed as before (10.5 of 14).
+		ChaseSpeed = 12,
 		SightRange = 20,
 		-- Once chasing, it keeps you in sight up to here.
 		LoseRange = 30,
@@ -1062,6 +1137,19 @@ local Config = {
 	Keycard = {
 		-- Each eligible room draws a lock from its district's bag in RunRevamp.
 		MinRoomIndex = 3,
+		-- At a STAFF ONLY door nobody in the party can open yet, FIND THE KEYCARD FIRST at most this often.
+		LockedNoticeSeconds = 4,
+		-- Up to this gate a keycard is not hidden: it lies on the floor on the way to the locked door
+		-- (tried at these shares of the way from the entrance and these studs to either side of it,
+		-- first clear spot wins), and is picked up at once (KeycardService).
+		EasyThroughGate = 10,
+		EasyAlong = { 0.55, 0.45, 0.65, 0.35, 0.75, 0.25 },
+		EasyLateral = { 3, -3, 5, -5, 1.5, -1.5, 0 },
+		-- Every keycard, wherever it lies: a very small glow and a few sparkles drifting up.
+		GlowColor = Color3.fromRGB(120, 220, 255),
+		GlowRange = 3.5,
+		GlowBrightness = 0.6,
+		SparkleRate = 3,
 		-- A room can be both locked and dark only from this room on.
 		MinDarkLockedRoom = 15,
 		SearchSeconds = 1.5,

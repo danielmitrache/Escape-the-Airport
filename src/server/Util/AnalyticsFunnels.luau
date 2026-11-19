@@ -7,19 +7,25 @@ local Players = game:GetService("Players")
 local Config = require(game:GetService("ReplicatedStorage").Shared.Config).Analytics
 local Funnels = {}
 
+-- Keyed by the step reached; the name says what was just done. Renumbered on 2026-11-19 (no
+-- upgrade lessons or hangar explanations any more): compare the funnel by date from then on.
 local onboarding = {
-	Terminal = {1, "Tutorial started"}, Door1 = {2, "Entered tutorial terminal"},
+	Terminal = {1, "Tutorial started"}, Door1 = {2, "Entered tutorial run"},
 	Flashlight = {3, "Opened first door"}, PizzaPickup = {4, "Used flashlight"},
 	PizzaEat = {5, "Picked up pizza"}, Door2 = {6, "Ate pizza"},
 	Keycard = {7, "Entered staff room"}, Suitcase = {8, "Found keycard"},
 	Door3 = {9, "Collected suitcase"}, Exit = {10, "Unlocked exit route"},
-	UpgradeBattery = {11, "Extracted with suitcase"}, UpgradeMalaise = {12, "Bought battery upgrade"},
-	Hatch = {13, "Bought malaise upgrade"}, Release = {14, "Started hatching"},
-	FirstDoor = {15, "Released first ghost"}, Income = {16, "Learned terminal entry"},
-	UpgradeShop = {17, "Learned ghost income"}, OtherDoors = {18, "Learned run upgrades"},
-	Collection = {19, "Learned rarity progression"}, Done = {20, "Tutorial completed"},
+	Hatch = {11, "Extracted with suitcase"}, Release = {12, "Started hatching"},
+	NextRun = {13, "Released first ghost"}, Done = {14, "Tutorial completed"},
 	-- After the tutorial: the first run of their own (solo or with friends). FirstRealRun below.
-	FirstRealRun = {21, "Started first real run"},
+	FirstRealRun = {15, "Started first real run"},
+	-- In that first real run, then the next real runs (FunnelService; the first three are assisted).
+	FirstRunDoor = {16, "First real run: opened a door"},
+	FirstRunSuitcase = {17, "First real run: picked up a suitcase"},
+	FirstRunExtract = {18, "First real run: extracted with loot"},
+	SecondRealRun = {19, "Started second real run"},
+	ThirdRealRun = {20, "Started third real run"},
+	FourthRealRun = {21, "Started fourth real run"},
 }
 local seen: { [Player]: { [string]: boolean } } = {}
 
@@ -42,7 +48,7 @@ function Funnels.Onboarding(player: Player, step: string)
 end
 
 -- The player's first run outside the tutorial, solo or with a party; called once per player ever.
--- Only a completed tutorial continues the onboarding funnel: logging step 21 after a skip would mark
+-- Only a completed tutorial continues the onboarding funnel: logging its last step after a skip would mark
 -- every tutorial step as done. Everyone also gets a custom event, broken down by how the tutorial
 -- ended (completed / skipped / legacy for profiles from before it was kept) and by solo / party.
 function Funnels.FirstRealRun(player: Player, outcome: string, groupSize: number)

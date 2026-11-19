@@ -127,7 +127,7 @@ end
 
 local function refreshMalaise()
 	local value = (player:GetAttribute("Malaise") :: number?) or 0
-	M.SetProgress(malaise, value / AllConfig.Malaise.Max, "MALAISE")
+	M.SetProgress(malaise, value / AllConfig.Malaise.Max, "FEAR")
 	setFill(malaise, if value >= AllConfig.Malaise.HighValue then MALAISE_HIGH else MALAISE_COLOR)
 end
 
