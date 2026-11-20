@@ -28,6 +28,50 @@ function Progression.BestUnlocked(bestGate: number): any?
 	return result
 end
 
+-- A party departs together: everyone in it who would board now (in the game, loaded, not in a run)
+-- must have the departure unlocked. Player attributes replicate, so the client shows the same answer.
+local function boardsNow(member: Player): boolean
+	return member.Parent ~= nil and member:GetAttribute("DataLoaded") == true and member:GetAttribute("RunId") == nil
+end
+
+-- The members who keep this departure locked for their party (empty when it is open to all of them).
+function Progression.Blockers(members: { Player }, startGate: any): { Player }
+	local blockers = {}
+	for _, member in members do
+		if boardsNow(member) and not Progression.IsUnlocked((member:GetAttribute("BestGate") :: number?) or 0, startGate) then
+			table.insert(blockers, member)
+		end
+	end
+	return blockers
+end
+
+-- The deepest departure open to every member who would board now (always at least the main terminal).
+function Progression.BestCommon(members: { Player }): any?
+	local lowest = math.huge
+	for _, member in members do
+		if boardsNow(member) then lowest = math.min(lowest, (member:GetAttribute("BestGate") :: number?) or 0) end
+	end
+	return Progression.BestUnlocked(if lowest == math.huge then 0 else lowest)
+end
+
+-- At most `limit` characters, cut with an ellipsis (display names can hold any UTF-8).
+local function clip(text: string, limit: number): string
+	local length = utf8.len(text)
+	if not length or length <= limit then return text end
+	local cut = utf8.offset(text, limit) :: number
+	return string.sub(text, 1, cut - 1) .. "…"
+end
+
+-- Who blocks, short enough that "LOCKED FOR " + this stays on one line of the gate's status strip
+-- at the same size as its other messages (~32 characters): one name in full (display names are at
+-- most 20), else the first one shortened and how many more.
+function Progression.BlockerNames(blockers: { Player }): string
+	if #blockers == 0 then return "" end
+	local first = string.upper(blockers[1].DisplayName)
+	if #blockers == 1 then return clip(first, 20) end
+	return `{clip(first, 13)} +{#blockers - 1}`
+end
+
 function Progression.IsArrival(run: any, index: number): boolean
 	return not run.tutorial and run.startGate > 1 and index < run.startGate + Config.ArrivalSafeRooms
 end

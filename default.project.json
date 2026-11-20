@@ -81,6 +81,9 @@
         "BoardingLeave": {
           "$className": "RemoteEvent"
         },
+        "PlayBestTerminal": {
+          "$className": "RemoteEvent"
+        },
         "ClaimGroupReward": {
           "$className": "RemoteEvent"
         },
@@ -252,7 +255,7 @@
         "ClockTime": 22,
         "GlobalShadows": true,
         "LightingStyle": "Realistic",
-        "PrioritizeLightingQuality": true
+        "PrioritizeLightingQuality": false
       },
       "Atmosphere": {
         "$className": "Atmosphere",

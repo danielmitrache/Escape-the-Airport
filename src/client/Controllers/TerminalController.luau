@@ -7,6 +7,7 @@ local Progression=require(Shared.TerminalProgression)
 local Config=(require(Shared.Config) :: any).Terminals
 local Feedback=require(script.Parent.FeedbackController) :: any
 local Guide=require(script.Parent.TerminalGuide)
+local DottedArc=require(Shared.DottedArc)
 local Controller={}
 
 function Controller.Start()
@@ -71,14 +72,20 @@ function Controller.Start()
 			end
 			-- The big GATE XX sign reads LOCKED, in red, while locked.
 			local number=model:FindFirstChild("GateNumber",true) :: TextLabel?
-			table.insert(gates,{Model=model,Departure=departure,Status=status,Prompt=prompt,Motions=motions,Emitters=emitters,Lights=lights,Dims=dims,Screens=screens,Locked=false,
+			local panel=model.PrimaryPart :: BasePart
+			local floorFrame=panel.CFrame*CFrame.new(0,-6.6,-0.7)
+			local marks=DottedArc.Build(model,"BoardingMarks",floorFrame*CFrame.new(0,0,1.3)*CFrame.Angles(0,math.pi,0),7.5,Config.Boarding.BoardDistance-1.3,departure.Color,hangar,true)
+			table.insert(gates,{Model=model,Departure=departure,Status=status,Prompt=prompt,Motions=motions,Emitters=emitters,Lights=lights,Dims=dims,Screens=screens,Locked=false,Marks=marks,
 				FrontLights=frontLights,Number=number,NumberText=number and number.Text,NumberColor=number and number.TextColor3})
 		end
-		local function partySize(): number
-			local members=(player:GetAttribute("PartyMembers") :: string?) or ""
-			local n=0
-			for _ in string.gmatch(members,"[^,]+") do n+=1 end
-			return n
+		-- The other party members in this server (PartyMembers holds every member's UserId).
+		local function partyOthers(): { Player }
+			local others={}
+			for id in string.gmatch((player:GetAttribute("PartyMembers") :: string?) or "","[^,]+") do
+				local member=Players:GetPlayerByUserId(tonumber(id) or 0)
+				if member and member~=player then table.insert(others,member) end
+			end
+			return others
 		end
 		local function setLocked(gate: any,locked: boolean)
 			if gate.Locked==locked then return end
@@ -119,18 +126,27 @@ function Controller.Start()
 			local loaded=player:GetAttribute("DataLoaded")==true
 			markedGate=nil
 			local best=(player:GetAttribute("BestGate") :: number?) or 0
-			local size=partySize()
+			local others=partyOthers()
+			local size=if #others>0 then #others+1 else 0
 			local follower=size>1 and player:GetAttribute("PartyLeader")~=player.UserId
 			for _,gate in gates do
 				local departure=gate.Departure
-				local unlocked=Progression.IsUnlocked(best,departure.StartGate)
+				local own=Progression.IsUnlocked(best,departure.StartGate)
+				-- A party departs together: open only when every member who would come has it unlocked.
+				local blockers=if own then Progression.Blockers(others,departure.StartGate) else {}
+				local unlocked=own and #blockers==0
+				local showMarks=loaded and unlocked and player:GetAttribute("RunId")==nil
+				if gate.MarksVisible~=showMarks then
+					gate.MarksVisible=showMarks
+					for _,dot in gate.Marks:GetChildren() do (dot :: BasePart).Transparency=if showMarks then 0 else 1 end
+				end
 				setLocked(gate,loaded and not unlocked)
 				if unlocked and (not markedGate or markedGate.Departure.StartGate<departure.StartGate) then markedGate=gate end
-				gate.Status.Text=if not loaded then "LOADING YOUR DEPARTURES..." elseif unlocked and gate.Model:GetAttribute("BoardingOpen")==true then "BOARDING  /  PLEASE STAND CLEAR" elseif unlocked then "WALK IN TO BOARD  /  ACCESS PERMANENT" else `REACH GATE {departure.UnlockGate} TO UNLOCK`
-				gate.Status.TextColor3=if unlocked then departure.Color else Color3.fromRGB(205,210,224)
+				gate.Status.Text=if not loaded then "LOADING YOUR DEPARTURES..." elseif unlocked and gate.Model:GetAttribute("BoardingOpen")==true then "BOARDING  /  PLEASE STAND CLEAR" elseif unlocked then "WALK IN TO BOARD  /  ACCESS PERMANENT" elseif own then `LOCKED FOR {Progression.BlockerNames(blockers)}` else `REACH GATE {departure.UnlockGate} TO UNLOCK`
+				gate.Status.TextColor3=if unlocked then departure.Color elseif own then Color3.fromRGB(235,52,52) else Color3.fromRGB(205,210,224)
 				if gate.Prompt then
 					gate.Prompt.ActionText=if not unlocked then "LOCKED" elseif follower then "LEADER DEPARTS" elseif size>1 then `ENTER WITH PARTY ({size})` else "ENTER"
-					gate.Prompt.ObjectText=if unlocked then `{departure.Name} - GATE {departure.StartGate}` else `Reach gate {departure.UnlockGate} to unlock`
+					gate.Prompt.ObjectText=if unlocked then `{departure.Name} - GATE {departure.StartGate}` elseif own then `Locked for {Progression.BlockerNames(blockers)}` else `Reach gate {departure.UnlockGate} to unlock`
 					gate.Prompt.Enabled=loaded and player:GetAttribute("RunId")==nil and player:GetAttribute("BoardingTerminal")==nil
 				end
 			end
@@ -145,7 +161,21 @@ function Controller.Start()
 		player:GetAttributeChangedSignal("DataLoaded"):Connect(refresh)
 		player:GetAttributeChangedSignal("RunId"):Connect(refresh)
 		player:GetAttributeChangedSignal("BoardingTerminal"):Connect(refresh)
-		player:GetAttributeChangedSignal("PartyMembers"):Connect(refresh)
+		-- What the other members have unlocked, and whether they would come now, changes the doors too.
+		local memberWatch: { RBXScriptConnection }={}
+		local function watchParty()
+			for _,connection in memberWatch do connection:Disconnect() end
+			table.clear(memberWatch)
+			for _,member in partyOthers() do
+				for _,name in { "BestGate", "RunId", "DataLoaded" } do
+					table.insert(memberWatch,member:GetAttributeChangedSignal(name):Connect(refresh))
+				end
+			end
+			refresh()
+		end
+		player:GetAttributeChangedSignal("PartyMembers"):Connect(watchParty)
+		Players.PlayerRemoving:Connect(function() task.defer(watchParty) end)
+		watchParty()
 		player:GetAttributeChangedSignal("PartyLeader"):Connect(refresh)
 		for _,gate in gates do gate.Model:GetAttributeChangedSignal("BoardingOpen"):Connect(refresh) end
 		refresh()

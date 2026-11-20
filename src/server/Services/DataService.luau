@@ -392,8 +392,15 @@ function DataService.ReplaceAndKick(player: Player, data: any, message: string):
 	profiles[player] = nil
 	for key in profile.Data do profile.Data[key] = nil end
 	for key, item in deepCopy(data) do profile.Data[key] = item end
+	-- Kicked only once the new data is really written (EndSession only starts the save): a session
+	-- stopped right after the kick must not leave an older save to land later and undo this.
+	local saved = false
+	local connection = profile.OnAfterSave:Connect(function() saved = true end)
 	profile:EndSession()
-	print(`[DataService] {player.Name}: profile replaced ({message})`)
+	local deadline = os.clock() + 15
+	while not saved and os.clock() < deadline do task.wait(0.1) end
+	connection:Disconnect()
+	print(`[DataService] {player.Name}: profile replaced ({if saved then "saved" else "save not confirmed"}): {message}`)
 	player:Kick(message)
 	return true
 end

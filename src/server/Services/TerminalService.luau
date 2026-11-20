@@ -27,6 +27,8 @@ local groups: { [number]: Group } = {}
 local memberGroup: { [Player]: Group } = {}
 local nextGroupId = 1
 local lastRefusal: { [Player]: number } = {}
+local gatesByStart: { [number]: Model } = {}
+local lastPlay: { [Player]: number } = {}
 
 local function setBoardingDoors(gate: Model,value: boolean)
 	local state=boardingDoors[gate]
@@ -121,6 +123,19 @@ local function refusal(player: Player, departure: any): string?
 	return nil
 end
 
+-- A party departs together: the doors stay shut while any member who would come lacks this terminal.
+local function partyRefusal(player: Player, departure: any): string?
+	local blockers=Progression.Blockers(PartyService.GetMembers(player),departure.StartGate)
+	local index=table.find(blockers,player)
+	if index then table.remove(blockers,index) end
+	if #blockers==0 then return nil end
+	return `LOCKED FOR {Progression.BlockerNames(blockers)}`
+end
+
+local function fullRefusal(player: Player, departure: any): string?
+	return refusal(player,departure) or partyRefusal(player,departure)
+end
+
 local function clearBoarding(player: Player)
 	memberGroup[player]=nil
 	if player.Parent then
@@ -156,15 +171,21 @@ local function bringIn(player: Player, gate: Model, n: number)
 end
 
 -- Someone stepped up to the doors (or got into the passage): they and every party member who may
--- come are put in the passage. A party already boarding takes them into its group instead.
-local function startBoarding(player: Player, gate: Model, departure: any)
+-- come are put in the passage. A party already boarding takes them into its group instead, if they
+-- may use its terminal. Returns whether the player is now boarding.
+local function startBoarding(player: Player, gate: Model, departure: any): boolean
 	local members=PartyService.GetMembers(player)
 	for _,member in members do
 		local existing=memberGroup[member]
 		if existing then
+			local why=refusal(player,existing.departure)
+			if why~=nil then
+				if why~="" then refuse(player,why) end
+				return false
+			end
 			join(existing,player)
 			bringIn(player,existing.gate,#existing.members)
-			return
+			return true
 		end
 	end
 	local group: Group={ id=nextGroupId, gate=gate, departure=departure, members={}, startsAt=workspace:GetServerTimeNow()+Boarding.Countdown }
@@ -183,6 +204,7 @@ local function startBoarding(player: Player, gate: Model, departure: any)
 		end
 	end
 	print(`[TerminalService] boarding group {group.id}: {#group.members} player(s) for gate {departure.StartGate}`)
+	return true
 end
 
 local function launch(group: Group)
@@ -218,10 +240,10 @@ local function tick(gates: { Model })
 			local root=rootOf(player)
 			if not root or player:GetAttribute("RunId")~=nil or memberGroup[player] or RunService.IsInTransition(player) then continue end
 			local position=root.Position
-			local why=refusal(player,departure)
+			local why=fullRefusal(player,departure)
 			if inPassage(gate,position) then
 				if why==nil then
-					startBoarding(player,gate,departure)
+					if not startBoarding(player,gate,departure) then putOutside(player,gate) end
 				else
 					-- Slipped in behind someone else: back out, with the reason.
 					putOutside(player,gate)
@@ -247,8 +269,36 @@ local function tick(gates: { Model })
 	end
 end
 
+-- The deepest departure open to the player and every party member who would come with them.
+local function bestCommon(player: Player): any?
+	local members=PartyService.GetMembers(player)
+	if not table.find(members,player) then table.insert(members,player) end
+	return Progression.BestCommon(members)
+end
+
+-- The HUD chooses no gate; the server resolves the deepest departure open to the whole party.
+function TerminalService.PlayBest(player: Player): boolean
+	local now = os.clock()
+	if now - (lastPlay[player] or -math.huge) < 1.5 then return false end
+	lastPlay[player] = now
+	if player:GetAttribute("TutorialStep") ~= "Done" then return false end
+	if memberGroup[player] or player:GetAttribute("BoardingTerminal") ~= nil then return false end
+	local departure = bestCommon(player)
+	local gate = departure and gatesByStart[departure.StartGate]
+	if not departure or not gate then return false end
+	local why = fullRefusal(player, departure)
+	if why ~= nil then
+		if why ~= "" then refuse(player, why) end
+		return false
+	end
+	return startBoarding(player, gate, departure)
+end
+
 function TerminalService.Init()
 	local gates=Gates.Build(workspace:WaitForChild("Hangar") :: Model)
+	for _, gate in gates do gatesByStart[gate:GetAttribute("TerminalStartGate") :: number] = gate end
+	local play = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("PlayBestTerminal") :: RemoteEvent
+	play.OnServerEvent:Connect(function(player: Player) TerminalService.PlayBest(player) end)
 	for _,gate in gates do
 		local state={Leaves={},Open=false,Version=0,LastWanted=0}
 		boardingDoors[gate]=state
@@ -285,7 +335,7 @@ function TerminalService.Init()
 	-- run keeps loading and /setgate from replaying old unlocks.
 	local runStartBest: {[Player]: number} = {}
 	-- DEPARTURES EXPRESS kiosks: their prompt takes a player from the far cells straight to where the
-	-- doors of their deepest unlocked terminal open for them. Checked here like any other request.
+	-- doors of the deepest terminal open to their whole party. Checked here like any other request.
 	local lastPad: {[Player]: number} = {}
 	local byStart: {[number]: Model}={}
 	for _,gate in gates do byStart[gate:GetAttribute("TerminalStartGate") :: number]=gate end
@@ -299,7 +349,7 @@ function TerminalService.Init()
 			if (root.Position-post.Position).Magnitude>prompt.MaxActivationDistance+4 then return end
 			if player:GetAttribute("DataLoaded")~=true or player:GetAttribute("RunId")~=nil
 				or player:GetAttribute("BoardingTerminal")~=nil or memberGroup[player] or not alive(player) then return end
-			local departure=Progression.BestUnlocked((player:GetAttribute("BestGate") :: number?) or 0)
+			local departure=bestCommon(player)
 			local gate=departure and byStart[departure.StartGate]
 			local panel=gate and gate.PrimaryPart
 			if not panel then return end
@@ -331,6 +381,7 @@ function TerminalService.Init()
 	Players.PlayerAdded:Connect(watch)
 	for _,player in Players:GetPlayers() do watch(player) end
 	Players.PlayerRemoving:Connect(function(player)
+		lastPlay[player]=nil
 		runStartBest[player]=nil
 		lastRefusal[player]=nil
 		local group=memberGroup[player]

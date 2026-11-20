@@ -5,6 +5,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config).Sell
 local Economy = require(ReplicatedStorage.Shared.Economy)
 local View = require(script.Parent.GhostListView) :: any
+local Windows = require(script.Parent.WindowUtil)
+local WalkInCounter = require(script.Parent.WalkInCounter)
 local GhostBuyerController = {}
 local player: Player
 local gui: ScreenGui
@@ -27,6 +29,15 @@ local function refresh()
     end)
 end
 
+local function setOpen(open: boolean)
+    confirmKey = nil
+    if open then
+        Windows.CloseOthers("GhostBuyerHUD")
+        refresh()
+    end
+    view.Open(open)
+end
+
 function GhostBuyerController.Start()
     player = Players.LocalPlayer
     gui = player:WaitForChild("PlayerGui"):WaitForChild("GhostBuyerHUD") :: ScreenGui
@@ -41,17 +52,12 @@ function GhostBuyerController.Start()
         end
         refresh()
     end)
-    view.Face.Close.Activated:Connect(function() view.Open(false) confirmKey = nil end)
+    view.Face.Close.Activated:Connect(function() setOpen(false) end)
     task.spawn(function()
         local prompt = workspace:WaitForChild("Hangar"):WaitForChild("GhostBuyer"):WaitForChild("Counter"):WaitForChild("GhostBuyerPrompt") :: ProximityPrompt
+		WalkInCounter.Watch(prompt.Parent :: BasePart, function() setOpen(true) end, function() setOpen(false) end)
         prompt.Triggered:Connect(function()
-            for _, name in {"GhostsHUD", "InventoryHUD", "ItemShopHUD"} do
-                local other = player.PlayerGui:FindFirstChild(name) :: ScreenGui?
-                if other then other.Enabled = false end
-            end
-            confirmKey = nil
-            refresh()
-            view.Open(true)
+            setOpen(true)
         end)
     end)
     task.spawn(function()

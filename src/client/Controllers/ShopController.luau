@@ -14,6 +14,7 @@ local Config = AllConfig.Shop
 local Economy = require(Shared.Economy) :: any
 local MilesHud = require(script.Parent.MilesHud)
 local WindowUtil = require(script.Parent.WindowUtil) :: any
+local WalkInCounter = require(script.Parent.WalkInCounter)
 local products = {}
 for _, product in Config.Products do table.insert(products, product) end
 local cards: { [string]: Frame } = {}
@@ -146,6 +147,7 @@ function ShopController.Start()
 
 	local hangar = workspace:WaitForChild("Hangar")
 	local shop = hangar:WaitForChild("Shop")
+	WalkInCounter.Watch((shop :: Model).PrimaryPart :: BasePart, function() setOpen(true) end, function() setOpen(false) end)
 	local prompt = shop:FindFirstChild(SHOP_PROMPT, true) :: ProximityPrompt?
 	if prompt then
 		prompt.Triggered:Connect(function()

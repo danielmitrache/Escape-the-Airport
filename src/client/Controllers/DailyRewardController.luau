@@ -418,6 +418,9 @@ function DailyRewardController.Start()
 		while true do
 			local _, available = state()
 			local busy = ReleaseCinematic.IsPlaying() or not lobby() or not afterTutorial
+			local result = playerGui:FindFirstChild("ResultHUD") :: ScreenGui?
+			local card = result and result:FindFirstChild("Card") :: GuiObject?
+			if result and result.Enabled and card and card.Visible then busy = true end
 			for _, name in { "OfflineMilesHUD", "StarterPackHUD", "ItemShopHUD", "ShopHUD", "GhostsHUD", "RegistryHUD",
 				"FaintCardHUD", "RackFullHUD", "GhostChoiceHUD", "PartyWindowHUD", "InventoryHUD", "GhostBuyerHUD", "BaseUpgradeHUD" } do
 				local other = playerGui:FindFirstChild(name) :: ScreenGui?

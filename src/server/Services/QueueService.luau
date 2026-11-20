@@ -87,14 +87,35 @@ local function isPresent(player: Player): boolean
 		and player:GetAttribute("Downed") ~= true and player:GetAttribute("Spectating") ~= true
 end
 
-local function refreshSightFilter()
-	local characters = {}
+-- What the view goes through: characters, the figures themselves (their own wings must not hide
+-- their eye), the run's doors (clients swing the leaves open; on the server they stay where they
+-- were) and the tarmac outside (hidden on clients below the terminal). Everything else that is
+-- opaque blocks the view, whether it collides or not: a poster, a shelf or a hanging sign hides
+-- the figure on screen, so it must hide it here too (they did not, and players were taken by an
+-- eye they could not see).
+local function refreshSightFilter(run: any?)
+	local ignore: { Instance } = {}
 	for _, player in Players:GetPlayers() do
 		if player.Character then
-			table.insert(characters, player.Character)
+			table.insert(ignore, player.Character)
 		end
 	end
-	sightParams.FilterDescendantsInstances = characters
+	if run then
+		local state = run.data.Queue :: RunState?
+		for _, queue in if state then state.queues else {} do
+			if queue.figure then table.insert(ignore, queue.figure) end
+		end
+		for _, room in run.rooms:GetChildren() do
+			local door = room:FindFirstChild("Door")
+			if door then table.insert(ignore, door) end
+			-- Also a figure on its way out (taking someone: it is no longer the queue's).
+			for _, child in room:GetChildren() do
+				if child.Name == prefab.Name then table.insert(ignore, child) end
+			end
+		end
+		if run.exterior then table.insert(ignore, run.exterior) end
+	end
+	sightParams.FilterDescendantsInstances = ignore
 end
 
 -- Nothing that hides it between origin and origin + offset: what blocks has to be solid and
@@ -146,8 +167,13 @@ local function isLookingAt(player: Player, point: Vector3): boolean
 	return clearLine(origin, offset, sightParams)
 end
 
-local function hasVisibleFigure(queue: Queue, origin: Vector3, canSee: (Vector3) -> boolean): boolean
+-- requireEye: the eye itself (the first sample, its centre) must be among what is seen; a wing tip
+-- or a ring showing round the edge of something is not looking at it.
+local function hasVisibleFigure(queue: Queue, origin: Vector3, canSee: (Vector3) -> boolean, requireEye: boolean?): boolean
 	local base = queue.position
+	if requireEye and not canSee(base + Vector3.new(0, WATCH_UP[1], 0)) then
+		return false
+	end
 	local visible = 0
 	for _, up in WATCH_UP do
 		if canSee(base + Vector3.new(0, up, 0)) then
@@ -171,7 +197,7 @@ local function isLookingAtFigure(player: Player, queue: Queue): boolean
 	if not root then return false end
 	return hasVisibleFigure(queue, root.Position, function(point: Vector3): boolean
 		return isLookingAt(player, point)
-	end)
+	end, true)
 end
 
 local function setGaze(player: Player, share: number)
@@ -243,6 +269,7 @@ local function take(queue: Queue, player: Player)
 	task.delay(Config.LungeSeconds, function()
 		figure:Destroy()
 		-- Do not kill after a dodge, missing camera reports, respawn or leaving this run.
+		if run then refreshSightFilter(run) end
 		if run and RunService.GetRun(player) == run and player.Character == character
 			and not RunService.IsInTransition(player) and not GodMode.IsActive(player)
 			and isLookingAtFigure(player, queue) then
@@ -265,7 +292,7 @@ local function onCameraLook(player: Player, origin: unknown, direction: unknown,
 	local run = RunService.GetRun(player)
 	local state = run and run.data.Queue :: RunState?
 	if not state then return end
-	refreshSightFilter()
+	refreshSightFilter(run)
 	for _, queue in state.queues do
 		if queue.phase ~= "Shown" or now >= queue.vanishAt then continue end
 		if not RunService.IsInTransition(player) and isLookingAtFigure(player, queue) then
@@ -308,7 +335,6 @@ local function hasEyeContact(queue: Queue, players: { Player }): boolean
 	table.insert(filter, figure)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.RespectCanCollide = true
 	params.FilterDescendantsInstances = filter
 	for _, player in players do
 		local root = getAliveRoot(player)
@@ -347,14 +373,11 @@ local function stepQueue(queue: Queue, players: { Player })
 end
 
 local function step()
-	local refreshed = false
 	for _, run in RunService.GetRuns() do
 		local state = run.data.Queue :: RunState?
 		if state and next(state.queues) ~= nil and #run.players > 0 then
-			if not refreshed then
-				refreshSightFilter()
-				refreshed = true
-			end
+			-- Per run: its own doors and figures are what the view goes through.
+			refreshSightFilter(run)
 			for _, queue in table.clone(state.queues) do
 				stepQueue(queue, run.players)
 			end
@@ -475,8 +498,8 @@ function QueueService.Init()
 	minDot = math.cos(math.rad(Config.ViewAngle))
 	sightParams = RaycastParams.new()
 	sightParams.FilterType = Enum.RaycastFilterType.Exclude
-	-- Open doors, doorways and other walk-through parts do not block the view.
-	sightParams.RespectCanCollide = true
+	-- Not RespectCanCollide: decor that does not collide still hides the figure on screen. Doors
+	-- and the like are left out by name instead (refreshSightFilter).
 
 	local remotes = ReplicatedStorage:WaitForChild("Remotes") :: Folder
 	takenRemote = remotes:WaitForChild("QueueTaken") :: RemoteEvent

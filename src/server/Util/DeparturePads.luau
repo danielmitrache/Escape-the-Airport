@@ -1,6 +1,6 @@
 --!strict
 -- "DEPARTURES EXPRESS" kiosks near the hangar cells that are far from the gates: a glowing floor ring
--- with a signed column; its prompt takes you to the front of your deepest unlocked terminal
+-- with a signed column; its prompt takes you to the front of the deepest terminal open to your whole party
 -- (TerminalService handles the prompt). Nothing happens unless the player uses the prompt.
 local Config = (require(game.ReplicatedStorage.Shared.Config) :: any).Terminals.Pads
 local Pads = {}

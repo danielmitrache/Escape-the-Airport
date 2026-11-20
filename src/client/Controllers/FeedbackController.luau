@@ -5,6 +5,7 @@
 -- bigger moments scale with rarity (Config.Feedback.Tiers). Other controllers use the helpers too.
 
 local Players = game:GetService("Players")
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
@@ -18,6 +19,7 @@ local Config = AllConfig.Feedback
 local Art = require(Shared.UIAssets)
 local ReleaseCinematic = require(script.Parent:WaitForChild("ReleaseCinematic") :: ModuleScript) :: any
 local StarterPackCelebration = require(script.Parent:WaitForChild("StarterPackCelebration") :: ModuleScript) :: any
+local WindowUtil = require(script.Parent.WindowUtil)
 
 local CONFETTI_COUNT = 45
 local CELEBRATION_SECONDS = 3.6
@@ -39,6 +41,23 @@ local bannerQueue: { { title: string, subtitle: string?, color: Color3, size: nu
 local bannerBusy = false
 local storedCallbacks: { (id: any) -> () } = {}
 local shakeAmount = 0
+
+local function compactScreen(screen: ScreenGui): boolean
+	return WindowUtil.IsMobile() or screen.AbsoluteSize.X < 800 or screen.AbsoluteSize.Y < 560
+end
+
+local function layoutToasts(screen: ScreenGui, toasts: Frame, bottomClearance: number?)
+	local compact = compactScreen(screen)
+	local bottom = if compact then math.clamp(screen.AbsoluteSize.Y * 0.07, 24, 48) else 150
+	toasts.Position = UDim2.new(0.5, 0, 1, -math.max(bottom, bottomClearance or 0))
+	toasts.Size = UDim2.fromOffset(math.min(460, math.max(1, screen.AbsoluteSize.X - 32)), 124)
+end
+
+local function bannerLayout(screen: ScreenGui, frame: Frame, size: number?): number
+	local compact = compactScreen(screen)
+	frame.Size = if compact then UDim2.fromOffset(math.min(440, screen.AbsoluteSize.X * 0.78), 64) else UDim2.fromOffset(560, 110)
+	return if compact then math.min(size or 1, 1) else (size or 1)
+end
 
 -- Helpers -----------------------------------------------------------------------------------------
 
@@ -101,6 +120,25 @@ local function getGui(): ScreenGui
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Padding = UDim.new(0, 4)
 	layout.Parent = toasts
+	local function refreshToasts()
+		local clearance = if player:GetAttribute("RunId") == nil then 100 else 0
+		local belt = player.PlayerGui:FindFirstChild("ToolbeltHUD") :: ScreenGui?
+		local row = belt and belt:FindFirstChild("Row") :: GuiObject?
+		if player:GetAttribute("RunId") ~= nil and belt and belt.Enabled and row then
+			local top = row.AbsolutePosition.Y
+			for _, item in row:GetChildren() do
+				if item:IsA("GuiObject") and item.Visible then top = math.min(top, item.AbsolutePosition.Y) end
+			end
+			local inset = if belt.IgnoreGuiInset then Vector2.zero else GuiService:GetGuiInset()
+			clearance = math.max(clearance, screen.AbsoluteSize.Y - top - inset.Y + 10)
+		end
+		layoutToasts(screen, toasts, clearance)
+	end
+	screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(refreshToasts)
+	player:GetAttributeChangedSignal("RunId"):Connect(refreshToasts)
+	RunService.RenderStepped:Connect(function()
+		if toasts:FindFirstChildOfClass("TextLabel") then refreshToasts() end
+	end)
 
 	local announce = Instance.new("TextLabel")
 	announce.Name = "Announce"
@@ -116,6 +154,7 @@ local function getGui(): ScreenGui
 	announce.Parent = screen
 
 	screen.Parent = player:WaitForChild("PlayerGui")
+	refreshToasts()
 	gui = screen
 	return screen
 end
@@ -227,6 +266,9 @@ function FeedbackController.Toast(text: string, color: Color3?)
 	label.TextScaled = true
 	label.TextColor3 = color or WHITE
 	label.Text = text
+	local textLimit = Instance.new("UITextSizeConstraint")
+	textLimit.MaxTextSize = 20
+	textLimit.Parent = label
 	label.LayoutOrder = math.floor(os.clock() * 100)
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, 6)
@@ -273,12 +315,11 @@ local function showBanner(title: string, subtitle: string?, color: Color3, size:
 	end
 	bannerVersion += 1
 	local mine = bannerVersion
-	local scaleTo = size or 1
 	local frame = Instance.new("Frame")
 	frame.Name = "Banner"
 	frame.AnchorPoint = Vector2.new(0.5, 0.5)
 	frame.Position = UDim2.fromScale(0.5, 0.28)
-	frame.Size = UDim2.fromOffset(560, 110)
+	local scaleTo = bannerLayout(screen, frame, size)
 	frame.BackgroundTransparency = 1
 	frame.ZIndex = 5
 	local titleLabel = Instance.new("TextLabel")
@@ -292,6 +333,9 @@ local function showBanner(title: string, subtitle: string?, color: Color3, size:
 	titleLabel.Text = title
 	titleLabel.ZIndex = 5
 	titleLabel.Parent = frame
+	local titleLimit = Instance.new("UITextSizeConstraint")
+	titleLimit.MaxTextSize = if compactScreen(screen) then 28 else 100
+	titleLimit.Parent = titleLabel
 	local gradient = Instance.new("UIGradient")
 	gradient.Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, color),
@@ -312,6 +356,9 @@ local function showBanner(title: string, subtitle: string?, color: Color3, size:
 	subtitleLabel.Text = subtitle or ""
 	subtitleLabel.ZIndex = 5
 	subtitleLabel.Parent = frame
+	local subtitleLimit = Instance.new("UITextSizeConstraint")
+	subtitleLimit.MaxTextSize = if compactScreen(screen) then 16 else 100
+	subtitleLimit.Parent = subtitleLabel
 	local scale = Instance.new("UIScale")
 	scale.Scale = 0.2
 	scale.Parent = frame
@@ -868,18 +915,6 @@ handlers.Sold = function(payload)
 	end
 end
 
-
--- Every run pays Miles for the gates reached; heard once the player is back in the hangar.
-handlers.RunEnd = function(payload)
-	local miles = payload.miles or 0
-	if miles <= 0 then
-		return
-	end
-	task.wait(AllConfig.Runs.FadeSeconds * 2 + AllConfig.Runs.BlackSeconds + 0.3)
-	FeedbackController.PlaySound(Config.CoinSoundId, 0.7, 1.05)
-	local verb = if payload.kind == "Extracted" then "REACHED" else "GOT TO"
-	FeedbackController.Toast(`+${FeedbackController.FormatNumber(miles)} · {verb} GATE {payload.gate or 0}`, GOLD)
-end
 
 -- Every few gates, how deep the run has got.
 handlers.Milestone = function(payload)

@@ -46,6 +46,7 @@ local controllers = {
 	load("LobbyNudgesController"),
 	load("PartyController"),
 	load("TerminalController"),
+	load("PlayController"),
 	load("BoardingController"),
 	load("SuitcaseController"),
 	load("HatchController"),

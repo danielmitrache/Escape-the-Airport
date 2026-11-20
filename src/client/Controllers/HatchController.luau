@@ -280,7 +280,12 @@ local function watchPrompt(prompt: Instance)
 		local owned = cell ~= nil and cell:GetAttribute("OwnerUserId") == player.UserId
 		if prompt.Name == "ReleasePrompt" or prompt.Name == "FinishHatchPrompt" then
 			local machine = prompt.Parent :: Instance
-			prompt.Enabled = owned and machine:GetAttribute("State") == (if prompt.Name == "ReleasePrompt" then "Ready" else "Running")
+			local enabled = owned and machine:GetAttribute("State") == (if prompt.Name == "ReleasePrompt" then "Ready" else "Running")
+			if prompt.Name == "FinishHatchPrompt" then
+				local step = player:GetAttribute("TutorialStep")
+				if step ~= nil and step ~= "Done" then enabled = false end
+			end
+			prompt.Enabled = enabled
 		else
 			prompt.Enabled = owned
 		end
@@ -291,12 +296,11 @@ local function watchPrompt(prompt: Instance)
 	end
 	if (prompt.Name == "ReleasePrompt" or prompt.Name == "FinishHatchPrompt") and prompt.Parent then
 		prompt.Parent:GetAttributeChangedSignal("State"):Connect(apply)
-		prompt:GetPropertyChangedSignal("Enabled"):Connect(function()
-			-- The server turns it on for everyone; keep it to the owner.
-			if prompt.Enabled and not isMine(prompt) then
-				prompt.Enabled = false
-			end
-		end)
+		-- Reapply local restrictions when the server changes the prompt's state.
+		prompt:GetPropertyChangedSignal("Enabled"):Connect(apply)
+	end
+	if prompt.Name == "FinishHatchPrompt" then
+		player:GetAttributeChangedSignal("TutorialStep"):Connect(apply)
 	end
 	apply()
 end

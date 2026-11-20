@@ -941,6 +941,7 @@ function HatchService.GetFinishTarget(player: Player, machine: BasePart): any
 	local cell = getCell(player)
 	if not cell or machine.Parent ~= getMachines(cell) or not canUse(player, cell, machine)
 		or player:GetAttribute("DataLoaded") ~= true or player:GetAttribute("RunId") ~= nil
+		or inTutorial(player)
 		or machine:GetAttribute("State") ~= "Running" then return nil end
 	if ((machine:GetAttribute("ReadyAt") :: number?) or 0) <= now() then return nil end
 	return { Machine = machine.Name, ReadyAt = machine:GetAttribute("ReadyAt") }

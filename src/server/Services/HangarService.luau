@@ -15,6 +15,7 @@ local Services = script.Parent
 local RunService = require(Services:WaitForChild("RunService") :: ModuleScript) :: any
 local CellLayout = require(Services.Parent.Util.CellLayout)
 local FaceSeparator = require(Services.Parent.Util.FaceSeparator)
+local CounterZones = require(Services.Parent.Util.CounterZones)
 local CellConfig = (require(Shared.Config) :: any).Cell
 
 local HangarService = {}
@@ -98,6 +99,7 @@ function HangarService.Init()
 	end
 	print(`[HangarService] {moved} flush faces separated`)
 	hangar.Parent = workspace
+	CounterZones.Build(hangar)
 	-- The place's Baseplate lies just under the hangar's floor and its checkers showed through it
 	-- from afar; nothing stands on it, so it goes well below.
 	local baseplate = workspace:FindFirstChild("Baseplate")

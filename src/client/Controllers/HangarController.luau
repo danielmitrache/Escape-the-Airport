@@ -11,7 +11,6 @@ local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local RunUtil = require(Shared:WaitForChild("RunUtil") :: ModuleScript) :: any
-local Economy = require(Shared:WaitForChild("Economy") :: ModuleScript) :: any
 
 local RUN_HUDS = { "MalaiseHUD", "FlashlightHUD", "KeycardHUD", "PizzaHUD", "SeatHUD", "SuitcaseHUD" }
 local RESULT_SECONDS = 5
@@ -67,10 +66,6 @@ local function showResult()
 	end
 	if lost > 0 then
 		text ..= ` · {lost} lost`
-	end
-	local miles = (player:GetAttribute("LastRunMiles") :: number?) or 0
-	if miles > 0 then
-		text ..= ` · +${Economy.FormatNumber(miles)}`
 	end
 	if player:GetAttribute("LastRunRecord") == true then
 		text ..= " · NEW RECORD!"

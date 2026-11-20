@@ -543,13 +543,13 @@ local Config = {
 	Hatch = {
 		-- Seconds in a hatching machine, by rarity (GDD). The timer runs on server time.
 		Seconds = {
-			Common = 60,
-			Uncommon = 180,
-			Rare = 420,
-			Epic = 900,
-			Legendary = 2700,
-			Mythic = 7200,
-			Secret = 14400,
+			Common = 30,
+			Uncommon = 60,
+			Rare = 180,
+			Epic = 300,
+			Legendary = 1800,
+			Mythic = 3600,
+			Secret = 7200,
 		},
 		-- Studio only, to test quickly: every timer is divided by this.
 		StudioTimeScale = 60,

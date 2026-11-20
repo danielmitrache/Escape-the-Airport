@@ -23,6 +23,7 @@ local WindowUtil = require(script.Parent:WaitForChild("WindowUtil") :: ModuleScr
 local InputHints = require(script.Parent:WaitForChild("InputHints") :: ModuleScript) :: any
 local TutorialFocus = require(script.Parent:WaitForChild("TutorialFocus") :: ModuleScript)
 local Toolbelt = require(script.Parent:WaitForChild("ToolbeltController") :: ModuleScript)
+local SkipLayout = require(script.Parent.TutorialSkipLayout)
 
 local CHEVRON_ARM = 2.2
 local CHEVRON_ANGLE = math.rad(48)
@@ -531,6 +532,35 @@ local function buildUi()
 			keyHint.AnchorPoint = Vector2.new(0.5, 1)
 			keyHint.Position = UDim2.new(0.5, 0, 1, -(bottom + instruction.Size.Y.Offset + 24))
 		end
+		if skipButton then
+			if mobile then
+				local obstacles = {}
+				local function avoid(object: Instance?)
+					if object and object:IsA("GuiObject") and object.Visible then
+						table.insert(obstacles, {position=object.AbsolutePosition, size=object.AbsoluteSize})
+					end
+				end
+				if playerGui then
+					for _, name in {"TouchGui", "TouchButtonsHUD", "RunHUD"} do
+						local screen = playerGui:FindFirstChild(name) :: ScreenGui?
+						if screen and screen.Enabled then
+							for _, object in screen:GetDescendants() do
+								if object:IsA("GuiButton") or (screen.Name=="RunHUD" and (object.Name=="Left" or object.Name=="Right")) then avoid(object) end
+							end
+						end
+					end
+				end
+				if beltGui and (beltGui :: ScreenGui).Enabled then avoid(belt) end
+				table.insert(obstacles, {position=Vector2.new(instruction.Position.X.Scale*size.X+instruction.Position.X.Offset-instruction.AnchorPoint.X*instruction.Size.X.Offset,
+					size.Y+instruction.Position.Y.Offset-instruction.Size.Y.Offset), size=Vector2.new(instruction.Size.X.Offset,instruction.Size.Y.Offset)})
+				skipButton.Size, skipButton.AnchorPoint = UDim2.fromOffset(136, 32), Vector2.zero
+				local position = SkipLayout.Find(size, Vector2.new(136,32), obstacles)
+				skipButton.Position = UDim2.fromOffset(position.X, position.Y)
+			else
+				skipButton.AnchorPoint, skipButton.Position = Vector2.new(1,0), UDim2.new(1,-16,0,8)
+				skipButton.Size = UDim2.fromOffset(150,30)
+			end
+		end
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitInstructions)
 
@@ -569,7 +599,7 @@ local function buildUi()
 
 	skipButton = Instance.new("TextButton")
 	skipButton.Name = "Skip"
-	-- Top right: bottom left is the thumbstick on phones.
+	-- Desktop starts at top right; the phone layout finds room beside the touch controls.
 	skipButton.AnchorPoint = Vector2.new(1, 0)
 	skipButton.Position = UDim2.new(1, -16, 0, 8)
 	skipButton.Size = UDim2.fromOffset(150, 30)
@@ -621,16 +651,7 @@ function TutorialController.Start()
 	player:GetAttributeChangedSignal("TutorialStep"):Connect(function()
 		local step = player:GetAttribute("TutorialStep")
 		stepBegan = os.clock()
-		if step == "Done" and lastStep == "NextRun" then
-			task.spawn(function()
-				while ReleaseCinematic.IsPlaying() do
-					task.wait(0.1)
-				end
-				task.wait(0.4)
-				Feedback.PlaySound(AllConfig.Feedback.RecordSoundId, 0.8)
-				Feedback.Banner("TUTORIAL COMPLETE", "Enter the terminal. Go deeper to find rarer ghosts!", Config.ArrowColor, 1.3)
-			end)
-		elseif step ~= lastStep and step ~= "Done" and lastStep ~= nil then
+		if step ~= lastStep and step ~= "Done" and lastStep ~= nil then
 			-- Each step done: a small tick.
 			Feedback.PlaySound(AllConfig.Feedback.PickupSoundId, 0.4, 1.3)
 		end
