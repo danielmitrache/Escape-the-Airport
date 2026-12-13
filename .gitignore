@@ -13,3 +13,12 @@ __pycache__/
 
 # The Studio place is versioned: rooms, props, hangar and UI live only there
 !/test.rbxl
+
+# Local working media and scratch output
+output/
+screenshot/
+video/
+scratch/
+bugs_screenshots/
+example_ui/
+ghost-inventory-check.rbxlx
